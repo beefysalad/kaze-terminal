@@ -51,7 +51,7 @@ func TestBoardPreviewPickAnAgent(t *testing.T) {
 
 func TestBoardPreviewRunning(t *testing.T) {
 	win, _ := previewScene(t, "running")
-	for _, s := range []string{"RUNNING", "Explore", "Split pane keys", "In ", "Open in session", "ACTIVITY"} {
+	for _, s := range []string{"Running", "Explore", "Split pane keys", "In ", "Open in session", "Activity"} {
 		if !boardHas(win, s) {
 			t.Fatalf("no %q in %q", s, win.board.texts)
 		}
@@ -66,12 +66,12 @@ func TestBoardPreviewRunning(t *testing.T) {
 
 func TestBoardPreviewWaiting(t *testing.T) {
 	win, _ := previewScene(t, "waiting")
-	if !boardHas(win, "NEEDS YOU") {
+	if !boardHas(win, "Needs you") {
 		t.Fatalf("texts %q", win.board.texts)
 	}
 	found := false
 	for _, s := range win.board.texts {
-		found = found || strings.HasPrefix(s, "⏸ ")
+		found = found || strings.HasPrefix(s, "Wants to ")
 	}
 	if !found {
 		t.Fatalf("no approval box in %q", win.board.texts)
@@ -80,7 +80,7 @@ func TestBoardPreviewWaiting(t *testing.T) {
 
 func TestBoardPreviewDone(t *testing.T) {
 	win, _ := previewScene(t, "report")
-	for _, s := range []string{"DONE", "REPORT", "Copy report", "Open in reader"} {
+	for _, s := range []string{"Done", "Report", "Copy report", "Open in reader"} {
 		if !boardHas(win, s) {
 			t.Fatalf("no %q in %q", s, win.board.texts)
 		}

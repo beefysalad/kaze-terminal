@@ -21,9 +21,9 @@ func TestSettingsMenuHasATitleAndTheKazeGroup(t *testing.T) {
 	win.openSettings()
 	win.drawSettings(pageContext(1100, 700), pageRect)
 	texts := win.set.texts
-	title, group, about := slices.Index(texts, "Settings"), slices.Index(texts, "KAZE"), slices.Index(texts, "About")
+	title, group, about := slices.Index(texts, "Settings"), slices.Index(texts, "Kaze"), slices.Index(texts, "About")
 	if title < 0 || group < 0 || about < 0 || !(title < group && group < about) {
-		t.Fatalf("menu order: Settings %d, KAZE %d, About %d in %q", title, group, about, texts)
+		t.Fatalf("menu order: Settings %d, Kaze %d, About %d in %q", title, group, about, texts)
 	}
 }
 
@@ -45,7 +45,7 @@ func TestHeadingRowsStartCards(t *testing.T) {
 	if len(win.set.cards) != 2 {
 		t.Fatalf("%d cards, want 2", len(win.set.cards))
 	}
-	if !slices.Contains(win.set.texts, "MORE") {
+	if !slices.Contains(win.set.texts, "More") {
 		t.Fatalf("no section label in %q", win.set.texts)
 	}
 	in := func(id string, card int) bool {
@@ -63,7 +63,7 @@ func TestAppearanceHasALivePreviewAndCards(t *testing.T) {
 	win.openSettings()
 	win.drawSettings(pageContext(1100, 900), image.Rect(0, 38, 1100, 876))
 	text := strings.Join(win.set.texts, "\n")
-	for _, want := range []string{"TEXT", "CURSOR", "go test ./...", "Shape"} {
+	for _, want := range []string{"Text", "Cursor", "go test ./...", "Shape"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("Appearance lacks %q", want)
 		}
@@ -71,7 +71,7 @@ func TestAppearanceHasALivePreviewAndCards(t *testing.T) {
 	if n := len(controlsOf(win, "cursor")); n != 3 {
 		t.Fatalf("%d cursor chips, want 3", n)
 	}
-	if len(win.set.cards) != 4 {
-		t.Fatalf("%d cards, want theme, text, cursor and sidebar", len(win.set.cards))
+	if len(win.set.cards) != 5 {
+		t.Fatalf("%d cards, want theme, text, cursor, sidebar and motion", len(win.set.cards))
 	}
 }

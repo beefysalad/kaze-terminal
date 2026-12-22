@@ -36,13 +36,18 @@ type chrome struct {
 	shaper    *text.Shaper
 	toastHits []toastHit
 	th        theme.Chrome
+	surf      surfaces        // the current theme's shades, derived once per theme
+	bars      barInks         // the bars' and popovers' colours, likewise
+	inks      fillInks        // the strip's and dock's text on each fill, likewise
 	ansi      [16]color.NRGBA // the terminal's ANSI colors, for workspace members
 
 	faces     []font.FontFace
 	ink       sideInk           // sideInk for inkFor and inkMag
 	inkFor    theme.Chrome      // the theme ink was worked out for
 	inkMag    color.NRGBA       // and its magenta
+	inkSurf   surfaces          // and the shades it was nudged against
 	palK      *palInk           // the palette's colours for th; nil until drawn
+	setK      inkCache          // setInk's colours for th
 	palBadges []image.Rectangle // the palette's badge rects, reused across frames
 	covered   map[rune]bool     // rune -> some face has it
 	loaded    map[string]bool   // system font files already added
@@ -71,19 +76,27 @@ func newChrome() *chrome {
 			faces = append(faces, atChromeWeights(ff)...)
 		}
 	}
-	return &chrome{
+	def := theme.Default()
+	c := &chrome{
 		shaper:  text.NewShaper(text.NoSystemFonts(), text.WithCollection(faces)),
 		faces:   faces,
 		covered: map[rune]bool{},
 		loaded:  map[string]bool{},
-		th:      theme.Default().UI,
-		ansi:    theme.Default().Term.ANSI,
+		th:      def.UI,
+		surf:    surfacesFor(def),
+		bars:    barInksFor(def.UI, surfacesFor(def)),
+		ansi:    def.Term.ANSI,
 	}
+	c.inks = fillInksFor(c)
+	return c
 }
 
 // setTheme switches the colors the next frame draws with.
 func (c *chrome) setTheme(t theme.Theme) {
 	c.th, c.ansi = t.UI, t.Term.ANSI
+	c.surf = surfacesFor(t)
+	c.bars = barInksFor(t.UI, c.surf)
+	c.inks = fillInksFor(c)
 	c.palK = nil
 }
 

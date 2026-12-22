@@ -121,6 +121,9 @@ func TestSettingsSheetRoutesInput(t *testing.T) {
 	a := openIn(t, win, osPath("/code/a"))
 	openIn(t, win, osPath("/code/b"))
 	win.mgr.SetActive(a.ID)
+	// sizedFrame draws at one frozen time, where nothing would ever fade in and
+	// so nothing floating would take clicks.
+	win.opt.Config.Motion = "off"
 	var r input.Router
 	sizedFrame(t, win, &r, 1200, 800)
 	win.openSettings()

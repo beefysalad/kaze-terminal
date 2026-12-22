@@ -18,11 +18,15 @@ import (
 // subagent's Activity and Report, or a workspace member's terminal.
 
 const (
-	dockMinDp    = 120 // the panel's least height
-	dockHideDp   = 40  // below this, a squeezed panel is not drawn at all
-	dockMinRows  = 8   // the terminal keeps at least this many rows
-	dockShareDef = 0.4 // default height: this share of the terminal area
-	dockMaxTabs  = 6   // per session, members and agents together
+	dockMinDp   = 120 // the panel's least height
+	dockHideDp  = 40  // below this, a squeezed panel is not drawn at all
+	dockMinRows = 8   // the terminal keeps at least this many rows
+	// In a short window a panel under dockShortDp shows nothing but its tabs:
+	// the terminal then keeps only dockShortRows.
+	dockShortDp   = 96
+	dockShortRows = 3
+	dockShareDef  = 0.4 // default height: this share of the terminal area
+	dockMaxTabs   = 6   // per session, members and agents together
 )
 
 type dockTab uint8
@@ -90,6 +94,7 @@ type dockState struct {
 	keys                         bool                // the panel has the keyboard
 	tag, handle, head, row, body int                 // event tags
 	hover                        int                 // the tab under the pointer, while hovering
+	hoverClose                   bool                // the pointer is on that tab's close button
 	hovering                     bool                // the pointer is over a tab
 	redraws                      int                 // frames hover changes asked for; tests count them
 	drag                         dockDrag
@@ -109,7 +114,9 @@ type dockState struct {
 	cols, rows int             // the member's PTY size
 	top        image.Rectangle // the terminal's part of the area while a panel shows
 	refocus    bool            // the member with the keyboard was just drawn: focus it once its filters are up
-	focusLine  image.Rectangle // the accent line over the terminal with the keyboard, while a member tab shows
+	focusCard  image.Rectangle // the pane ringed for the keyboard, while a member tab shows
+
+	viewFill, modeFill glider // the selected cells of Activity/Report and Readable/Every step
 }
 
 // dockSplit divides term into the terminal (top) and the panel below it.
@@ -305,10 +312,12 @@ func (win *window) shownMember() tabs.TabID {
 }
 
 // dockMemberGrid is where a member's terminal is drawn in panel: below the
-// handle and the tab row, inset by the terminal's pad.
-func dockMemberGrid(panel image.Rectangle, dp func(v unit.Dp) int, pad int) image.Rectangle {
+// handle and the tab row, inset as the main grid is (termGrid), so its
+// sideways pad keeps the cells clear of the sheet's corners. It is the one grid
+// for painting, the mouse and the PTY's size.
+func dockMemberGrid(panel image.Rectangle, dp func(v unit.Dp) int) image.Rectangle {
 	top := min(panel.Min.Y+dp(dockHandleDp)+dp(dockTabsDp), panel.Max.Y)
-	return image.Rect(panel.Min.X+pad, top+pad/2, panel.Max.X-pad, panel.Max.Y-pad/2)
+	return termGrid(image.Rect(panel.Min.X, top, panel.Max.X, panel.Max.Y), dp)
 }
 
 // closeDockTab is a tab's ×: entry i leaves session's panel (a member keeps
@@ -399,6 +408,12 @@ func (win *window) dockFit(gtx layout.Context, term image.Rectangle, cw, ch, pad
 	top, panel := term, image.Rectangle{}
 	if win.dockShown(owner) {
 		top, panel = dockSplit(term, win.dockHeight(), gtx.Metric.PxPerDp, ch, pad)
+		// A short window has no room for the panel beside the terminal's 8
+		// rows: the terminal gives rows up, so the panel still shows a line.
+		if h := min(gtx.Dp(dockMinDp), term.Dy()-(dockShortRows*ch+pad)); panel.Dy() < gtx.Dp(dockShortDp) && h >= gtx.Dp(dockShortDp) {
+			top, panel = term, term
+			top.Max.Y, panel.Min.Y = term.Max.Y-h, term.Max.Y-h
+		}
 	}
 	win.dock.lastRect, win.dock.top = panel, top
 	if panel.Empty() {
@@ -411,12 +426,12 @@ func (win *window) dockFit(gtx layout.Context, term image.Rectangle, cw, ch, pad
 		}
 	}
 	if !panel.Empty() && win.shownMember() != 0 {
-		win.dock.grid = dockMemberGrid(panel, gtx.Dp, pad)
+		win.dock.grid = dockMemberGrid(panel, gtx.Dp)
 	}
 	if panel.Empty() || win.dock.drag.on {
 		return top
 	}
-	grid := image.Rect(top.Min.X+pad, top.Min.Y+pad/2, top.Max.X-pad, top.Max.Y-pad/2)
+	grid := termGrid(top, gtx.Dp)
 	cols, rows := gridSize(grid.Dx(), grid.Dy(), cw, ch)
 	win.mgr.ResizeTab(owner, cols, rows)
 	if win.dock.sized == nil {

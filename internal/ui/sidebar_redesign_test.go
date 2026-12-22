@@ -29,14 +29,14 @@ func TestSidebarRedesignNamePriority(t *testing.T) {
 }
 
 func TestSidebarLinesStayCalm(t *testing.T) {
-	if sideSpaceH != 34 || sideAgentRowH > 32 {
-		t.Fatalf("a space line is %ddp and an agent row %ddp tall, want 34 and at most 32", sideSpaceH, sideAgentRowH)
+	if sideSpaceH != 40 || sideAgentRowH != 34 {
+		t.Fatalf("a space line is %ddp and an agent row %ddp tall, want 40 and 34", sideSpaceH, sideAgentRowH)
 	}
 }
 
 func TestSidebarRedesignWorktreeDetail(t *testing.T) {
 	for _, tc := range []struct{ top, branch, want string }{
-		{"/code/repo-auth", "feature/auth", "⑂ repo-auth · feature/auth"},
+		{"/code/repo-auth", "feature/auth", "worktree repo-auth · feature/auth"},
 		{"/code/repo-feature-auth", "feature/auth", "auth"},
 	} {
 		in := sideIn([]*tabs.Tab{sideTab(1, "")}, map[tabs.TabID]locEntry{1: {cwd: tc.top + "/src", repo: "key", repoName: "repo", branch: tc.branch, worktree: tc.top}})

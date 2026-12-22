@@ -61,9 +61,9 @@ func TestSidebarWorkerCompactHeight(t *testing.T) {
 	g := pageContext(260, 640)
 	for _, mk := range []mark{markNone, markDone, markNeeds} {
 		rows := []agentRow{{ID: 1, State: agentWorking}, {ID: 2, Parent: 1, Worker: true, Mark: mk}}
-		want := g.Dp(sideHeadH + sideAgentLabelH + 2*sideAgentRowH + 6)
+		want := g.Dp(sideAgentHeadH + sideAgentLabelH + 2*sideAgentRowH + sideAgentPad)
 		if mk == markNeeds {
-			want += g.Dp(16)
+			want += g.Dp(sideWaitH)
 		}
 		if got := agentsSpan(g, rows); got != want {
 			t.Fatalf("mark %v: span %d, want %d", mk, got, want)
@@ -76,13 +76,13 @@ func TestSidebarAgentColumns(t *testing.T) {
 	rect := image.Rect(8, 0, 251, 30)
 	parent := sidebarAgentColumns(g, rect, false)
 	child := sidebarAgentColumns(g, rect, true)
-	if child.name-parent.name != g.Dp(16) {
+	if child.name-parent.name != g.Dp(sideWorkerIndent) {
 		t.Fatal("worker must use one indent step")
 	}
 	if child.right != parent.right || child.ageRight != parent.ageRight || child.dot != parent.dot {
 		t.Fatal("right columns moved for worker")
 	}
-	if child.name != child.logo+g.Dp(13+8) {
+	if child.name != child.logo+g.Dp(14+9) {
 		t.Fatal("name is not aligned after logo")
 	}
 }

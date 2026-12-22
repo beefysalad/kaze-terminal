@@ -36,11 +36,11 @@ func activeID(win *window) tabs.TabID {
 func TestStripCarvesTheTopOfTheTerminalArea(t *testing.T) {
 	win, _, _, _, _, _ := spacesFixture(t)
 	s := win.strip.rect
-	if s.Dy() != 36 {
-		t.Fatalf("strip is %v, want 36 px high at 1 px per dp", s)
+	if s.Dy() != 48 {
+		t.Fatalf("strip is %v, want 48 px high at 1 px per dp", s)
 	}
-	if s.Min.Y != 42 {
-		t.Fatalf("strip %v is not right under the 42 px title bar", s)
+	if s.Min.Y != 48 {
+		t.Fatalf("strip %v is not right under the 48 px title bar", s)
 	}
 	if win.gridRect.Min.Y < s.Max.Y {
 		t.Fatalf("terminal grid %v starts inside the strip %v", win.gridRect, s)

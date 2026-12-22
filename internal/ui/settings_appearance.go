@@ -14,6 +14,8 @@ const pageFontMin, pageFontMax = 8, 32
 var (
 	spacings     = []string{"tight", "normal", "roomy"}
 	cursorStyles = []string{"block", "bar", "underline"}
+
+	motionChoices = []string{"full", "off"}
 )
 
 func appearanceSection() settingsSection {
@@ -31,6 +33,7 @@ func appearanceRows(win *window) []settingRow {
 		swatches = append(swatches, ctrl{kind: ctlSwatch, id: "theme", theme: t, current: t.Key == cur, arg: i})
 	}
 	return []settingRow{
+		{heading: "Theme"},
 		{label: "Theme", hint: "Sets the terminal colors and kaze's own chrome.", block: true, ctrls: swatches},
 		{preview: true},
 		{heading: "Text"},
@@ -57,6 +60,11 @@ func appearanceRows(win *window) []settingRow {
 		{label: "Width", hint: sidebarWidthHint(win), ctrls: []ctrl{{
 			kind: ctlSegmented, id: "sidemode", options: []string{"Full", "Rail", "Hidden"},
 			selected: int(win.savedSideMode()),
+		}}},
+		{heading: "Motion"},
+		{label: "Motion", hint: "Off makes every change instant.", ctrls: []ctrl{{
+			kind: ctlSegmented, id: "motion", options: []string{"Full", "Off"},
+			selected: choiceIndex(motionChoices, c.Motion, 0),
 		}}},
 	}
 }
@@ -99,6 +107,10 @@ func appearanceAct(win *window, id string, arg int) {
 		win.setBlink(arg == 1)
 	case "animate":
 		win.setAnimateStatus(arg == 1)
+	case "motion":
+		if arg >= 0 && arg < len(motionChoices) {
+			win.setMotion(motionChoices[arg])
+		}
 	case "sideside":
 		if arg == 0 || arg == 1 {
 			win.setSideRight(arg == 1)
@@ -151,6 +163,16 @@ func (win *window) setBlink(on bool) {
 func (win *window) setAnimateStatus(on bool) {
 	win.opt.Config.AnimateStatus = on // each frame reads it through beginStatusFrame
 	win.saveSetting("animate_status", on)
+}
+
+// setMotion applies at once: the gate was opened at the top of this frame, so
+// turning motion off has to close it for the rest of it too.
+func (win *window) setMotion(v string) {
+	win.opt.Config.Motion = v
+	if v == "off" {
+		win.motion.on = false
+	}
+	win.saveSetting("motion", v)
 }
 
 // saveSetting writes one key; a failure shows in the status bar and the live change stays.

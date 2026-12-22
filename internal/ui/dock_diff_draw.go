@@ -100,6 +100,25 @@ func diffLineNumber(ln *subagents.DiffLine) int {
 	return ln.New
 }
 
+// fillChanged fills row, line i of lines. Added and removed lines that touch
+// are one block with rounded corners.
+func fillChanged(gtx layout.Context, lines []subagents.DiffLine, i int, row image.Rectangle, col color.NRGBA) {
+	changed := func(j int) bool {
+		return j >= 0 && j < len(lines) && (lines[j].Kind == '+' || lines[j].Kind == '-')
+	}
+	first, last := i, i
+	for changed(first - 1) {
+		first--
+	}
+	for changed(last + 1) {
+		last++
+	}
+	block := image.Rect(row.Min.X, row.Min.Y-(i-first)*row.Dy(), row.Max.X, row.Max.Y+(last-i)*row.Dy())
+	cl := clip.UniformRRect(block, min(gtx.Dp(10), block.Dy()/2)).Push(gtx.Ops)
+	paint.FillShape(gtx.Ops, col, clip.Rect(row).Op())
+	cl.Pop()
+}
+
 // recordDiff draws the item's rows from the origin into a new recording.
 func (win *window) recordDiff(gtx layout.Context, it *readItem, width int, ink *readInk, key diffKey) *diffRecording {
 	rec := &diffRecording{key: key}
@@ -127,10 +146,10 @@ func (win *window) recordDiff(gtx layout.Context, it *readItem, width int, ink *
 		switch ln.Kind {
 		case '+':
 			tone, marker = diffToneAdd, "+ "
-			paint.FillShape(g.Ops, ink.addBG, clip.Rect(image.Rect(0, y, width, y+lineH)).Op())
+			fillChanged(g, d.lines, i, image.Rect(0, y, width, y+lineH), ink.addBG)
 		case '-':
 			tone, marker = diffToneDel, "− "
-			paint.FillShape(g.Ops, ink.delBG, clip.Rect(image.Rect(0, y, width, y+lineH)).Op())
+			fillChanged(g, d.lines, i, image.Rect(0, y, width, y+lineH), ink.delBG)
 		}
 		var row diffRowTexts
 		add := func(s string) { row.s[row.n] = s; row.n++ }

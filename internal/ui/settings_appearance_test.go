@@ -62,7 +62,7 @@ func TestAppearanceRows(t *testing.T) {
 		"Theme", "Midnight", "Sumi", "Tide", "Washi", "Sakura", "Matcha", "Kōyō", "Hai", "Fuji", "Kiri",
 		"Font size", "14",
 		"Line spacing", "Tight", "Normal", "Roomy",
-		"CURSOR", "Shape", "Block", "Bar", "Underline",
+		"Cursor", "Shape", "Block", "Bar", "Underline",
 		"Blinking cursor", "Off keeps idle CPU at zero",
 	} {
 		if !slices.Contains(win.set.texts, want) {
@@ -81,7 +81,7 @@ func TestAppearanceRows(t *testing.T) {
 		}
 	}
 	// The rows come in the spec's order.
-	order := []string{"theme", "font", "spacing", "cursor", "blink", "animate", "sideside", "sidemode"}
+	order := []string{"theme", "font", "spacing", "cursor", "blink", "animate", "sideside", "sidemode", "motion"}
 	var seen []string
 	for _, c := range win.set.controls {
 		if len(seen) == 0 || seen[len(seen)-1] != c.id {
@@ -224,7 +224,7 @@ func TestFontChangeResizesAllTabs(t *testing.T) {
 	win.ui = newChrome()
 	win.focused = true
 	win.opt.Config = config.Default()
-	win.opt.Config.Sidebar, win.custom = false, true // the full-width grid under the 42dp bar the sizes below assume
+	win.opt.Config.Sidebar, win.custom = false, true // the full-width grid the sizes below assume
 	for range 2 {
 		if _, err := win.mgr.New(); err != nil {
 			t.Fatal(err)
@@ -235,7 +235,7 @@ func TestFontChangeResizesAllTabs(t *testing.T) {
 	frameWith(t, win, &r, at)
 	grid := func() [2]int {
 		cw, ch := win.rend.CellSize()
-		cols, rows := gridSize(784, 518-stripHeightDp, cw, ch) // the grid inside an 800x600 window: 600 - 42 bar - 36 tab strip - 32 status - 8 padding
+		cols, rows := gridSize(752, 460, cw, ch) // inside 800x600: less 2x10 gutter and 2x14 padding; 600 - 48 bar - 48 strip - 36 status - 8
 		return [2]int{cols, rows}
 	}
 	check := func(what string, before [2]int) [2]int {

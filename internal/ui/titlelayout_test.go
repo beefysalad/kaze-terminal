@@ -86,9 +86,8 @@ func TestTitleSearchClamp(t *testing.T) {
 	if l.Search.Dx() != 400 {
 		t.Fatalf("wide search %v", l.Search)
 	}
-	left, right := l.Crumb.Max.X+8, l.Agents.Min.X-8
-	if mid := (l.Search.Min.X + l.Search.Max.X) / 2; abs(mid-(left+right)/2) > 1 {
-		t.Fatalf("search %v not centred in %d..%d", l.Search, left, right)
+	if l.Search.Max.X != l.Agents.Min.X-10 || l.Search.Min.X < l.Crumb.Max.X+8 {
+		t.Fatalf("search %v should sit against the buttons at %d, clear of the crumb %v", l.Search, l.Agents.Min.X, l.Crumb)
 	}
 	if n := titleAt(800, true, 248); n.Search.Dx() < 190 && !n.SearchIconOnly {
 		t.Fatalf("narrow search %v", n.Search)

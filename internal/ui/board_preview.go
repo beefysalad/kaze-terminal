@@ -9,8 +9,9 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
+	"gioui.org/unit"
 
+	"github.com/beefysalad/kaze-terminal/internal/render"
 	"github.com/beefysalad/kaze-terminal/internal/subagents"
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
 )
@@ -24,6 +25,9 @@ func (win *window) boardPreviewAgent() *subagents.Agent {
 	return win.subs.Get(win.board.sel)
 }
 
+// boardShortDp is the preview height under which its gaps close up.
+const boardShortDp = 220
+
 // drawBoardPreview draws the selected agent in r (mockup .ph, .acts, .pbody): its
 // state, type and time, task, session, actions, then its Activity or Report
 // with the docked panel's timeline and report layout. The transcript is read
@@ -35,8 +39,11 @@ func (win *window) drawBoardPreview(gtx layout.Context, r image.Rectangle, ink b
 	b.prevHits = dockHits{}
 	pg := ink.page
 	rec := func(s string) { b.texts = append(b.texts, s) }
-	cl := clip.Rect(r).Push(ops)
+	rad := dp(boardCardDp)
+	fillRound(gtx, r, ink.card, rad)
+	cl := clip.UniformRRect(r, rad).Push(ops)
 	defer cl.Pop()
+	pg = ink.onCard
 	a := win.boardPreviewAgent()
 	if a == nil {
 		head, line := "Pick an agent", "Its steps, messages and report show here."
@@ -56,37 +63,43 @@ func (win *window) drawBoardPreview(gtx layout.Context, r image.Rectangle, ink b
 		gtx.Execute(op.InvalidateCmd{At: at})
 	}
 
-	x0, x1 := r.Min.X+dp(24), r.Max.X-dp(24)
-	y := r.Min.Y + dp(20)
+	x0, x1 := r.Min.X+dp(18), r.Max.X-dp(18)
+	// A short card closes its gaps up, so the body under the buttons keeps a line.
+	gap := func(roomy, short unit.Dp) int {
+		if r.Dy() < dp(boardShortDp) {
+			return dp(short)
+		}
+		return dp(roomy)
+	}
+	y := r.Min.Y + gap(16, 8)
 
 	// Eyebrow: the state, the type in a pill, the elapsed time.
-	state, stCol := "RUNNING", pg.accent
+	state, stCol := "Running", pg.accent
 	switch a.State {
 	case subagents.Waiting:
-		state, stCol = "NEEDS YOU", pg.needs
+		state, stCol = "Needs you", pg.needs
 	case subagents.Done:
-		state, stCol = "DONE", pg.done
+		state, stCol = "Done", pg.done
 	}
 	rec(state)
-	sc, ss := c.spaced(gtx, state, 11, stCol, dp(1))
-	pillH := ss.Y + 2*dp(2)
+	// A tinted pill, its text readable on its own fill.
+	tint := mix(ink.card, stCol, 0.16)
+	sc, ssz := c.pill(gtx, state, pillInk{tint, render.Readable(stCol, tint)})
+	pillH := ssz.Y
 	mid := y + pillH/2
-	place(ops, sc, image.Pt(x0, mid-ss.Y/2))
-	x := x0 + ss.X + dp(8)
-	dc, ds := c.label(gtx, "·", 11, pg.muted)
-	place(ops, dc, image.Pt(x, mid-ds.Y/2))
-	x += ds.X + dp(8)
+	place(ops, sc, image.Pt(x0, y))
+	x := x0 + ssz.X + dp(8)
 	rec(a.Type)
 	tc, ts := c.fitSide(gtx, a.Type, 11, max((x1-x)/2, 0), pg.kind)
-	pr := image.Rect(x, mid-pillH/2, x+ts.X+2*dp(7), mid-pillH/2+pillH)
-	pill(gtx, pr, ink.raised, ink.line, dp(6))
-	place(ops, tc, image.Pt(pr.Min.X+dp(7), mid-ts.Y/2))
+	pr := image.Rect(x, mid-pillH/2, x+ts.X+2*dp(8), mid-pillH/2+pillH)
+	fillRound(gtx, pr, ink.raised, pillH/2)
+	place(ops, tc, image.Pt(pr.Min.X+dp(8), mid-ts.Y/2))
 	x = pr.Max.X + dp(8)
 	el := agentElapsed(a, time.Now())
 	rec(el)
 	ec, es := c.label(gtx, el, 11, pg.muted)
 	place(ops, ec, image.Pt(x, mid-es.Y/2))
-	y += pillH + dp(10)
+	y += pillH + gap(10, 4)
 
 	// The task as a title, then where it runs.
 	task := a.Task
@@ -113,40 +126,43 @@ func (win *window) drawBoardPreview(gtx layout.Context, r image.Rectangle, ink b
 		x += sz.X
 		lineH = max(lineH, sz.Y)
 	}
-	y += lineH + dp(14)
+	y += lineH + gap(14, 6)
 
 	// Actions.
 	bx := x0
-	button := func(label string, fill, line, fg color.NRGBA) image.Rectangle {
+	button := func(label string, fill, fg color.NRGBA) image.Rectangle {
 		rec(label)
 		call, sz := c.labelW(gtx, label, 12, fg, font.Medium)
-		br := image.Rect(bx, y, bx+sz.X+2*dp(12), y+dp(boardFieldDp))
+		br := image.Rect(bx, y, bx+sz.X+2*dp(btnPadDp), y+dp(btnHDp))
 		if br.Max.X > x1 {
 			return image.Rectangle{}
 		}
-		pill(gtx, br, fill, line, dp(7))
-		place(ops, call, image.Pt(br.Min.X+dp(12), br.Min.Y+(br.Dy()-sz.Y)/2))
+		fillRound(gtx, br, fill, dp(btnRadiusDp))
+		place(ops, call, image.Pt(br.Min.X+dp(btnPadDp), br.Min.Y+(br.Dy()-sz.Y)/2))
 		bx = br.Max.X + dp(8)
 		return br
 	}
-	b.openIn = button("Open in session", ink.priBG, ink.priBG, ink.priFG)
+	b.openIn = button("Open in session", ink.priBG, ink.priFG)
 	if a.State == subagents.Done {
-		b.copy = button("Copy report", ink.raised, ink.line, pg.text)
-		b.reader = button("Open in reader", ink.raised, ink.line, pg.text)
+		b.copy = button("Copy report", ink.raised, pg.text)
+		b.reader = button("Open in reader", ink.raised, pg.text)
 	}
-	y += dp(boardFieldDp) + dp(16)
-	paint.FillShape(ops, ink.line, clip.Rect(image.Rect(r.Min.X, y, r.Max.X, y+1)).Op())
-	y++
+	y += dp(btnHDp) + gap(14, 6)
 
-	// Body on the terminal's background, as the docked panel draws it.
-	body := image.Rect(r.Min.X, y, r.Max.X, r.Max.Y)
-	paint.FillShape(ops, win.pal.BG, clip.Rect(body).Op())
+	// Body on the terminal's background, as the docked panel draws it: an
+	// inner card, so the sheet-coloured parts of the panel sit right on it.
+	body := image.Rect(r.Min.X+dp(boardInsetDp), y, r.Max.X-dp(boardInsetDp), r.Max.Y-dp(boardInsetDp))
+	if y >= r.Max.Y-dp(boardInsetDp) { // image.Rect would have swapped its ends
+		b.prevHits = dockHits{}
+		return
+	}
+	fillRound(gtx, body, win.pal.BG, dp(btnRadiusDp))
 	bc := c.dockColors(win.pal.BG)
-	// Activity's mode row carries its own ACTIVITY label; the report gets one here.
-	inner := image.Rect(x0, body.Min.Y+dp(12), x1, body.Max.Y-dp(16))
-	if a.State == subagents.Done {
-		rec("REPORT")
-		lc, ls := c.spaced(gtx, "REPORT", 11, bc.muted, dp(1))
+	// Activity's mode row carries its own label; the report gets one here.
+	inner := image.Rect(x0, body.Min.Y+gap(12, 4), x1, body.Max.Y-gap(8, 4))
+	if a.State == subagents.Done && r.Dy() >= dp(boardShortDp) {
+		rec("Report")
+		lc, ls := c.labelW(gtx, "Report", 12, bc.muted, font.SemiBold)
 		place(ops, lc, image.Pt(x0, body.Min.Y+dp(16)))
 		inner.Min.Y = body.Min.Y + dp(16) + ls.Y + dp(10)
 	}

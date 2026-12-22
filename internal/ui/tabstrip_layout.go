@@ -8,22 +8,29 @@ import (
 
 // Tab strip metrics in dp (see the spaces and tabs design).
 const (
-	stripHeightDp = 36
-	stripTopDp    = 4 // the gap above the tab bodies
+	stripHeightDp = 48 // the band inside the sheet
+	stripTopDp    = 6  // the padding above and below the 36 dp tabs
 	stripTabMinDp = 120
-	stripTabMaxDp = 230
-	stripCloseDp  = 18
-	stripPlusDp   = 28
-	stripClosePad = 6 // gap between the close x and the tab's right edge
+	stripTabMaxDp = 204 // a 200 dp tab and the gap beside it
+	stripGapDp    = 4   // between tabs: half of it on each side of a hit rect
+	stripCloseDp  = 22
+	stripPlusDp   = 40 // a 36 dp button and the gap
+	stripClosePad = 9  // from the hit rect's right edge: half the gap and 7
 )
 
 // stripMetrics holds the strip sizes in pixels.
-type stripMetrics struct{ Height, TabMin, TabMax, Close, Plus, ClosePad, Top int }
+type stripMetrics struct{ Height, TabMin, TabMax, Close, Plus, ClosePad, Top, Gap int }
 
 // newStripMetrics converts the dp sizes at pxPerDp pixels per dp.
 func newStripMetrics(pxPerDp float32) stripMetrics {
 	c := func(dp int) int { return int(float32(dp)*pxPerDp + 0.5) }
-	return stripMetrics{c(stripHeightDp), c(stripTabMinDp), c(stripTabMaxDp), c(stripCloseDp), c(stripPlusDp), c(stripClosePad), c(stripTopDp)}
+	return stripMetrics{c(stripHeightDp), c(stripTabMinDp), c(stripTabMaxDp), c(stripCloseDp), c(stripPlusDp), c(stripClosePad), c(stripTopDp), c(stripGapDp)}
+}
+
+// stripBody is the drawn part of a tab whose hit rect is r.
+func stripBody(m stripMetrics, r image.Rectangle) image.Rectangle {
+	x := m.Gap / 2
+	return image.Rect(r.Min.X+x, m.Top, r.Max.X-(m.Gap-x), m.Height-m.Top)
 }
 
 // stripTab is one tab's rects, relative to the strip's top-left, scroll applied.
@@ -117,7 +124,7 @@ func layoutTabStrip(m stripMetrics, width int, ids []tabs.TabID, active tabs.Tab
 	}
 	l.Scroll = scroll
 	l.Tabs = make([]stripTab, n)
-	cy := (m.Top + m.Height - m.Close) / 2 // centred on the tab body, which starts Top below the strip
+	cy := (m.Height - m.Close) / 2 // centred on the tab body, Top from each edge of the strip
 	for i, id := range ids {
 		x := i*tw - scroll
 		r := image.Rect(x, 0, x+tw, m.Height)

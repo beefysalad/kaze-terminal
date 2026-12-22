@@ -1,6 +1,51 @@
 # kaze handoff
 
-Last updated: 2026-11-27, 0.46 is prepared locally on release/0.46; no push, merge or tag. Real-agent and Windows owner gates remain open.
+Last updated: 2026-12-22, the soft redesign is built on feat/soft-redesign; not merged or released, version still 0.49.1.
+
+## Soft redesign: one rounded sheet (branch feat/soft-redesign, unmerged)
+
+Not merged, not released; the version is still 0.49.1. The owner approved the mockup. Kaze's chrome is
+now soft: areas are parted by shade instead of lines, the terminal and its tab strip, dock, board and
+documents sit on one rounded sheet, selections are filled, section labels are in sentence case, and the
+selection fill glides and floating surfaces fade. A new `motion` config key (`full` by default, or `off`;
+Settings, Appearance, Motion) turns movement off. No shortcut or behaviour was meant to change, apart from a
+new close button on the Settings sheet and the Motion row.
+Spec `docs/superpowers/specs/2026-12-22-soft-redesign-design.md`, plan
+`docs/superpowers/plans/2026-12-22-soft-redesign.md`, mockup `docs/design/soft-redesign-mockup.html`
+(the mockup decides looks, the 0.49.1 code decides behaviour). Task reports:
+`.superpowers/sdd/soft-redesign/`.
+
+Decisions worth keeping (all in `internal/ui` unless said otherwise):
+
+- **Surfaces are derived from each theme**, never set per theme (`surfaces.go`). Pop surfaces use `ToastBG`.
+- **Frame geometry is in one place** (`frame_layout.go`); size things from its rects and constants.
+- **Inks are shared and worked out once per theme** (`barink.go`, `fill_inks.go`, `board_ink.go`,
+  `settings_ink.go`), at 4.5:1 on the surface they sit on. Labels on accent fills use `onFill`.
+- **Floating surfaces share helpers** (`floatkit.go`: `floatSurface`, `scrim`, `softButton`; `barkit.go`:
+  `popSurface`).
+- **Faint lines and fills are opaque mixes** (`mix`, not `tint`), because Gio blends alpha in linear light.
+- **One motion gate** (`motion.go`, timings in `internal/motion`). Everything that moves goes through it. It is
+  off when `motion = "off"`, the window is unfocused, in bench mode or with no clock. Hit rects and state change
+  at once and only paint follows. A frame is requested only while something is moving. A fill snaps on a
+  relayout, scroll, theme, DPI or window size change. Terminal content never animates and motion never
+  resizes the PTY.
+- **The dock is its own rounded card**, parted from the terminal by a gutter of the shell (the mockup had no dock).
+- **No "+" in the title bar.** The mockup draws one for rail and hidden modes, but the app never had it, so it
+  was not added.
+
+Known gaps:
+
+- Not seen running on Windows (caption buttons, drag areas, motion). On macOS a bundled build of e8c0af0 opened,
+  stayed inside `NSApplication run`, idled at about 0% CPU and showed the traffic lights in line with the title
+  bar. Nobody has yet clicked through it or watched the motion there.
+- The README has no screenshots; the website (lander) and release screenshots still show the old look and need
+  retaking (`docs/site-assets/SCREENSHOTS.md`).
+- Some tests in `cmd/kaze`, `internal/codexlaunch` and `internal/term` are timing-sensitive and can fail on a
+  busy machine. Run those packages by themselves.
+- At the narrowest tab width, a title with a state mark is cut shorter than before.
+
+Next: the owner tries a build, then a PR (the owner merges), then the release PR described in CLAUDE.md
+("Shipping a feature"): version, changelog, lander, screenshots and README Roadmap.
 
 ## Control space isolation (branch fix/control-space-isolation, unmerged)
 
@@ -175,6 +220,9 @@ No push, release, changelog or lander changes. Whole-branch controller review
 and owner checks remain separate from this Task 9 handoff; t4 is the orchestrator.
 
 ## Where things stand
+
+**Soft redesign: built on `feat/soft-redesign`, not merged or released (2026-12-22).** See "Soft redesign:
+one rounded sheet" at the top of this file.
 
 **Orchestrator feature (agents starting worker agents, like herdr's `hc run`): tasks 1 to 11 built on `feat/orchestrator-build`, pending review and owner gates (2026-11-26).**
 Read `docs/HANDOFF-orchestrator.md` first: it has the owner's decisions, the spike results, the 11-task plan, and how
@@ -1010,7 +1058,7 @@ setup/checklist is historical; unresolved platform checks are listed above.
 - **Copy is Ctrl+Shift+C** (Ctrl+C must stay "interrupt"). Smart Ctrl+C is a later idea, not wanted yet.
 - **Ctrl+Backspace** sends 0x08 (word delete in PSReadLine).
 - **Claude Code features left unanswered** (kitty keyboard protocol, XTVERSION, some OSCs): Claude falls back fine. Shift+Enter now aliases Alt/Option+Enter for a newline (issue #114); full kitty keyboard support remains deferred.
-- **Fonts:** JetBrains Mono is the only UI font (owner, 2026-11-05; Manrope dropped), Noto Sans JP subset bundled for Japanese (OFL); missing symbols and rare kanji come from system fonts, loaded lazily, memoized, malformed fonts skipped.
+- **Fonts:** Geist for the UI, JetBrains Mono for the terminal and code (owner, 2026-11-26; Manrope dropped 2026-11-05), Noto Sans JP subset bundled for Japanese (OFL); missing symbols and rare kanji come from system fonts, loaded lazily, memoized, malformed fonts skipped.
 - **Low-contrast text** is nudged just enough to reach 4.5:1, not forced to white (keeps dim text dim).
 - **Stable line numbers (find):** a match is stored as `screen.Evicted()` plus its row, a number that never
   changes while the line exists, so eviction only drops matches and never shifts them. Use the same pattern

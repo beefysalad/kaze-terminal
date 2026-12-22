@@ -44,7 +44,7 @@ func TestCommandsListsEveryShortcut(t *testing.T) {
 			t.Errorf("missing %s / %s", c.Label, c.Config)
 		}
 	}
-	for _, want := range []string{"SESSIONS", "KAZE", "EDITING AND MOUSE", "COMMAND LINE", "Shift + drag", "kaze --version", "kaze statusline"} {
+	for _, want := range []string{"Sessions", "Kaze", "Editing and mouse", "Command line", "Shift + drag", "kaze --version", "kaze statusline"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -124,7 +124,7 @@ func TestShortcutSearchNarrowsTheList(t *testing.T) {
 	}
 	win.set.cmdFilter = "palette"
 	text := commandsPage(t, win)
-	if !strings.Contains(text, "Open the palette") || strings.Contains(text, "New session") || strings.Contains(text, "SESSIONS") {
+	if !strings.Contains(text, "Open the palette") || strings.Contains(text, "New session") || slices.Contains(win.set.texts, "Sessions") {
 		t.Fatalf("search for palette shows:\n%s", text)
 	}
 	win.set.cmdFilter = "zzz"

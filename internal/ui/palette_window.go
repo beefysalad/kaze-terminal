@@ -18,6 +18,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/widget"
 
 	"github.com/beefysalad/kaze-terminal/internal/gitinfo"
@@ -53,6 +54,11 @@ type paletteUI struct {
 	edShift     int                    // rune offset for edit ranges taken before a scope switch this frame
 	redraws     int                    // frames the palette's pointer input asked for; tests count them
 	groupBuilds int                    // groupSkills runs; tests count them
+	rowFill     glider                 // the highlighted row
+	scopeFill   glider                 // the scope switch's chosen cell
+	motion      palMotion
+	fade        fader
+	last        palState // what was drawn last, kept while the palette leaves
 }
 
 // selIndex is the selected item's index: its Key's, else the first; -1 for none.
@@ -392,6 +398,13 @@ func (win *window) paletteKey(gtx layout.Context, e key.Event) {
 // the selection and the wheel scrolls the list.
 func (win *window) palettePointer(gtx layout.Context, e pointer.Event) {
 	p := &win.palette
+	if p.fade.blank {
+		// Nothing of it shows yet, so nothing of it is pointed at.
+		if e.Kind == pointer.Press {
+			win.wantFocus = true
+		}
+		return
+	}
 	at := e.Position.Round()
 	switch e.Kind {
 	case pointer.Press:
@@ -418,6 +431,7 @@ func (win *window) palettePointer(gtx layout.Context, e pointer.Event) {
 			return
 		}
 		p.hover, p.sel = i, p.items[i].Key
+		p.motion.jumps++ // the pointer's choice is shown at once
 		win.paletteRedraw()
 	case pointer.Scroll:
 		if !at.In(p.hits.list) {
@@ -529,11 +543,23 @@ func shiftEdit(ev event.Event, d int) event.Event {
 	return ev
 }
 
-// drawPalette draws the open palette over main and takes every pointer event
+// drawPalette draws the open palette over the window and takes every pointer event
 // in the window, so nothing under it is clicked.
-func (win *window) drawPalette(gtx layout.Context, main image.Rectangle) {
+func (win *window) drawPalette(gtx layout.Context) {
 	p := &win.palette
+	// The palette hangs from the title bar, over the whole window: not on it,
+	// where Windows takes a press for dragging the window.
+	under := image.Rectangle{Min: image.Pt(0, gtx.Dp(barDp)), Max: gtx.Constraints.Max}
+	alpha := win.motion.fade(&p.fade, p.open)
+	if alpha < 1 {
+		defer paint.PushOpacity(gtx.Ops, alpha).Pop()
+	}
 	if !p.open {
+		if alpha <= 0 {
+			p.last = palState{}
+			return
+		}
+		win.ui.layoutPalette(gtx, p.last, under) // paint only: the terminal has the input
 		return
 	}
 	win.refreshPalette()
@@ -556,8 +582,12 @@ func (win *window) drawPalette(gtx layout.Context, main image.Rectangle) {
 	eg := gtx
 	eg.Source = p.edInput.Source()
 	q := p.ed.Text()
-	p.hits = win.ui.layoutPalette(eg, palState{items: p.items, sel: sel, scroll: p.scroll, hover: p.hover, reveal: p.reveal, ed: &p.ed,
-		skills: palSkillScope(q), query: q, footSkill: sel >= 0 && p.items[sel].Kind == palSkill, noSkills: len(p.skills) == 0}, main)
+	p.motion.gate, p.motion.row, p.motion.scope = &win.motion, &p.rowFill, &p.scopeFill
+	st := palState{motion: &p.motion, items: p.items, sel: sel, scroll: p.scroll, hover: p.hover, reveal: p.reveal, ed: &p.ed,
+		skills: palSkillScope(q), query: q, footSkill: sel >= 0 && p.items[sel].Kind == palSkill, noSkills: len(p.skills) == 0}
+	p.hits = win.ui.layoutPalette(eg, st, under)
+	st.motion, st.ed, st.reveal, st.still, st.scroll = nil, nil, false, true, p.hits.scroll
+	p.last = st
 	win.syncPaletteEditor(gtx)
 	p.scroll, p.reveal = p.hits.scroll, false
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)

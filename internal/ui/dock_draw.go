@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"gioui.org/f32"
 	"image"
 	"image/color"
 	"strings"
@@ -29,10 +30,18 @@ const (
 	dockPromptDp = 24
 	dockRowDp    = 20
 	dockPadDp    = 12
-	dockTabsDp   = 32  // the tab row
-	dockSubDp    = 26  // an agent tab's sub-header
-	dockTabMinDp = 72  // a tab's least width; names are cut below it
-	dockTabMaxDp = 200 // a tab's most width
+	dockTabsDp   = 32 // the tab row
+	dockSubDp    = 26 // an agent tab's sub-header
+	dockTabMinDp = 72 // a tab's usual least width; names are cut below it
+	// A crowded row goes under dockTabMinDp. A tab without a close button
+	// stops at the floor, which still shows a dot and a few characters; the
+	// selected one at dockTabOnMinDp, which also holds its close button.
+	// dockTabBareDp is a lone tab's last resort.
+	dockTabFloorDp = 56
+	dockTabOnMinDp = 80
+	dockTabBareDp  = 28
+	dockTabTextDp  = 30  // the least name a close button may leave a tab
+	dockTabMaxDp   = 200 // a tab's most width
 )
 
 // mdMarks drops inline markdown marks from a one-line preview.
@@ -63,10 +72,11 @@ type dockLink struct {
 	url string
 }
 
-// dockTabHit is one tab drawn in the tab row: its entry index, the tab and its ×.
+// dockTabHit is one tab drawn in the tab row: its entry index, the tab, its ×
+// and where its text was painted.
 type dockTabHit struct {
-	i           int
-	rect, close image.Rectangle
+	i                  int
+	rect, close, label image.Rectangle
 }
 
 // dockHits is where the panel's parts were drawn last frame, in window px.
@@ -145,19 +155,19 @@ func (win *window) dockTick(s *dockSession, a *subagents.Agent, now time.Time) (
 // drawDock draws session's panel d in r: the handle, the tab row and the
 // shown tab, and takes their input areas.
 func (win *window) drawDock(gtx layout.Context, session tabs.TabID, d *dockDeck, r image.Rectangle) {
-	ops, th := gtx.Ops, win.ui.th
+	ops := gtx.Ops
 	dp := gtx.Dp
 	win.dock.texts = win.dock.texts[:0]
 	h := dockHits{panel: r, tabs: win.dock.hits.tabs[:0], links: win.dock.hits.links[:0], steps: win.dock.hits.steps[:0]}
 	paint.FillShape(ops, win.pal.BG, clip.Rect(r).Op())
+	// The handle is a gutter of the shell with a soft grip. It is drawn before
+	// the panel's clip: its upper corners round the terminal above.
+	h.handle = image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+dp(dockHandleDp))
+	win.ui.dockGutter(gtx, h.handle)
+	grip := image.Rect(r.Min.X+r.Dx()/2-dp(18), h.handle.Min.Y+dp(1), r.Min.X+r.Dx()/2+dp(18), h.handle.Min.Y+dp(5))
+	paint.FillShape(ops, mix(win.ui.surf.Shell, win.ui.th.ActiveFG, 0.22), clip.UniformRRect(grip, dp(2)).Op(ops))
 	cl := clip.Rect(r).Push(ops)
 	defer cl.Pop()
-
-	// Handle: a thin bar with a resize cursor.
-	h.handle = image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+dp(dockHandleDp))
-	paint.FillShape(ops, th.Border, clip.Rect(image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+max(dp(1), 1))).Op())
-	grip := image.Rect(r.Min.X+r.Dx()/2-dp(18), h.handle.Min.Y+dp(2), r.Min.X+r.Dx()/2+dp(18), h.handle.Min.Y+dp(4))
-	paint.FillShape(ops, th.Border, clip.UniformRRect(grip, dp(1)).Op(ops))
 
 	win.drawDockTabs(gtx, d, r, &h)
 	body := image.Rect(r.Min.X, min(h.row.Max.Y, r.Max.Y), r.Max.X, r.Max.Y)
@@ -262,115 +272,167 @@ func (c *chrome) memberDot(l dockTabLabel) color.NRGBA {
 	return c.th.Done
 }
 
-// drawDockTabs draws the tab row under the handle (mockup .tabs): the tabs
+// drawDockTabs draws the tab row under the handle: the strip's filled tabs
 // left to right, and Hide, Open in reader or Expand on the right.
 func (win *window) drawDockTabs(gtx layout.Context, d *dockDeck, r image.Rectangle, h *dockHits) {
-	ops, c, th := gtx.Ops, win.ui, win.ui.th
+	ops, c := gtx.Ops, win.ui
 	dp := gtx.Dp
 	h.row = image.Rect(r.Min.X, h.handle.Max.Y, r.Max.X, min(h.handle.Max.Y+dp(dockTabsDp), r.Max.Y))
-	paint.FillShape(ops, th.Chrome, clip.Rect(h.row).Op())
-	paint.FillShape(ops, th.Border, clip.Rect(image.Rect(h.row.Min.X, h.row.Max.Y-1, h.row.Max.X, h.row.Max.Y)).Op())
-	rc, bc := c.dockColors(th.Chrome), c.dockColors(win.pal.BG)
-	mid := h.row.Min.Y + dp(4) + (h.row.Dy()-dp(4))/2
+	rest := c.inks.sheet
+	mid := h.row.Min.Y + h.row.Dy()/2
 
 	// Buttons, right to left.
 	right := h.row.Max.X - dp(6)
-	button := func(label string) image.Rectangle {
-		call, sz := c.labelW(gtx, label, 11.5, rc.muted, font.Medium)
-		b := image.Rect(right-sz.X-dp(16), mid-dp(11), right, mid+dp(11))
+	button := func(label, icon string) image.Rectangle {
+		call, sz := c.labelW(gtx, label, 11.5, rest.muted, font.Medium)
+		iw := 0
+		if icon != "" {
+			iw = dp(12) + dp(4)
+		}
+		b := image.Rect(right-sz.X-iw-dp(16), mid-dp(11), right, mid+dp(11))
 		place(ops, call, image.Pt(b.Min.X+dp(8), mid-sz.Y/2))
+		if icon != "" {
+			x := b.Min.X + dp(8) + sz.X + dp(4)
+			c.icon(gtx, icon, image.Rect(x, mid-dp(6), x+dp(12), mid+dp(6)), rest.muted)
+		}
 		win.dock.texts = append(win.dock.texts, label)
 		right = b.Min.X - dp(2)
 		return b
 	}
-	h.hide = button("Hide ⌄")
+	h.hide = button("Hide", "down")
 	if e := d.shown(); e != nil {
 		if e.view == nil {
-			h.expand = button("Expand")
+			h.expand = button("Expand", "")
 		} else if a := win.subs.Get(e.view.agent); a != nil && a.State == subagents.Done {
-			h.reader = button("Open in reader")
+			h.reader = button("Open in reader", "")
 		}
 	}
 
 	// Widths: each tab's content clamped to [min, max]; when the row is too
-	// short they all shrink alike, down to the least, and names are cut.
+	// short they all shrink alike, down to their floors, and names are cut.
+	// Past that only the selected tab and the neighbours that fit are drawn.
 	n := len(d.entries)
 	if n == 0 {
 		return
 	}
-	left, gap := h.row.Min.X+dp(4), dp(2)
+	left, gap := h.row.Min.X+dp(6), dp(4)
 	room := right - dp(6) - left
-	pad := dp(12) + dp(7) + dp(16) + dp(8) // left pad, gap, ×, right pad
+	pad := dp(10) + dp(7) + dp(18) + dp(5) // left pad, gap, close, right pad
 	var labels [dockMaxTabs + 1]dockTabLabel
-	var widths [dockMaxTabs + 1]int
+	var widths, texts [dockMaxTabs + 1]int // texts: each label's whole width
 	n = min(n, len(labels))
 	sum := gap * (n - 1)
 	for i := range n {
 		l := win.dockTabLabel(&d.entries[i])
+		// A tab never goes unnamed: a text the font cannot draw gives way to
+		// a plain word.
+		if l.member && c.fit(l.name) == "" {
+			l.name = "workspace"
+		}
+		if !l.member && c.fit(l.kind) == "" {
+			l.kind = "agent"
+		}
 		labels[i] = l
 		w := pad
 		if l.member {
-			_, sz := c.label(gtx, l.name, 12, rc.text)
+			_, sz := c.label(gtx, l.name, 12, rest.text)
+			texts[i] = sz.X
 			w += dp(7) + dp(7) + sz.X
 		} else {
-			_, ks := c.label(gtx, l.kind, 11, rc.kind)
-			_, ns := c.label(gtx, l.name, 12, rc.text)
+			_, ks := c.label(gtx, l.kind, 11, rest.kind)
+			_, ns := c.label(gtx, l.name, 12, rest.text)
+			texts[i] = ks.X
 			w += ks.X + dp(7) + ns.X
 		}
 		widths[i] = min(max(w, dp(dockTabMinDp)), dp(dockTabMaxDp))
 		sum += widths[i]
 	}
+	first, last := 0, n
 	if sum > room {
-		share := max((room-gap*(n-1))/n, dp(dockTabMinDp))
+		floor, onFloor := dp(dockTabFloorDp), dp(dockTabOnMinDp)
+		fit := min(max(1+(room-onFloor)/(floor+gap), 1), n)
+		// As many before the selected tab as fit with it, then those after.
+		first = min(max(d.on-fit+1, 0), n-fit)
+		last = first + fit
+		share := (room - gap*(fit-1)) / fit
+		onShare := share
+		if share < onFloor && fit > 1 {
+			onShare = onFloor
+			share = (room - onFloor - gap*(fit-1)) / (fit - 1)
+		}
 		for i := range n {
-			widths[i] = min(widths[i], share)
+			if i == d.on {
+				widths[i] = min(widths[i], onShare)
+			} else {
+				widths[i] = min(widths[i], share)
+			}
 		}
 	}
 	x := left
-	for i := range n {
+	for i := first; i < last; i++ {
 		w := widths[i]
-		if x+w > right-dp(6) {
-			break // no room left: the rest are not drawn
+		if w < dp(dockTabBareDp) || x+w > right-dp(6) {
+			break // no room beside the buttons
 		}
-		tab := image.Rect(x, h.row.Min.Y+dp(4), x+w, h.row.Max.Y)
+		tab := image.Rect(x, mid-dp(13), x+w, mid+dp(13))
 		x += w + gap
 		on, hover := i == d.on, win.dock.hovering && i == win.dock.hover
-		col := rc
-		shape := clip.RRect{Rect: tab, NW: dp(7), NE: dp(7)}
+		col, fg := rest, rest.muted
 		switch {
-		case on:
-			paint.FillShape(ops, win.pal.BG, shape.Op(ops))
-			tc := shape.Push(ops)
-			paint.FillShape(ops, th.Accent, clip.Rect(image.Rect(tab.Min.X, tab.Min.Y, tab.Max.X, tab.Min.Y+dp(2))).Op())
-			tc.Pop()
-			col = bc
+		case on: // a fill marks the selection
+			col, fg = c.inks.lift, c.inks.lift.text
+			paint.FillShape(ops, c.surf.Lift, clip.UniformRRect(tab, dp(9)).Op(ops))
 		case hover:
-			paint.FillShape(ops, tint(th.Border, 0x80), shape.Op(ops))
-		}
-		fg := col.muted
-		if on {
-			fg = col.text
+			col, fg = c.inks.hover, c.inks.hover.text
+			paint.FillShape(ops, c.surf.Hover, clip.UniformRRect(tab, dp(9)).Op(ops))
 		}
 		hit := dockTabHit{i: i, rect: tab}
-		hit.close = image.Rect(tab.Max.X-dp(8)-dp(16), mid-dp(8), tab.Max.X-dp(8), mid+dp(8))
-		tx := tab.Min.X + dp(12)
+		closeAt := image.Rect(tab.Max.X-dp(5)-dp(18), mid-dp(9), tab.Max.X-dp(5), mid+dp(9))
 		l := labels[i]
+		dot := 0
+		if l.member {
+			dot = dp(7) + dp(7)
+		}
+		// Only the selected tab keeps its close button at the cost of its
+		// name: any other without room for both gives the name the space, so
+		// a click anywhere on it shows it.
+		closes := on || (w >= dp(dockTabMinDp) && w-pad-dot >= min(texts[i], dp(dockTabTextDp)))
+		edge := tab.Max.X - dp(6) // where the text ends
+		if closes {
+			hit.close = closeAt
+			edge = closeAt.Min.X - dp(7)
+		}
+		tx := tab.Min.X + dp(10)
+		text := func(s string, size unit.Sp, col color.NRGBA) {
+			call, sz := c.fitTab(gtx, s, size, max(edge-tx, 0), col)
+			if sz.X == 0 {
+				return
+			}
+			place(ops, call, image.Pt(tx, mid-sz.Y/2))
+			hit.label = hit.label.Union(image.Rect(tx, mid-sz.Y/2, tx+sz.X, mid-sz.Y/2+sz.Y))
+			tx += sz.X + dp(7)
+		}
 		if l.member {
 			dd := dp(7)
 			paint.FillShape(ops, c.memberDot(l), clip.Ellipse(image.Rect(tx, mid-dd/2, tx+dd, mid-dd/2+dd)).Op(ops))
 			tx += dd + dp(7)
 		} else {
-			call, sz := c.fitSide(gtx, l.kind, 11, max(hit.close.Min.X-dp(7)-tx, 0), col.kind)
-			place(ops, call, image.Pt(tx, mid-sz.Y/2))
-			tx += sz.X + dp(7)
+			text(l.kind, 11, col.kind)
 			win.dock.texts = append(win.dock.texts, l.kind)
 		}
-		call, sz := c.fitSide(gtx, l.name, 12, max(hit.close.Min.X-dp(7)-tx, 0), fg)
-		place(ops, call, image.Pt(tx, mid-sz.Y/2))
+		text(l.name, 12, fg)
 		win.dock.texts = append(win.dock.texts, l.name)
-		if on || hover {
-			call, sz := c.label(gtx, "×", 12, col.muted)
-			place(ops, call, image.Pt(hit.close.Min.X+(hit.close.Dx()-sz.X)/2, mid-sz.Y/2))
+		if closes && (on || hover) {
+			x := col.muted
+			if hover && win.dock.hoverClose { // as the strip's close button
+				under := c.surf.Hover
+				if on {
+					under = c.surf.Lift
+				}
+				paint.FillShape(ops, mix(under, c.th.ActiveFG, 0.10), clip.UniformRRect(hit.close, dp(7)).Op(ops))
+				x = col.text
+			}
+			c.icon(gtx, "close", hit.close.Inset(dp(3)), x)
 		}
 		h.tabs = append(h.tabs, hit)
 	}
@@ -387,12 +449,12 @@ func (win *window) drawDockAgent(gtx layout.Context, s *dockSession, a *subagent
 		s.tab = dockReport // finishing shows the report, unless the user picked a tab
 	}
 	s.wasDone = a.State == subagents.Done
-	ops, c, th := gtx.Ops, win.ui, win.ui.th
+	ops, c := gtx.Ops, win.ui
 	dp := gtx.Dp
 
 	// Sub-header.
 	h.header = image.Rect(r.Min.X, r.Min.Y, r.Max.X, min(r.Min.Y+dp(dockSubDp), r.Max.Y))
-	hc := c.dockColors(win.pal.BG)
+	hc := c.inks.sheet
 	mid := h.header.Min.Y + h.header.Dy()/2
 	text := func(call op.CallOp, sz image.Point, x int, s string) int {
 		place(ops, call, image.Pt(x, mid-sz.Y/2))
@@ -425,8 +487,12 @@ func (win *window) drawDockAgent(gtx layout.Context, s *dockSession, a *subagent
 		el, elCol = "waiting for you", hc.needs
 	}
 	eCall, eSize := c.labelW(gtx, el, 11, elCol, font.Normal)
-	aCall, aSize := c.labelW(gtx, "Activity", 11, hc.text, font.Medium)
-	rCall, rSize := c.labelW(gtx, "Report", 11, hc.text, font.Medium)
+	aCol, rCol := c.inks.sel.text, c.inks.track.muted
+	if s.tab == dockReport {
+		aCol, rCol = c.inks.track.muted, c.inks.sel.text
+	}
+	aCall, aSize := c.labelW(gtx, "Activity", 11, aCol, font.Medium)
+	rCall, rSize := c.labelW(gtx, "Report", 11, rCol, font.Medium)
 	segW := aSize.X + rSize.X + dp(40)
 	model := ""
 	if s.tr != nil {
@@ -436,6 +502,9 @@ func (win *window) drawDockAgent(gtx layout.Context, s *dockSession, a *subagent
 	var mSize image.Point
 	if model != "" {
 		mCall, mSize = c.labelW(gtx, model, 11, hc.text, font.Normal)
+	}
+	if x+dp(8)+eSize.X+dp(12)+segW > right {
+		el, eCall, eSize = "", op.CallOp{}, image.Point{} // the switch matters more
 	}
 	room := max(right-dp(12)-segW-dp(12)-eSize.X-dp(8)-x, 0)
 	if model != "" {
@@ -447,46 +516,48 @@ func (win *window) drawDockAgent(gtx layout.Context, s *dockSession, a *subagent
 	}
 	tCall, tSize := c.fitSide(gtx, a.Task, 11, room, hc.text)
 	x = text(tCall, tSize, x, a.Task) + dp(8)
-	x = text(eCall, eSize, x, el) + dp(12)
+	if el != "" {
+		x = text(eCall, eSize, x, el) + dp(12)
+	}
 	if model != "" {
 		x = text(mCall, mSize, x, model) + dp(12)
 	}
-	seg := image.Rect(x, mid-dp(10), x+segW, mid+dp(10))
+	seg := image.Rect(x, mid-dp(12), x+segW, mid+dp(12))
 	if seg.Max.X <= right {
-		paint.FillShape(ops, tint(th.Border, 0x80), clip.UniformRRect(seg, dp(6)).Op(ops))
 		h.actTab = image.Rect(seg.Min.X+dp(2), seg.Min.Y+dp(2), seg.Min.X+dp(2)+aSize.X+dp(18), seg.Max.Y-dp(2))
 		h.repTab = image.Rect(h.actTab.Max.X, seg.Min.Y+dp(2), seg.Max.X-dp(2), seg.Max.Y-dp(2))
 		on := h.actTab
 		if s.tab == dockReport {
 			on = h.repTab
 		}
-		paint.FillShape(ops, th.Chrome, clip.UniformRRect(on, dp(5)).Op(ops))
+		win.segment(gtx, &win.dock.viewFill, seg, on, int(s.tab), h.actTab, h.repTab)
 		text(aCall, aSize, h.actTab.Min.X+dp(9), "Activity")
 		text(rCall, rSize, h.repTab.Min.X+dp(9), "Report")
 	}
 
 	// Prompt row, collapsed to one muted line.
 	y := h.header.Max.Y
-	bc := c.dockColors(win.pal.BG)
+	bc := c.inks.sheet
 	inner := image.Rect(r.Min.X+dp(dockPadDp), y, r.Max.X-dp(dockPadDp), r.Max.Y)
 	prompt := trimBlock(a.Prompt)
 	if prompt != "" {
 		h.prompt = image.Rect(r.Min.X, y, r.Max.X, y+dp(dockPromptDp))
 		first, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
 		first = mdMarks.Replace(first) // a one-line preview: no raw markdown marks
-		car := "▸ Prompt: "
+		label, icon := "Prompt: "+first, "chevright"
 		if s.promptOpen {
-			car = "▾ Prompt"
-			first = ""
+			label, icon = "Prompt", "down"
 		}
-		pCall, pSize := c.fitSide(gtx, car+first, 11, inner.Dx(), bc.muted)
-		place(ops, pCall, image.Pt(inner.Min.X, h.prompt.Min.Y+(h.prompt.Dy()-pSize.Y)/2))
-		win.dock.texts = append(win.dock.texts, car+first)
+		pmid := h.prompt.Min.Y + h.prompt.Dy()/2
+		c.icon(gtx, icon, image.Rect(inner.Min.X, pmid-dp(6), inner.Min.X+dp(12), pmid+dp(6)), bc.muted)
+		pCall, pSize := c.fitSide(gtx, label, 11, inner.Dx()-dp(16), bc.muted)
+		place(ops, pCall, image.Pt(inner.Min.X+dp(16), pmid-pSize.Y/2))
+		win.dock.texts = append(win.dock.texts, label)
 		y = h.prompt.Max.Y
 		if s.promptOpen {
 			l := win.mdLayout(gtx, &s.cache, &s.cache.prompt, prompt, inner.Dx()-dp(10))
-			view := image.Rect(inner.Min.X+dp(10), y, inner.Max.X, min(y+l.height, r.Max.Y))
-			paint.FillShape(ops, th.Border, clip.Rect(image.Rect(inner.Min.X, y, inner.Min.X+dp(2), view.Max.Y)).Op())
+			view := image.Rect(inner.Min.X+dp(10), min(y, r.Max.Y), inner.Max.X, min(y+l.height, r.Max.Y))
+			paint.FillShape(ops, c.surf.Lift, clip.UniformRRect(image.Rect(inner.Min.X, y, inner.Min.X+dp(2), view.Max.Y), dp(1)).Op(ops))
 			win.drawPanelMarkdown(gtx, l, view, view.Min, 0, h, &win.dock.texts)
 			y = view.Max.Y + dp(6)
 		}
@@ -494,7 +565,9 @@ func (win *window) drawDockAgent(gtx layout.Context, s *dockSession, a *subagent
 
 	// Body.
 	h.body = image.Rect(r.Min.X, min(y, r.Max.Y), r.Max.X, r.Max.Y)
-	inner = image.Rect(inner.Min.X, h.body.Min.Y+dp(6), inner.Max.X, h.body.Max.Y-dp(6))
+	// Negative when the body is under 12 dp: image.Rect would swap its ends
+	// and draw outside the body.
+	inner = image.Rectangle{Min: image.Pt(inner.Min.X, h.body.Min.Y+dp(6)), Max: image.Pt(inner.Max.X, h.body.Max.Y-dp(6))}
 	if inner.Dx() > 0 && inner.Dy() > 0 {
 		if s.tab == dockReport {
 			win.drawDockReport(gtx, s, a, inner, bc, h, &win.dock.texts)
@@ -544,9 +617,9 @@ func (win *window) drawDockActivity(gtx layout.Context, s *dockSession, a *subag
 }
 
 // drawShownDock draws the shown session's panel in the rect dockFit laid out.
-func (win *window) drawShownDock(gtx layout.Context) {
+func (win *window) drawShownDock(gtx layout.Context, sheet image.Rectangle) {
 	owner := win.dockOwner()
-	win.dock.focusLine = image.Rectangle{}
+	win.dock.focusCard = image.Rectangle{}
 	if !win.dockShown(owner) || win.dock.lastRect.Empty() {
 		win.dock.hits = dockHits{tabs: win.dock.hits.tabs[:0], links: win.dock.hits.links[:0], steps: win.dock.hits.steps[:0]}
 		return
@@ -555,14 +628,54 @@ func (win *window) drawShownDock(gtx layout.Context) {
 	if win.shownMember() == 0 {
 		return
 	}
-	// Two terminals show: an accent line tops the one with the keyboard.
-	over := win.dock.top
+	// Two terminals show: an accent outline rings the one with the keyboard,
+	// inside its card's edge and short of the cells' padding.
+	rad, inner := sheetRadius(sheet, gtx.Dp), gtx.Dp(dockCornerDp)
+	handle := win.dock.hits.handle
+	card := image.Rect(sheet.Min.X, sheet.Min.Y, sheet.Max.X, handle.Min.Y)
+	top, bottom := rad, inner
 	if win.dockMemberKeys() {
-		over = win.dock.hits.body
+		card = image.Rect(sheet.Min.X, handle.Max.Y, sheet.Max.X, sheet.Max.Y)
+		top, bottom = inner, rad
 	}
-	l := image.Rect(over.Min.X, over.Min.Y, over.Max.X, over.Min.Y+gtx.Dp(2))
-	paint.FillShape(gtx.Ops, win.ui.th.Accent, clip.Rect(l).Op())
-	win.dock.focusLine = l
+	if card.Empty() {
+		return
+	}
+	outlineCard(gtx, card, top, bottom, 1.5*gtx.Metric.PxPerDp, win.ui.inks.focus)
+	win.dock.focusCard = card
+}
+
+// outlineCard strokes a line width pixels wide just inside card, whose top and
+// bottom corners have radii top and bottom.
+func outlineCard(gtx layout.Context, card image.Rectangle, top, bottom int, width float32, col color.NRGBA) {
+	h := width / 2
+	lo := f32.Pt(float32(card.Min.X)+h, float32(card.Min.Y)+h)
+	hi := f32.Pt(float32(card.Max.X)-h, float32(card.Max.Y)-h)
+	nw, sw := max(float32(top)-h, 0), max(float32(bottom)-h, 0)
+	const k = 0.5523 // a quarter circle's control length
+	var p clip.Path
+	p.Begin(gtx.Ops)
+	p.MoveTo(f32.Pt(lo.X+nw, lo.Y))
+	p.LineTo(f32.Pt(hi.X-nw, lo.Y))
+	p.CubeTo(f32.Pt(hi.X-nw+nw*k, lo.Y), f32.Pt(hi.X, lo.Y+nw-nw*k), f32.Pt(hi.X, lo.Y+nw))
+	p.LineTo(f32.Pt(hi.X, hi.Y-sw))
+	p.CubeTo(f32.Pt(hi.X, hi.Y-sw+sw*k), f32.Pt(hi.X-sw+sw*k, hi.Y), f32.Pt(hi.X-sw, hi.Y))
+	p.LineTo(f32.Pt(lo.X+sw, hi.Y))
+	p.CubeTo(f32.Pt(lo.X+sw-sw*k, hi.Y), f32.Pt(lo.X, hi.Y-sw+sw*k), f32.Pt(lo.X, hi.Y-sw))
+	p.LineTo(f32.Pt(lo.X, lo.Y+nw))
+	p.CubeTo(f32.Pt(lo.X, lo.Y+nw-nw*k), f32.Pt(lo.X+nw-nw*k, lo.Y), f32.Pt(lo.X+nw, lo.Y))
+	p.Close()
+	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: p.End(), Width: width}.Op())
+}
+
+// fitTab is fitSide for a tab's text, which must not vanish while room holds
+// a letter and the ellipsis: fitSide's estimate gives up before that.
+func (c *chrome) fitTab(gtx layout.Context, s string, size unit.Sp, room int, col color.NRGBA) (op.CallOp, image.Point) {
+	call, sz := c.fitSide(gtx, s, size, room, col)
+	if sz.X == 0 && s != "" {
+		return c.fitSideW(gtx, cutRunes(c.fit(s), maxSideText), size, room, col, font.Normal)
+	}
+	return call, sz
 }
 
 // dockTaskMinDp is the task text's width below which an agent's model gives way.

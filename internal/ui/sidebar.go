@@ -24,17 +24,23 @@ import (
 )
 
 // sidebarW is the sidebar's width in dp at 100% scale.
-const sidebarW = 260
+const sidebarW = 258
 
-// The sidebar's line heights in dp: a space, the SPACES and AGENTS headers, an agent
-// group's label and an agent row.
-const sideSpaceH, sideHeadH, sideAgentLabelH, sideAgentRowH = 34, 36, 22, 30
+// The sidebar's line heights in dp: a space, the Spaces header, the Agents
+// header, an agent group's label and an agent row.
+const sideSpaceH, sideHeadH, sideAgentHeadH, sideAgentLabelH, sideAgentRowH = 40, 36, 32, 24, 34
 
-// sideSpaceGap is the gap in dp between space lines.
-const sideSpaceGap = 2
-
-// sideIconBtn is a header icon button's side in dp.
-const sideIconBtn = 28
+const (
+	sideSpaceGap   = 2        // between space lines
+	sideWaitH      = 14       // a waiting worker's second line
+	sideAgentPad   = 4        // under the last agent row
+	sideSectionGap = 12       // at least this much between the spaces and Agents
+	sideRadius     = 10       // rows, tiles and fields
+	sideInset      = gutterDp // a row's gap to the sheet
+	sidePad        = 10       // text from a row's edge
+	sideIconBtn    = 28       // a header icon button's side
+	sideCloseIcon  = 14       // a row's close mark
+)
 
 // maxSideText bounds how much of one title is shaped; the rest never fits 260dp anyway.
 const maxSideText = 160
@@ -59,11 +65,12 @@ type sideState struct {
 	static        bool            // editors are drawn live over the retained chrome
 	runFolded     map[uint64]bool // workspace runs whose header is folded
 	docked        tabs.TabID      // the member tab the shown panel draws, highlighted like shown
-	right         bool            // the sidebar sits at the window's right edge: its divider and accent mirror
+	right         bool            // the sidebar sits at the window's right edge: its insets mirror
 	tipRoom       int             // px of window beside the rail on the terminal's side, for its tooltip; 0 for no limit
+	under         bool            // the background and the selected space's and row's fills are the caller's
 }
 
-// sideBtn is one of the SPACES header's icon buttons.
+// sideBtn is one of the Spaces header's icon buttons.
 type sideBtn uint8
 
 const (
@@ -109,12 +116,21 @@ type sideHits struct {
 	runs                    []sideRunHit
 	settings, settingsClose image.Rectangle
 	filter                  image.Rectangle // the filter field; empty while it is not drawn
-	search, plus            image.Rectangle // the SPACES header's icon buttons
+	search, plus            image.Rectangle // the Spaces header's icon buttons
 	list                    image.Rectangle // the scrollable area, for wheel events
 	tip                     image.Rectangle // the rail's tile tooltip, empty when none shows
 	tipCall                 op.CallOp       // the rail's tooltip, drawn over the terminal by drawSideTip
 	scrollMax               int
 	noMatches               bool // the filter hides every session
+	// The selected space line and agent row (or rail tile), whole, when they
+	// show in the list: where their fills go.
+	selSpace, selRow sideSel
+}
+
+// sideSel is a selected line: what it is and where.
+type sideSel struct {
+	key  uint64
+	rect image.Rectangle
 }
 
 // fitSide draws s at size within room px, cut with a trailing "…" when it is longer.
@@ -147,6 +163,73 @@ func (c *chrome) fitSideText(gtx layout.Context, s string, size unit.Sp, room in
 		sz.X, s = 0, ""
 	}
 	return call, sz, s
+}
+
+// sideX is the left and right edge of the rows in a list width px wide: a gap
+// stays on the side that faces the sheet.
+func sideX(gtx layout.Context, width int, right bool) (x0, x1 int) {
+	if right {
+		return gtx.Dp(sideInset), width
+	}
+	return 0, width - gtx.Dp(sideInset)
+}
+
+// rowFill fills a selected or hovered row and returns the colour now under it.
+// Every selection in the sidebar and rail is this fill: there is no accent bar.
+func (c *chrome) rowFill(gtx layout.Context, r image.Rectangle, selected, hovered bool) color.NRGBA {
+	col := c.surf.Shell
+	switch {
+	case selected:
+		col = c.surf.Side
+	case hovered:
+		col = c.surf.Hover
+	default:
+		return col
+	}
+	paint.FillShape(gtx.Ops, col, clip.UniformRRect(r, gtx.Dp(sideRadius)).Op(gtx.Ops))
+	return col
+}
+
+// selFill is rowFill for a space, agent row or tile; under leaves the selected
+// one's paint to the caller, which glides it, and keeps hover off it.
+func (c *chrome) selFill(gtx layout.Context, r image.Rectangle, selected, hovered, under bool) color.NRGBA {
+	if selected && under {
+		return c.surf.Side
+	}
+	return c.rowFill(gtx, r, selected, hovered)
+}
+
+// sideMark draws a row's state mark in the square slot: the running ring, an
+// amber dot with a halo for needs you, a green one for done, muted otherwise.
+// under is the fill behind it.
+func (c *chrome) sideMark(gtx layout.Context, slot image.Rectangle, mk mark, running bool, under color.NRGBA) {
+	if running && mk == markNone {
+		c.runningMark(gtx, slot)
+		return
+	}
+	th, s := c.sideTheme(), slot.Dx()
+	col, d := th.Muted, s/2
+	switch mk {
+	case markNeeds:
+		col, d = th.Needs, (s*8+7)/14
+	case markDone:
+		col = th.Done
+	}
+	at := slot.Min.Add(image.Pt((s-d)/2, (s-d)/2))
+	dot := image.Rectangle{Min: at, Max: at.Add(image.Pt(d, d))}
+	if mk == markNeeds {
+		halo := mix(under, col, 0.25) // opaque: Gio blends alpha far brighter
+		paint.FillShape(gtx.Ops, halo, clip.Ellipse(dot.Inset(-(s*3+7)/14)).Op(gtx.Ops))
+	}
+	paint.FillShape(gtx.Ops, col, clip.Ellipse(dot).Op(gtx.Ops))
+}
+
+// closeMark records the drawn close cross rows share.
+func (c *chrome) closeMark(gtx layout.Context, col color.NRGBA) (op.CallOp, image.Point) {
+	sz := image.Pt(gtx.Dp(sideCloseIcon), gtx.Dp(sideCloseIcon))
+	m := op.Record(gtx.Ops)
+	c.icon(gtx, "close", image.Rectangle{Max: sz}, col)
+	return m.Stop(), sz
 }
 
 // sideDot draws a state mark: an amber dot with a soft halo for needs you, green for
@@ -235,11 +318,16 @@ func (c *chrome) runningMark(gtx layout.Context, slot image.Rectangle) {
 // lineEditor draws a sidebar text field's editor in r, gap in from its left, and ph
 // while it is empty.
 func (c *chrome) lineEditor(gtx layout.Context, ed *widget.Editor, r image.Rectangle, ph string, phCol color.NRGBA, gap int) {
+	c.lineEditorSize(gtx, ed, r, ph, phCol, gap, 12)
+}
+
+// lineEditorSize is lineEditor with the text size of what it stands in for.
+func (c *chrome) lineEditorSize(gtx layout.Context, ed *widget.Editor, r image.Rectangle, ph string, phCol color.NRGBA, gap int, size unit.Sp) {
 	ops, th := gtx.Ops, c.sideTheme()
-	_, line := c.label(gtx, "Ag", 12, th.ActiveFG)
+	_, line := c.label(gtx, "Ag", size, th.ActiveFG)
 	at := image.Pt(r.Min.X+gap, r.Min.Y+(r.Dy()-line.Y)/2)
 	if ed.Len() == 0 && ph != "" {
-		call, _ := c.fitSide(gtx, ph, 12, r.Dx()-2*gap, phCol)
+		call, _ := c.fitSide(gtx, ph, size, r.Dx()-2*gap, phCol)
 		place(ops, call, at)
 	}
 	rec := op.Record(ops)
@@ -251,7 +339,7 @@ func (c *chrome) lineEditor(gtx layout.Context, ed *widget.Editor, r image.Recta
 	eg := gtx
 	eg.Constraints = layout.Exact(image.Pt(max(r.Dx()-2*gap, 1), line.Y))
 	t := op.Offset(at).Push(ops)
-	ed.Layout(eg, c.shaper, font.Font{Typeface: chromeFace}, 12, fg, sel)
+	ed.Layout(eg, c.shaper, font.Font{Typeface: chromeFace}, size, fg, sel)
 	t.Pop()
 }
 
@@ -261,26 +349,26 @@ func fillGlyph(ops *op.Ops, col color.NRGBA, r image.Rectangle, glyph clip.Op) {
 	cl.Pop()
 }
 
-// sideRuns draws the workspaces section from secTop to the bottom: a header, then per
+// The workspaces section's line heights in dp: its heading, a run's header, a
+// member and the space under the last one.
+const sideRunHeadH, sideRunH, sideMemberH, sideRunPad = 32, 30, 26, 4
+
+// sideRuns draws the workspaces section from secTop to the bottom: a heading, then per
 // run its name with all up / N ready / N down and one line per member, with its alert dot and,
-// while hovered, its ×.
+// while hovered, its close mark.
 func (c *chrome) sideRuns(gtx layout.Context, h *sideHits, m sideModel, st sideState, secTop int, size image.Point, closeCall op.CallOp, closeSize image.Point) {
 	ops, th := gtx.Ops, c.sideTheme()
-	pad, gap, hitPad := gtx.Dp(8), gtx.Dp(8), gtx.Dp(4)
-	hdH, memH := gtx.Dp(26), gtx.Dp(24)
-	left, right := 0, size.X-1 // off the 1 px divider, whichever edge it is on
-	if st.right {
-		left, right = 1, size.X
-	}
-	area := image.Rect(left, secTop, right, size.Y)
+	x0, x1 := sideX(gtx, size.X, st.right)
+	pad, gap, hitPad := gtx.Dp(sidePad), gtx.Dp(8), gtx.Dp(4)
+	hdH, runH, memH := gtx.Dp(sideRunHeadH), gtx.Dp(sideRunH), gtx.Dp(sideMemberH)
+	area := image.Rect(0, secTop, size.X, size.Y)
 	paint.FillShape(ops, th.Chrome, clip.Rect(area).Op())
-	paint.FillShape(ops, th.Border, clip.Rect(image.Rect(left, secTop, right, secTop+1)).Op())
 	cl := clip.Rect(area).Push(ops)
 	defer cl.Pop()
 
 	y := secTop
-	call, sz := c.label(gtx, "WORKSPACES", 10, th.Muted)
-	place(ops, call, image.Pt(pad+gap, y+(hdH-sz.Y)/2))
+	call, sz := c.labelW(gtx, "Workspaces", 12, th.Muted, font.Medium)
+	place(ops, call, image.Pt(x0+pad, y+(hdH-sz.Y)/2))
 	y += hdH
 	whole := func(r image.Rectangle) bool { return r.Max.Y <= size.Y }
 
@@ -293,35 +381,36 @@ func (c *chrome) sideRuns(gtx layout.Context, h *sideHits, m sideModel, st sideS
 	hidden, moreY := 0, 0
 	for _, run := range m.Runs {
 		folded := st.runFolded[run.Run]
-		hd := image.Rect(pad, y, right-pad, y+hdH)
-		y += hdH
+		hd := image.Rect(x0, y, x1, y+runH)
+		y += runH
 		if whole(hd) {
 			state, scol := runHeaderState(run, th)
-			sCall, sSize := c.label(gtx, state, 11, scol)
-			sx := hd.Max.X - gap - sSize.X
-			place(ops, sCall, image.Pt(sx, hd.Min.Y+(hdH-sSize.Y)/2))
+			sCall, sSize := c.label(gtx, state, 11.5, scol)
+			sx := hd.Max.X - pad - sSize.X
+			place(ops, sCall, image.Pt(sx, hd.Min.Y+(runH-sSize.Y)/2))
 			hit := sideRunHit{run: run.Run, rect: hd}
 			if folded && run.Mark != markNone {
 				// Folded, the members' lines are gone, so the header carries their strongest mark.
-				sx = c.alertDot(gtx, sx, hd.Min.Y+hdH/2, run.Mark)
+				sx = c.alertDot(gtx, sx, hd.Min.Y+runH/2, run.Mark)
 				hit.mark = run.Mark
 			}
-			chev := "▾"
+			chev := "down"
 			if folded {
-				chev = "›"
+				chev = "chevright"
 			}
-			cCall, cSize := c.label(gtx, chev, 10, th.Muted)
-			place(ops, cCall, image.Pt(hd.Min.X+gap, hd.Min.Y+(hdH-cSize.Y)/2))
-			nx := hd.Min.X + gap + cSize.X + gap
-			nCall, nSize := c.fitSide(gtx, run.Name, 12, sx-gap-nx, th.ActiveFG)
-			place(ops, nCall, image.Pt(nx, hd.Min.Y+(hdH-nSize.Y)/2))
+			side := gtx.Dp(10)
+			at := image.Pt(hd.Min.X+pad, hd.Min.Y+(runH-side)/2)
+			c.icon(gtx, chev, image.Rectangle{Min: at, Max: at.Add(image.Pt(side, side))}, th.Muted)
+			nx := at.X + side + gap
+			nCall, nSize := c.fitSideWeight(gtx, run.Name, 13, sx-gap-nx, th.ActiveFG, font.SemiBold)
+			place(ops, nCall, image.Pt(nx, hd.Min.Y+(runH-nSize.Y)/2))
 			h.runs = append(h.runs, hit)
 		}
 		if folded {
 			continue
 		}
 		for _, mem := range run.Members {
-			r := image.Rect(pad, y, right-pad, y+memH)
+			r := image.Rect(x0, y, x1, y+memH)
 			y += memH
 			remaining--
 			// Keep the last slot for "+N more" while members remain after this one.
@@ -337,10 +426,8 @@ func (c *chrome) sideRuns(gtx layout.Context, h *sideHits, m sideModel, st sideS
 				continue
 			}
 			on := mem.ID != 0 && (mem.ID == st.shown || mem.ID == st.docked) && !st.settingsOn
-			if on {
-				paint.FillShape(ops, th.Active, clip.UniformRRect(r, gtx.Dp(6)).Op(ops))
-			}
-			bar := image.Rect(r.Min.X+gap, r.Min.Y+gtx.Dp(5), r.Min.X+gap+gtx.Dp(3), r.Max.Y-gtx.Dp(5))
+			c.rowFill(gtx, r, on, mem.ID != 0 && st.hover == mem.ID)
+			bar := image.Rect(r.Min.X+pad, r.Min.Y+gtx.Dp(6), r.Min.X+pad+gtx.Dp(3), r.Max.Y-gtx.Dp(6))
 			paint.FillShape(ops, c.memberColor(mem.Color), clip.UniformRRect(bar, gtx.Dp(1)).Op(ops))
 			scol := th.Muted
 			if mem.Down {
@@ -349,14 +436,14 @@ func (c *chrome) sideRuns(gtx layout.Context, h *sideHits, m sideModel, st sideS
 				scol = th.Needs
 			}
 			hit := sideRowHit{id: mem.ID, rect: r}
-			end, mid := r.Max.X-gap, r.Min.Y+memH/2
+			end, mid := r.Max.X-pad, r.Min.Y+memH/2
 			if st.hover == mem.ID && mem.ID != 0 {
 				cx := end - closeSize.X
 				place(ops, closeCall, image.Pt(cx, mid-closeSize.Y/2))
 				hit.close = image.Rect(cx-hitPad, r.Min.Y, r.Max.X, r.Max.Y)
 				end = cx - gap
 			}
-			sCall, sSize := c.label(gtx, mem.Status, 11, scol)
+			sCall, sSize := c.label(gtx, mem.Status, 11.5, scol)
 			sx := end - sSize.X
 			place(ops, sCall, image.Pt(sx, mid-sSize.Y/2))
 			if mem.Mark != markNone {
@@ -368,7 +455,7 @@ func (c *chrome) sideRuns(gtx layout.Context, h *sideHits, m sideModel, st sideS
 			if on {
 				fg = th.ActiveFG
 			}
-			tCall, tSize := c.fitSide(gtx, mem.Title, 12, sx-gap-tx, fg)
+			tCall, tSize := c.fitSide(gtx, mem.Title, 12.5, sx-gap-tx, fg)
 			place(ops, tCall, image.Pt(tx, mid-tSize.Y/2))
 			if mem.ID != 0 {
 				h.members = append(h.members, hit)
@@ -376,8 +463,8 @@ func (c *chrome) sideRuns(gtx layout.Context, h *sideHits, m sideModel, st sideS
 		}
 	}
 	if hidden > 0 {
-		mCall, mSize := c.label(gtx, "+"+strconv.Itoa(hidden)+" more", 11, th.Muted)
-		place(ops, mCall, image.Pt(pad+gap, moreY+(memH-mSize.Y)/2))
+		mCall, mSize := c.label(gtx, "+"+strconv.Itoa(hidden)+" more", 11.5, th.Muted)
+		place(ops, mCall, image.Pt(x0+pad, moreY+(memH-mSize.Y)/2))
 	}
 }
 
@@ -452,31 +539,47 @@ func (c *chrome) alertDot(gtx layout.Context, right, mid int, mk mark) int {
 }
 
 // sideInk is the sidebar's text colors, nudged just far enough to read at 4.5:1 on
-// the sidebar, the tray chip and the tooltip in every theme (spec 5).
-type sideInk struct{ muted, needs, kind, chipLead, chipBG, tipFG, tipBG color.NRGBA }
+// the shell, a selected or hovered row and the filter field in every theme, and on
+// the tooltip (spec 5). line is the faint tree line.
+type sideInk struct{ title, folder, muted, needs, done, high, kind, line, chipLead, chipBG, tipFG, tipBG color.NRGBA }
 
 func (c *chrome) sideInk() sideInk {
-	if c.inkFor == c.th && c.inkMag == c.ansi[5] {
+	if c.inkFor == c.th && c.inkMag == c.ansi[5] && c.inkSurf == c.surf {
 		return c.ink
 	}
-	th := c.th
+	th, s := c.th, c.surf
+	read := func(fg color.NRGBA) color.NRGBA {
+		for _, bg := range [...]color.NRGBA{s.Shell, s.Side, s.Hover, s.Sheet} {
+			fg = render.Readable(fg, bg)
+		}
+		return fg
+	}
 	var k sideInk
-	k.chipBG = mix(th.Chrome, th.Accent, 0.08)
+	k.chipBG = mix(s.Shell, th.Accent, 0.08)
 	// Muted and amber text also sit on the chip, a touch nearer the accent than the sidebar.
-	k.muted = render.Readable(render.Readable(th.Muted, k.chipBG), th.Chrome)
-	k.needs = render.Readable(render.Readable(th.Needs, k.chipBG), th.Chrome)
-	k.kind = render.Readable(c.memberColor("magenta"), th.Chrome)
+	k.muted = read(render.Readable(th.Muted, k.chipBG))
+	k.needs = read(render.Readable(th.Needs, k.chipBG))
+	k.title, k.folder = read(th.ActiveFG), read(th.Folder)
+	k.done, k.high = read(th.Done), read(th.UsageHigh)
+	k.kind = read(c.memberColor("magenta"))
+	faint := float32(0.08)
+	if isLight(s.Sheet) {
+		faint = 0.12
+	}
+	k.line = mix(s.Shell, th.ActiveFG, faint)
 	k.chipLead = render.Readable(mix(th.Accent, th.ActiveFG, 0.35), k.chipBG)
 	k.tipBG = th.ToastBG
 	k.tipFG = render.Readable(th.ToastFG, th.ToastBG)
-	c.ink, c.inkFor, c.inkMag = k, th, c.ansi[5]
+	c.ink, c.inkFor, c.inkMag, c.inkSurf = k, c.th, c.ansi[5], c.surf
 	return k
 }
 
-// sideTheme is the theme with the sidebar's muted and amber text nudged by sideInk.
+// sideTheme is the theme with the sidebar's text colors nudged by sideInk.
 func (c *chrome) sideTheme() theme.Chrome {
 	th, k := c.th, c.sideInk()
-	th.Muted, th.Needs = k.muted, k.needs
+	th.ActiveFG, th.Folder, th.Muted = k.title, k.folder, k.muted
+	th.Needs, th.Done, th.UsageHigh = k.needs, k.done, k.high
+	th.Chrome = c.surf.Shell // the sidebar sits on the shell
 	return th
 }
 

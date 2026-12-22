@@ -187,20 +187,20 @@ func TestStatusBatteryColors(t *testing.T) {
 	}
 	for _, k := range cases {
 		ink := c.batteryInk(k.pct, k.charging)
-		if want := render.Readable(k.text, u.Chrome); ink.text != want || ink.fill != want {
+		if want := render.Readable(k.text, c.surf.Shell); ink.text != want || ink.fill != want {
 			t.Errorf("%d%%: text %v fill %v, want %v", k.pct, ink.text, ink.fill, want)
 		}
 		outline := u.StatusFG
 		if k.pct <= 20 {
 			outline = k.text
 		}
-		if want := render.Readable(outline, u.Chrome); ink.outline != want {
+		if want := render.Readable(outline, c.surf.Shell); ink.outline != want {
 			t.Errorf("%d%%: outline %v, want %v", k.pct, ink.outline, want)
 		}
 		if ink.bolt != k.bolt {
 			t.Errorf("%d%%: bolt %v", k.pct, ink.bolt)
 		}
-		if k.bolt && ink.boltFill != render.Readable(u.Done, u.Chrome) {
+		if k.bolt && ink.boltFill != render.Readable(u.Done, c.surf.Shell) {
 			t.Errorf("%d%%: bolt colour %v", k.pct, ink.boltFill)
 		}
 	}
@@ -213,7 +213,7 @@ func TestStatusBatteryReadableInEveryTheme(t *testing.T) {
 		for _, pct := range []int{82, 18, 7} {
 			ink := c.batteryInk(pct, true)
 			for name, col := range map[string]color.NRGBA{"text": ink.text, "fill": ink.fill, "outline": ink.outline, "bolt": ink.boltFill} {
-				if r := contrast(col, th.UI.Chrome); r < 4.5 {
+				if r := contrast(col, c.surf.Shell); r < 4.5 {
 					t.Errorf("%s %d%%: %s %.2f:1 on the bar", th.Key, pct, name, r)
 				}
 			}

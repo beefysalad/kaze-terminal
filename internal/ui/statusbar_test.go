@@ -21,7 +21,7 @@ import (
 	"github.com/beefysalad/kaze-terminal/internal/usage"
 )
 
-var statusTestDims = statusDims{H: 32, Pad: 6, ItemPad: 9, Sep: 9, Icon: 13, Gap: 6, Meter: 38, PillPad: 7, Dot: 6, Battery: 22}
+var statusTestDims = statusDims{H: 32, Pad: 6, ItemPad: 9, Icon: 13, Gap: 6, Tie: 5, Meter: 38, PillPad: 7, Dot: 6, Battery: 22}
 
 func seven(s string, mono bool) int { return 7 * utf8.RuneCountInString(s) }
 
@@ -39,7 +39,7 @@ func statusAt(m statusModel, w int) statusLayout { return layoutStatusBar(m, w, 
 
 func shown(l statusLayout, g statusGroup) bool { _, ok := l.Groups[g]; return ok }
 
-func TestStatusOrderAndSeparators(t *testing.T) {
+func TestStatusOrderAndSpacing(t *testing.T) {
 	l := statusAt(busyModel(), 1600)
 	order := []statusGroup{grpFolder, grpBranch, grpUpdate, grpAgents, grpServers, grpMem, grpUsage, grpTabs}
 	prev := -1
@@ -53,15 +53,10 @@ func TestStatusOrderAndSeparators(t *testing.T) {
 		}
 		prev = r.Max.X
 	}
-	for _, x := range l.Seps {
-		for _, r := range l.Groups {
-			if x > r.Min.X && x < r.Max.X {
-				t.Fatalf("separator at %d inside %v", x, r)
-			}
+	for i := 3; i < len(order); i++ { // no hairlines: neighbours touch, their padding is the space
+		if a, b := l.Groups[order[i-1]], l.Groups[order[i]]; a.Max.X != b.Min.X {
+			t.Fatalf("%v and %v are not evenly spaced", a, b)
 		}
-	}
-	if len(l.Seps) != 5 { // update, agents, workspace, resources, usage, and tabs
-		t.Fatalf("%d separators", len(l.Seps))
 	}
 }
 
@@ -144,9 +139,6 @@ func TestStatusHiddenGroupsHaveNoHits(t *testing.T) {
 			t.Fatalf("group %d listed with an empty rect", g)
 		}
 	}
-	if len(l.Seps) > max(len(l.Groups)-1, 0) {
-		t.Fatalf("%d separators for %d groups", len(l.Seps), len(l.Groups))
-	}
 }
 
 func TestStatusHidesEmptyGroups(t *testing.T) {
@@ -186,6 +178,9 @@ func busyWindow(t *testing.T) *window {
 	win, _ := sideWindow(t, true)
 	openIn(t, win, osPath("/code/alpha/a"))
 	win.upd.newer, win.upd.rel.Version, win.opt.Config.CheckUpdates = true, "0.15", true
+	// sizedFrame draws at one frozen time, where nothing would ever fade in and
+	// so nothing floating would take clicks.
+	win.opt.Config.Motion = "off"
 	pct := 40.0
 	win.acct.FiveHour = &notify.Window{Pct: pct}
 	win.liveMgr.Store(win.mgr)
@@ -276,26 +271,21 @@ func TestStatusTextReadableInEveryTheme(t *testing.T) {
 	for _, th := range theme.All() {
 		c := newChrome()
 		c.setTheme(th)
-		if r := contrast(c.statusLabelColor(), th.UI.Chrome); r < 3.5 {
-			t.Errorf("%s: labels %.2f:1 on the bar", th.Key, r)
-		}
-		if r := contrast(c.statusValueColor(), th.UI.Chrome); r < 4.5 {
-			t.Errorf("%s: values %.2f:1 on the bar", th.Key, r)
+		for _, bg := range []color.NRGBA{c.surf.Shell, c.surf.Hover} {
+			if r := contrast(c.statusLabelColor(), bg); r < 4.5 {
+				t.Errorf("%s: labels %.2f:1 on the bar", th.Key, r)
+			}
+			if r := contrast(c.statusValueColor(), bg); r < 4.5 {
+				t.Errorf("%s: values %.2f:1 on the bar", th.Key, r)
+			}
 		}
 	}
 }
 
-func TestReviewUsageAndTabsHaveSeparator(t *testing.T) {
+func TestReviewUsageAndTabsAreSpaced(t *testing.T) {
 	l := statusAt(busyModel(), 1800)
-	a, b := l.Groups[grpUsage], l.Groups[grpTabs]
-	found := false
-	for _, x := range l.Seps {
-		if x >= a.Max.X && x <= b.Min.X {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("no separator between usage %v and tabs %v: %+v", a, b, l.Seps)
+	if a, b := l.Groups[grpUsage], l.Groups[grpTabs]; a.Max.X != b.Min.X {
+		t.Fatalf("usage %v and tabs %v", a, b)
 	}
 }
 
@@ -316,15 +306,8 @@ func TestStatusBatteryFarRight(t *testing.T) {
 			t.Fatalf("group %d at %v is right of the battery %v", g, r, b)
 		}
 	}
-	tabs := l.Groups[grpTabs]
-	found := false
-	for _, x := range l.Seps {
-		if x >= tabs.Max.X && x <= b.Min.X {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("no separator between tabs %v and the battery %v: %v", tabs, b, l.Seps)
+	if tabs := l.Groups[grpTabs]; tabs.Max.X != b.Min.X {
+		t.Fatalf("tabs %v and the battery %v", tabs, b)
 	}
 }
 

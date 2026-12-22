@@ -29,9 +29,9 @@ const (
 func (win *window) docColor(r docRole) color.NRGBA {
 	switch r {
 	case roleMuted:
-		return win.ui.th.Muted
+		return win.ui.inks.docMuted
 	case roleLink:
-		return win.pal.ANSI[4]
+		return win.ui.inks.docLink
 	}
 	return win.pal.FG
 }
@@ -83,6 +83,7 @@ type docLayout struct {
 	links  []string
 	headY  []int
 	height int
+	code   int // the code blocks' corner radius in dp
 }
 type docAdvKey struct {
 	r    rune
@@ -142,11 +143,12 @@ func (win *window) fitDoc(d *mdoc.Doc) {
 type mdStyle struct {
 	scale float32
 	paths bool // file:line paths and bare URLs in plain text become links, like in the terminal
+	code  int  // a code block's corner radius in dp
 }
 
 var (
-	readerStyle = mdStyle{scale: 1}
-	panelStyle  = mdStyle{scale: 12.0 / 14, paths: true} // body text 12 sp instead of the reader's 14
+	readerStyle = mdStyle{scale: 1, code: 10}
+	panelStyle  = mdStyle{scale: 12.0 / 14, paths: true, code: 10} // body text 12 sp instead of the reader's 14
 )
 
 func (win *window) layoutDoc(gtx layout.Context, d *docView, width int) *docLayout {
@@ -164,7 +166,7 @@ func (win *window) layoutDoc(gtx layout.Context, d *docView, width int) *docLayo
 // layoutMarkdown lays doc out width px wide at st's scale, uncached.
 func (win *window) layoutMarkdown(gtx layout.Context, doc *mdoc.Doc, width int, st mdStyle) docLayout {
 	width = max(1, width)
-	l := docLayout{}
+	l := docLayout{code: st.code}
 	if st.scale <= 0 {
 		st.scale = 1
 	}
@@ -414,12 +416,8 @@ func (win *window) layoutMarkdown(gtx layout.Context, doc *mdoc.Doc, width int, 
 				if ri == 0 {
 					l.boxes = append(l.boxes, docBox{image.Rect(x0, top, x0+available, bottom), boxTableHead})
 				}
-				x = x0
-				for _, w := range colW {
-					l.boxes = append(l.boxes, docBox{image.Rect(x, top, x+1, bottom), boxTableLine})
-					x += w
-				}
-				l.boxes = append(l.boxes, docBox{image.Rect(x-1, top, x, bottom), boxTableLine}, docBox{image.Rect(x0, top, x, top+1), boxTableLine}, docBox{image.Rect(x0, bottom-1, x, bottom), boxTableLine})
+				// A level line under each row parts them; there is no grid.
+				l.boxes = append(l.boxes, docBox{image.Rect(x0, bottom-1, x, bottom), boxTableLine})
 				y = bottom
 			}
 			y += dp(10)

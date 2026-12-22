@@ -12,23 +12,25 @@ import (
 	"github.com/beefysalad/kaze-terminal/internal/render"
 )
 
-// The rail's parts in dp: its tiles, the gap between items, the group labels and
-// the workspace members' bars.
+// The rail's parts in dp: its tiles, the gap between items, the space labels and
+// the workspace members' bars. There are no rules between groups, only space.
 const (
-	railTile    = 36
-	railGap     = 4
-	railPad     = 8
-	railLabelH  = 14
-	railLabelW  = 44
-	railLogo    = 18
-	railDisc    = 14
-	railDot     = 11
-	railBarW    = 4
-	railBarH    = 16
-	railBarGap  = 3
-	railDivW    = 24
-	railTipGap  = 6
-	railTipMaxW = 280
+	railTile     = 36
+	railGap      = 4
+	railPad      = 8
+	railLead     = 4 // above the first item
+	railLabelTop = 6 // extra space above a space's label
+	railLabelH   = 14
+	railLabelW   = 44
+	railLooseGap = 10 // parts the tiles without a space from the last one
+	railLogo     = 18
+	railMarkSlot = 11 // the state mark at a tile's top right
+	railMarkIn   = 4  // its centre, in from that corner
+	railBarW     = 4
+	railBarH     = 16
+	railBarGap   = 3
+	railTipGap   = 6
+	railTipMaxW  = 280
 )
 
 type railKind uint8
@@ -36,7 +38,6 @@ type railKind uint8
 const (
 	railLabel railKind = iota
 	railRow
-	railDivider
 )
 
 // railItem is one thing in the rail's scrolled list, y px below the list's top.
@@ -48,16 +49,11 @@ type railItem struct {
 }
 
 // railItems lays the groups and loose rows out top to bottom: a label and the tiles
-// per group, a divider between groups. Folds are ignored, so every session has a
+// per group, then the loose tiles. Folds are ignored, so every session has a
 // tile. total is the list's height.
 func railItems(gtx layout.Context, m sideModel) (items []railItem, total int) {
 	gap, tile := gtx.Dp(railGap), gtx.Dp(railTile)
-	y, seen := 0, false
-	divider := func() {
-		y += gtx.Dp(railGap)
-		items = append(items, railItem{kind: railDivider, y: y})
-		y += 1 + gtx.Dp(railGap) + gap
-	}
+	y := gtx.Dp(railLead)
 	rows := func(rs []sideRow) {
 		for i := range rs {
 			items = append(items, railItem{kind: railRow, y: y, row: &rs[i]})
@@ -68,17 +64,14 @@ func railItems(gtx layout.Context, m sideModel) (items []railItem, total int) {
 		if len(g.Rows) == 0 {
 			continue
 		}
-		if seen {
-			divider()
-		}
-		seen = true
+		y += gtx.Dp(railLabelTop)
 		items = append(items, railItem{kind: railLabel, y: y, name: g.Name})
 		y += gtx.Dp(railLabelH) + gap
 		rows(g.Rows)
 	}
 	if len(m.Loose) > 0 {
-		if seen {
-			divider()
+		if len(items) > 0 {
+			y += gtx.Dp(railLooseGap)
 		}
 		rows(m.Loose)
 	}
@@ -120,37 +113,21 @@ type railTipFor struct {
 func (c *chrome) layoutRail(gtx layout.Context, m sideModel, st sideState, size image.Point) sideHits {
 	ops, th, ink := gtx.Ops, c.sideTheme(), c.sideInk()
 	var h sideHits
-	paint.FillShape(ops, th.Chrome, clip.Rect{Max: size}.Op())
-	edge, listL, listR := size.X-1, 0, size.X-1
-	if st.right {
-		edge, listL, listR = 0, 1, size.X
+	if !st.under {
+		paint.FillShape(ops, th.Chrome, clip.Rect{Max: size}.Op())
 	}
-	paint.FillShape(ops, th.Border, clip.Rect(image.Rect(edge, 0, edge+1, size.Y)).Op())
 	root := clip.Rect{Max: size}.Push(ops)
 
 	pad, gap, tile := gtx.Dp(railPad), gtx.Dp(railGap), gtx.Dp(railTile)
-	cx := listL + (listR-listL)/2
+	cx := size.X / 2
 	tx := cx - tile/2
 	var tip railTipFor
 
-	// tileBG draws a tile's fill and, while it is shown, the accent on the window edge.
-	tileBG := func(r image.Rectangle, on bool) {
-		if !on {
-			return
-		}
-		paint.FillShape(ops, th.Active, clip.UniformRRect(r, gtx.Dp(8)).Op(ops))
-		ax := 0
-		if st.right {
-			ax = size.X - gtx.Dp(2)
-		}
-		line := image.Rect(ax, r.Min.Y+gtx.Dp(6), ax+gtx.Dp(2), r.Max.Y-gtx.Dp(6))
-		paint.FillShape(ops, th.Accent, clip.UniformRRect(line, gtx.Dp(1)).Op(ops))
-	}
-
-	y := pad
+	y := 0
 	if st.settings {
+		y = gtx.Dp(railLead)
 		r := image.Rect(tx, y, tx+tile, y+tile)
-		tileBG(r, st.settingsOn)
+		c.rowFill(gtx, r, st.settingsOn, false)
 		fg := th.Muted
 		if st.settingsOn {
 			fg = th.ActiveFG
@@ -172,7 +149,7 @@ func (c *chrome) layoutRail(gtx layout.Context, m sideModel, st sideState, size 
 		secH := pad + lines*barH + (lines-1)*gap + pad
 		secTop = size.Y - min(secH, max(size.Y/2, 0))
 	}
-	h.list = image.Rect(listL, min(y, secTop), listR, secTop)
+	h.list = image.Rect(0, min(y, secTop), size.X, secTop)
 
 	items, total := railItems(gtx, m)
 	total += pad - gap // the last tile's gap becomes the bottom pad
@@ -185,15 +162,12 @@ func (c *chrome) layoutRail(gtx layout.Context, m sideModel, st sideState, size 
 			at := top + it.y
 			switch it.kind {
 			case railLabel:
-				r := image.Rect(listL, at, listR, at+gtx.Dp(railLabelH))
+				r := image.Rect(0, at, size.X, at+gtx.Dp(railLabelH))
 				if !r.Overlaps(h.list) {
 					continue
 				}
 				call, sz := c.fitSide(gtx, it.name, 9.5, gtx.Dp(railLabelW), th.Muted)
 				place(ops, call, image.Pt(cx-sz.X/2, at+(r.Dy()-sz.Y)/2))
-			case railDivider:
-				w := gtx.Dp(railDivW)
-				paint.FillShape(ops, th.Border, clip.Rect(image.Rect(cx-w/2, at, cx-w/2+w, at+1)).Op())
 			case railRow:
 				row := it.row
 				r := image.Rect(tx, at, tx+tile, at+tile)
@@ -202,7 +176,12 @@ func (c *chrome) layoutRail(gtx layout.Context, m sideModel, st sideState, size 
 				}
 				// A shown doc or agent panel keeps its session's tile highlighted.
 				on := row.ID == st.shown && !st.settingsOn || row.ID != 0 && row.ID == st.docked
-				tileBG(r, on)
+				shown := row.ID == st.shown && !st.settingsOn
+				if shown {
+					h.selRow = sideSel{uint64(row.ID), r}
+				}
+				// Only the shown session's tile glides; a docked one's fill stays.
+				under := c.selFill(gtx, r, on, st.hover != 0 && row.ID == st.hover, st.under && shown)
 				fg := th.Folder
 				if on {
 					fg = th.ActiveFG
@@ -217,11 +196,9 @@ func (c *chrome) layoutRail(gtx layout.Context, m sideModel, st sideState, size 
 					c.workerBranch(gtx, r.Min.X+gtx.Dp(6), r.Min.Y-gap, bottom, (r.Min.Y+r.Max.Y)/2, logoRect.Min.X)
 				}
 				c.railLogo(gtx, row.Agent, logoRect, fg)
-				d, dot := gtx.Dp(railDisc), gtx.Dp(railDot)
-				disc := image.Rect(r.Max.X-gtx.Dp(1)-d, r.Max.Y-gtx.Dp(1)-d, r.Max.X-gtx.Dp(1), r.Max.Y-gtx.Dp(1))
-				paint.FillShape(ops, th.Chrome, clip.Ellipse(disc).Op(ops))
-				in := (d - dot) / 2
-				c.stateDot(gtx, image.Rect(disc.Min.X+in, disc.Min.Y+in, disc.Min.X+in+dot, disc.Min.Y+in+dot), row.Mark, row.Running, false)
+				slot := gtx.Dp(railMarkSlot)
+				at2 := image.Pt(r.Max.X-gtx.Dp(railMarkIn)-slot/2, r.Min.Y+gtx.Dp(railMarkIn)-slot/2)
+				c.sideMark(gtx, image.Rectangle{Min: at2, Max: at2.Add(image.Pt(slot, slot))}, row.Mark, row.Running, under)
 				hit := sideRowHit{id: row.ID, rect: r.Intersect(h.list), on: on}
 				h.rows = append(h.rows, hit)
 				if st.hover != 0 && row.ID == st.hover {
@@ -244,10 +221,8 @@ func (c *chrome) layoutRail(gtx layout.Context, m sideModel, st sideState, size 
 	}
 
 	if lines > 0 {
-		area := image.Rect(listL, secTop, listR, size.Y)
+		area := image.Rect(0, secTop, size.X, size.Y)
 		paint.FillShape(ops, th.Chrome, clip.Rect(area).Op())
-		w := gtx.Dp(railDivW)
-		paint.FillShape(ops, th.Border, clip.Rect(image.Rect(cx-w/2, secTop, cx-w/2+w, secTop+1)).Op())
 		by := secTop + pad
 		for _, run := range m.Runs {
 			for i := 0; i < len(run.Members); i += perLine {
@@ -348,9 +323,9 @@ func (c *chrome) railTip(gtx layout.Context, t railTipFor, size image.Point, rig
 	y := t.tile.Min.Y + (t.tile.Dy()-ht)/2
 	y = max(min(y, size.Y-ht), 0)
 	box := image.Rect(x, y, x+w, y+ht)
-	rad := gtx.Dp(7)
-	paint.FillShape(ops, ink.tipBG, clip.UniformRRect(box, rad).Op(ops))
-	stroke(ops, box, rad, c.th.ToastLine)
+	rad := gtx.Dp(sideRadius)
+	c.softShadow(gtx, box, rad)
+	outlined(gtx, box, rad, ink.tipBG, c.bars.line)
 	mid := y + ht/2
 	c.stateDot(gtx, image.Rect(x+padX, mid-dot/2, x+padX+dot, mid-dot/2+dot), t.mark, t.running, false)
 	tx := x + padX + dot + gap

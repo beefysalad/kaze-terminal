@@ -49,6 +49,14 @@ type toast struct {
 	wrap cardWrap // the card body's lines, wrapped once per text and width
 }
 
+// cardFade is one alert card's fade, and its last picture while it leaves.
+type cardFade struct {
+	tab   tabs.TabID
+	run   uint64
+	fade  fader
+	drawn bool // this frame
+}
+
 // alerts holds the tab marks and toasts. Used only on the UI goroutine.
 type alerts struct {
 	marks     map[tabs.TabID]mark
@@ -62,7 +70,8 @@ type alerts struct {
 	caps           []string // the next_waiting key caps for capsOf, see nextWaitingCaps
 	capsOf         input.Shortcut
 	capsOn, capsOK bool
-	texts          []cardText // what the last drawToasts drew, for tests
+	texts          []cardText  // what the last drawToasts drew, for tests
+	fx             []*cardFade // the cards on screen, the leaving ones included
 }
 
 // doneToastFor is how long a "done" card stays for a done_toast value; 0 means

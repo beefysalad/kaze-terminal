@@ -176,8 +176,8 @@ func (appKitLights) place(view uintptr, gen uint64, barH, left float64) {
 func (appKitLights) detach(view uintptr, gen uint64) { C.kzDetach(C.uint64_t(gen)) }
 
 // newMacBridge makes the bridge for this window and routes native callbacks to it.
-func newMacBridge(run func(func()), invalidate func(), barH, left float64) *macBridge {
-	b := &macBridge{nat: appKitLights{}, run: run, invalidate: invalidate, barH: barH, left: left}
+func newMacBridge(run func(func()), invalidate func()) *macBridge {
+	b := kazeBridge(appKitLights{}, run, invalidate)
 	activeBridge.Store(b)
 	return b
 }

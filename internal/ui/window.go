@@ -168,6 +168,7 @@ type window struct {
 	lights     *macBridge  // the native traffic lights on a frameless Mac window; nil elsewhere
 	bar        titleLayout // where the last frame put the title bar's parts
 	titleCache titleLayoutCache
+	crumbGeom  crumbGeom // where the crumb's parts were last drawn
 	caption    captionState
 	capTag     *int
 	maximized  bool                // from the last ConfigEvent, so the button shows the real state
@@ -234,10 +235,14 @@ type window struct {
 	// and the status bar share it; nil outside drawing, where callers build fresh.
 	frameRuns *[]sideRun
 
-	wsr wsRunner
+	// decision is the pending consent or launch banner and findBar the open
+	// find bar, as drawn this frame: cards and popovers keep clear of them.
+	decision, findBar image.Rectangle
+	wsr               wsRunner
 	// launches are new sessions waiting for their prompt to type `claude`; UI goroutine only.
 	launches map[tabs.TabID]*wsMember
-	palette  paletteUI // the palette; UI goroutine only
+	palette  paletteUI  // the palette; UI goroutine only
+	motion   motionGate // this frame's say on transitions; UI goroutine only
 	// skillCache keeps parsed skill files between palette opens; only the scan goroutine uses it.
 	skillCache *skills.Cache
 	skillsFn   func(skills.Sources) []skills.Skill // nil reads through skillCache; tests fake it
@@ -299,7 +304,7 @@ func Run(w *app.Window, opt Options) error {
 	win.initSystemNotifications(sysnotify.New)
 	win.initDiscord()
 	if !win.custom {
-		win.lights = newMacBridge(win.nativeRunner(), win.w.Invalidate, 42, 14) // nil off macOS
+		win.lights = newMacBridge(win.nativeRunner(), win.w.Invalidate) // nil off macOS
 	}
 	if c := opt.Config; c.ChimeNeeds || c.ChimeDone {
 		if warn := win.ensureChime(); warn != "" {
@@ -643,9 +648,10 @@ func startTheme(c config.Config) theme.Theme {
 // applyTheme repaints the terminal and chrome; [colors] overrides still win over the theme.
 func (win *window) applyTheme(t theme.Theme) {
 	win.pal = applyColors(t.Term, win.opt.Config.Colors)
+	// The chrome sees the terminal's colors, [colors] overrides included: the
+	// sheet is that background and workspace members use those ANSI colors.
+	t.Term = win.pal
 	win.ui.setTheme(t)
-	// Group members match the terminal's colors, [colors] overrides included.
-	win.ui.ansi = win.pal.ANSI
 	win.rendStale = true // rebuilt next frame with the new palette
 	win.w.Invalidate()
 }
@@ -736,7 +742,8 @@ func (win *window) frame(gtx layout.Context) error {
 	}
 	win.updatePresence()
 	win.beginStatusFrame()
-	barH, statusH, pad := gtx.Dp(42), gtx.Dp(32), gtx.Dp(8)
+	win.beginMotion(gtx)
+	pad := 2 * gtx.Dp(termPadYDp) // the grid's padding above and below, together
 	px := gtx.Metric.PxPerSp * win.opt.Config.FontSize
 	if win.rend == nil || win.rendStale || px != win.rendPx {
 		// A DPI change (another monitor) needs glyphs at the new size.
@@ -747,25 +754,22 @@ func (win *window) frame(gtx layout.Context) error {
 	}
 	cw, ch := win.rend.CellSize()
 	size := gtx.Constraints.Max
-	bottom := max(size.Y-statusH, barH)
-	sw := win.sideWidth(gtx, size.X)
-	sideRect := image.Rect(0, barH, sw, bottom)
-	termRect := image.Rect(sw, barH, size.X, bottom)
-	if win.sideRight() {
-		sideRect = image.Rect(size.X-sw, barH, size.X, bottom)
-		termRect = image.Rect(0, barH, size.X-sw, bottom)
-	}
+	fr := layoutFrame(gtx.Dp, size, win.sideWidth(gtx, size.X), win.sideRight())
+	barH, statusH := fr.BarH, fr.StatusH
+	sideRect, sheet := fr.Side, fr.Sheet
+	termRect := sheet
 	win.side.w = sideRect.Dx() // the title bar's lead strip follows this, even if a toggle lands mid-frame
 	// The tab strip takes the top of the terminal area, before the grid and the dock panel are fitted.
 	stripRect := image.Rectangle{}
 	if win.mgr == nil || !win.mgr.Empty() {
-		if h := min(newStripMetrics(gtx.Metric.PxPerDp).Height, termRect.Dy()); h > 0 {
-			stripRect = image.Rect(termRect.Min.X, termRect.Min.Y, termRect.Max.X, termRect.Min.Y+h)
-			termRect.Min.Y += h
+		h := newStripMetrics(gtx.Metric.PxPerDp).Height
+		if band := stripBand(sheet, gtx.Dp, h); !band.Empty() {
+			stripRect = band
 		}
+		termRect.Min.Y += max(min(h, termRect.Dy()), 0)
 	}
 	win.strip.rect = stripRect
-	grid := image.Rect(termRect.Min.X+pad, termRect.Min.Y+pad/2, termRect.Max.X-pad, termRect.Max.Y-pad/2)
+	grid := termGrid(termRect, gtx.Dp)
 	win.gridMin, win.gridRect = grid.Min, grid
 	cols, rows := gridSize(grid.Dx(), grid.Dy(), cw, ch)
 
@@ -801,7 +805,7 @@ func (win *window) frame(gtx layout.Context) error {
 	// session's PTY gets the smaller grid (spec 2026-11-03 agent dock).
 	if top := win.dockFit(gtx, termRect, cw, ch, pad); top != termRect {
 		termRect = top
-		grid = image.Rect(termRect.Min.X+pad, termRect.Min.Y+pad/2, termRect.Max.X-pad, termRect.Max.Y-pad/2)
+		grid = termGrid(termRect, gtx.Dp)
 		win.gridMin, win.gridRect = grid.Min, grid
 	}
 	win.closeExitedFinalSession()
@@ -903,6 +907,7 @@ func (win *window) frame(gtx layout.Context) error {
 	}
 
 	ops := gtx.Ops
+	paint.FillShape(ops, win.ui.surf.Shell, clip.Rect{Max: size}.Op())
 
 	// Title bar (kaze's own only): toggle, mark, the empty space that moves the window, gear and caption buttons.
 	bar := gtx
@@ -935,6 +940,9 @@ func (win *window) frame(gtx layout.Context) error {
 	if len(win.side.hits.runs) > 0 {
 		win.tour.targets[tourWorkspaces] = image.Rect(sideRect.Min.X, sideRect.Min.Y+win.side.hits.list.Max.Y, sideRect.Max.X, sideRect.Max.Y)
 	}
+	// Everything the sheet holds is clipped to its rounded corners.
+	sheetClip := clip.UniformRRect(sheet, sheetRadius(sheet, gtx.Dp)).Push(ops)
+	paint.FillShape(ops, win.pal.BG, clip.Rect(sheet).Op())
 	win.drawStrip(gtx, stripRect)
 
 	if at, ok := win.docTick(gtx.Now); ok {
@@ -943,6 +951,8 @@ func (win *window) frame(gtx layout.Context) error {
 	if win.set.shown || win.board.open || win.docs.shown != 0 || active != nil {
 		win.empty.shown = false
 	}
+	// What alert cards and popovers must leave clear this frame.
+	win.decision, win.findBar = image.Rectangle{}, image.Rectangle{}
 	if win.board.open {
 		win.drawBoard(gtx, termRect)
 		win.wsr.hits = win.wsr.hits[:0]
@@ -955,14 +965,24 @@ func (win *window) frame(gtx layout.Context) error {
 	} else {
 		win.rend.SetFocused(win.focused && !win.set.shown && !win.dockMemberKeys())
 		win.drawTerminal(gtx, active, termRect, grid, &sel)
+		win.drawShownDock(gtx, sheet)
+		// A pending decision comes first: painted after the panel, it may cover
+		// the panel's top in a short window and takes the clicks there.
 		if !win.drawWorkerConsent(gtx, active, termRect) {
-			win.drawWsBanner(gtx, active, termRect) // after the terminal, so it takes the clicks it covers
+			win.drawWsBanner(gtx, active, termRect)
+			if len(win.wsr.hits) > 0 {
+				win.decision = win.wsr.rect
+			}
 		} else {
 			win.wsr.hits = win.wsr.hits[:0]
+			if len(win.consent.hits) > 0 {
+				win.decision = win.consent.hits[0].rect
+			}
 		}
-		win.drawShownDock(gtx)
 		win.drawFind(gtx, win.findPane(termRect)) // over its pane, so it takes the clicks it covers
+		win.findBar = win.find.hits.bar
 	}
+	sheetClip.Pop()
 	win.syncDockMember()
 	win.drawSideTip(gtx) // the rail's tooltip sits over the terminal, so after it
 
@@ -985,7 +1005,12 @@ func (win *window) frame(gtx layout.Context) error {
 	if win.dialogShown() {
 		win.ui.toastHits = win.ui.toastHits[:0] // the confirm dialog answers every click; toasts wait
 	} else {
-		win.drawToasts(gtx, termRect)
+		// A pane too narrow for a card lends it the sheet's gutter.
+		cards := termRect
+		if cards.Dx() < gtx.Dp(cardMinDp+2*cardMarginDp) {
+			cards.Min.X, cards.Max.X = cards.Min.X-gtx.Dp(stripInsetDp), cards.Max.X+gtx.Dp(stripInsetDp)
+		}
+		win.drawToasts(gtx, cards)
 	}
 	for _, h := range win.ui.toastHits {
 		area := clip.Rect(h.rect).Push(ops)
@@ -994,16 +1019,17 @@ func (win *window) frame(gtx layout.Context) error {
 	}
 	win.drawUsageCard(gtx) // over the terminal and toasts; takes no input
 	win.drawResourceCard(gtx)
+	win.drawSettingsSheet(gtx, image.Rectangle{Max: size}) // every frame, so it can fade out
 	if win.set.shown {
-		win.drawSettingsSheet(gtx, image.Rectangle{Max: size})
 		win.wsr.hits = win.wsr.hits[:0]
 	}
 	if at, ok := win.statusWake(gtx.Now); ok {
 		gtx.Execute(op.InvalidateCmd{At: at}) // the next phase of a working mark; none when nothing runs on screen
 	}
-	win.drawPalette(gtx, termRect) // last: it sits over everything, toasts included
+	win.drawPalette(gtx) // last: it sits over everything, toasts included
 
 	win.drawTour(gtx)
+	win.motion.end(gtx)
 	if win.wantFocus {
 		gtx.Execute(key.FocusCmd{Tag: win.focusTarget()})
 		win.wantFocus = false
@@ -1244,9 +1270,12 @@ type termView struct {
 	cols, rows int
 }
 
-// mainView is the shown session's terminal: termTag, the main grid, the shared size.
+// mainView is the shown session's terminal: termTag, the main grid, its own size.
 func (win *window) mainView(t *tabs.Tab) termView {
-	cols, rows := win.mgr.Size()
+	// The session's own grid: a docked panel makes it smaller than the shared one.
+	t.Session.Lock()
+	cols, rows := t.Session.Screen().Size()
+	t.Session.Unlock()
 	grid := win.gridRect
 	if grid.Empty() {
 		grid = image.Rectangle{Min: win.gridMin, Max: win.gridMin}

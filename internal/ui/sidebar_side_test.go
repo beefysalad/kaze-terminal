@@ -26,13 +26,15 @@ func TestRightSidebarRects(t *testing.T) {
 		win.opt.Config.SidebarSide, win.opt.Config.SidebarMode = "right", c.mode
 		var r input.Router
 		sizedFrame(t, win, &r, 1200, 700)
-		if win.side.at.X != 1200-c.w || win.gridMin.X != 8 || win.gridRect.Max.X != 1200-c.w-8 {
+		if win.side.at.X != 1200-gutterDp-c.w || win.gridMin.X != gutterDp+termPadXDp || win.gridRect.Max.X != 1200-gutterDp-c.w-termPadXDp {
 			t.Fatalf("%s right: sidebar x %d, grid %v", c.mode, win.side.at.X, win.gridRect)
 		}
 	}
 }
 
-func TestRightSidebarMirrorsDividerAndAccent(t *testing.T) {
+// No line divides the sidebar from the sheet, and the selected space has no
+// accent bar on either side.
+func TestRightSidebarHasNoDividerOrAccent(t *testing.T) {
 	for _, right := range []bool{false, true} {
 		size := image.Pt(sidebarW, 400)
 		gtx := pageContext(size.X, size.Y)
@@ -44,7 +46,7 @@ func TestRightSidebarMirrorsDividerAndAccent(t *testing.T) {
 		if right {
 			border, inner = inner, border
 		}
-		if !nearColor(img, border, th.Border) || nearColor(img, inner, th.Border) {
+		if nearColor(img, border, th.Border) || nearColor(img, inner, th.Border) {
 			t.Fatalf("right %v: border at %v is %v, outer edge %v is %v", right, border, img.RGBAAt(border.X, border.Y), inner, img.RGBAAt(inner.X, inner.Y))
 		}
 		var row image.Rectangle
@@ -57,12 +59,10 @@ func TestRightSidebarMirrorsDividerAndAccent(t *testing.T) {
 			t.Fatalf("right %v: the selected space has no rect", right)
 		}
 		mid := (row.Min.Y + row.Max.Y) / 2
-		on, off := image.Pt(row.Min.X, mid), image.Pt(row.Max.X-1, mid)
-		if right {
-			on, off = off, on
-		}
-		if !nearColor(img, on, th.Accent) || nearColor(img, off, th.Accent) {
-			t.Fatalf("right %v: accent at %v is %v, other side %v is %v", right, on, img.RGBAAt(on.X, on.Y), off, img.RGBAAt(off.X, off.Y))
+		for _, p := range []image.Point{{X: row.Min.X, Y: mid}, {X: row.Max.X - 1, Y: mid}} {
+			if nearColor(img, p, th.Accent) || !nearColor(img, p, c.surf.Side) {
+				t.Fatalf("right %v: the selected row at %v is %v, want the plain fill", right, p, img.RGBAAt(p.X, p.Y))
+			}
 		}
 	}
 }
@@ -113,8 +113,8 @@ func TestSideWidthFractionalScale(t *testing.T) {
 	}
 }
 
-// The rail's divider faces the terminal too: x 0 on the right, its last column on the left.
-func TestRailBorderOnInnerEdge(t *testing.T) {
+// The rail has no divider on either edge: the sheet's edge parts them.
+func TestRailHasNoEdgeDivider(t *testing.T) {
 	for _, right := range []bool{false, true} {
 		win, _ := sideWindow(t, true)
 		win.opt.Config.SidebarMode = "rail"
@@ -130,7 +130,7 @@ func TestRailBorderOnInnerEdge(t *testing.T) {
 		if right {
 			border, outer = outer, border
 		}
-		if !nearColor(img, border, win.ui.th.Border) || nearColor(img, outer, win.ui.th.Border) {
+		if nearColor(img, border, win.ui.th.Border) || nearColor(img, outer, win.ui.th.Border) {
 			t.Fatalf("rail right %v: border at %v is %v, outer %v is %v", right, border, img.RGBAAt(border.X, border.Y), outer, img.RGBAAt(outer.X, outer.Y))
 		}
 	}

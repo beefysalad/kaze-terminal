@@ -32,7 +32,7 @@ func TestTitleBarRenders(t *testing.T) {
 				openIn(t, win, "")
 				win.applyTheme(th)
 				win.side.w = side * 2
-				size := image.Pt(1100*2, 42*2)
+				size := image.Pt(1100*2, barDp*2)
 				g := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 2, PxPerSp: 2}, Constraints: layout.Exact(size)}
 				win.drawBar(g, size.Y)
 				gpu, err := headless.NewWindow(size.X, size.Y)

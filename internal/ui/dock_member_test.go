@@ -20,7 +20,7 @@ import (
 func memberGridWant(win *window, panel image.Rectangle) [2]int {
 	cw, ch := win.rend.CellSize()
 	body := image.Rect(panel.Min.X, panel.Min.Y+dockHandleDp+dockTabsDp, panel.Max.X, panel.Max.Y)
-	c, r := gridSize(body.Dx()-2*8, body.Dy()-8, cw, ch)
+	c, r := gridSize(body.Dx()-2*termPadXDp, body.Dy()-8, cw, ch)
 	return [2]int{c, r}
 }
 
@@ -37,7 +37,7 @@ func TestDockMemberGetsPanelGrid(t *testing.T) {
 	}
 	cw, ch := win.rend.CellSize()
 	top := image.Rect(panel.Min.X, win.strip.rect.Max.Y, panel.Max.X, panel.Min.Y) // under the bar and the tab strip
-	c, rows := gridSize(top.Dx()-16, top.Dy()-8, cw, ch)
+	c, rows := gridSize(top.Dx()-2*termPadXDp, top.Dy()-8, cw, ch)
 	if got := ptyOf(st, 0).lastSize(); got != [2]int{c, rows} {
 		t.Fatalf("session pty %v, want the area above %v", got, [2]int{c, rows})
 	}
@@ -277,21 +277,23 @@ func TestDockMemberSelectionAutoScrolls(t *testing.T) {
 	}
 }
 
-// Ruling 11: while a member tab shows, a 2 dp accent line tops whichever
+// Ruling 11: while a member tab shows, an accent outline rings whichever
 // terminal has the keyboard; with no member tab there is none.
-func TestDockFocusLineFollowsKeys(t *testing.T) {
+func TestDockFocusOutlineFollowsKeys(t *testing.T) {
 	win, _, r, a, _, m1 := dockOne(t)
-	if l := win.dock.focusLine; l.Empty() || l.Min.Y != win.dock.hits.body.Min.Y || l.Dy() != 2 {
-		t.Fatalf("member has the keyboard: line %v, body %v", l, win.dock.hits.body)
+	h := win.dock.hits
+	if f := win.dock.focusCard; f.Min != image.Pt(h.panel.Min.X, h.handle.Max.Y) || f.Max != h.panel.Max {
+		t.Fatalf("member has the keyboard: outline %v, panel %v", f, h.panel)
 	}
 	clickAt(t, win, r, image.Pt(win.gridRect.Min.X+40, win.gridRect.Min.Y+40))
-	if l := win.dock.focusLine; l.Empty() || l.Min.Y != win.dock.top.Min.Y {
-		t.Fatalf("session has the keyboard: line %v, top %v", l, win.dock.top)
+	h = win.dock.hits
+	if f := win.dock.focusCard; f.Empty() || f.Max != image.Pt(h.panel.Max.X, h.handle.Min.Y) || f.Min.Y >= win.dock.top.Min.Y {
+		t.Fatalf("session has the keyboard: outline %v, top %v, panel %v", f, win.dock.top, h.panel)
 	}
 	win.openDock(a.ID, startAgent(win, a.ID, "s", "x"))
 	twoFrames(t, win, r)
-	if !win.dock.focusLine.Empty() {
-		t.Fatalf("agent tab: line %v", win.dock.focusLine)
+	if !win.dock.focusCard.Empty() {
+		t.Fatalf("agent tab: outline %v", win.dock.focusCard)
 	}
 	_ = m1
 }

@@ -53,6 +53,7 @@ type fieldRun struct {
 func fieldWindow(t *testing.T, win *window, d *fieldDraft) *fieldRun {
 	t.Helper()
 	win.set.sections = []settingsSection{fieldSection(d)}
+	win.opt.Config.Motion = "off" // the frames share one time, where a fade would never end
 	f := &fieldRun{t: t, win: win, r: new(input.Router), at: time.Unix(1000, 0)}
 	win.openSettings()
 	f.frame()

@@ -25,14 +25,14 @@ const (
 	palMoreGroup                  // "N more in <plugin>": open the group in place
 )
 
-// The groups' headers, drawn upper case.
+// The groups' headers, drawn as written (sentence case).
 const (
-	palHeadWaiting      = "WAITING ON YOU"
-	palHeadSessions     = "SESSIONS"
-	palHeadRecentSkills = "RECENT SKILLS"
-	palHeadKaze         = "KAZE"
-	palHeadSkills       = "SKILLS"
-	palHeadRecent       = "RECENT"
+	palHeadWaiting      = "Waiting on you"
+	palHeadSessions     = "Sessions"
+	palHeadRecentSkills = "Recent skills"
+	palHeadKaze         = "Kaze"
+	palHeadSkills       = "Skills"
+	palHeadRecent       = "Recent"
 )
 
 // palOtherKey names the Other group in Open and in its "more" row.
@@ -42,7 +42,7 @@ const palOtherKey = "Other"
 type palItem struct {
 	Kind       palKind
 	Key        string // stable across rebuilds: "tab:<id>", "skill:<name>", "recent:<name>", "act:<config>", "ws:<id>", "browse", "more:matches", "more:<plugin>"
-	Group      string // header text above it (upper case); a header is drawn where it changes
+	Group      string // header text above it; a header is drawn where it changes
 	GroupCount string // count right of the header, "" for none
 	Plugin     string // plugin group: tile initial and colour
 	Fold       string // Skills scope: the group's palGroupKey, "" outside a folding group; palMoreGroup: which group to open
@@ -375,14 +375,14 @@ const (
 )
 
 const (
-	palHeadYours   = "YOURS"
-	palHeadProject = "THIS PROJECT"
-	palHeadOther   = "OTHER"
+	palHeadYours   = "Yours"
+	palHeadProject = "This project"
+	palHeadOther   = "Other"
 )
 
 // palGroup is one source of skills in the Skills scope.
 type palGroup struct {
-	Head   string         // drawn header: "YOURS", "THIS PROJECT", "DEVBOX", "OTHER"
+	Head   string         // drawn header: "Yours", "This project", "Devbox", "Other"
 	Plugin string         // plugin groups only: "devbox"; "" for Yours, This project, Other
 	Skills []skills.Skill // sorted by name, case-insensitively
 	Items  []palItem      // Skills' rows, built once with the group (not per frame)
@@ -466,7 +466,8 @@ func groupSkills(list []skills.Skill) []palGroup {
 		case 1:
 			g.Head = palHeadProject
 		case 2:
-			g.Head = strings.ToUpper(plugin)
+			_, n := utf8.DecodeRuneInString(plugin)
+			g.Head = palInitial(plugin) + plugin[n:]
 		default:
 			g.Head = palHeadOther
 		}

@@ -3,8 +3,6 @@ package ui
 import (
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
 	"image"
 )
@@ -30,25 +28,26 @@ func (win *window) sideDocs(id tabs.TabID) []sideDoc {
 	return out
 }
 func (c *chrome) docLines(gtx layout.Context, h *sideHits, r sideRow, st sideState, x0, x1, y int, closeCall op.CallOp, closeSize image.Point) {
+	th := c.sideTheme()
 	for _, d := range r.Docs {
 		band := image.Rect(x0, y, x1, y+gtx.Dp(sideDocH))
 		y = band.Max.Y
 		if !band.Overlaps(h.list) {
 			continue
 		}
-		fg, ic := c.th.Folder, c.sideInk().muted
+		fg, ic := th.Folder, th.Muted
 		if st.doc == d.ID {
-			paint.FillShape(gtx.Ops, c.th.Active, clip.UniformRRect(band, gtx.Dp(5)).Op(gtx.Ops))
-			fg, ic = c.th.ActiveFG, c.th.Accent
+			fg, ic = th.ActiveFG, th.Accent
 		}
-		c.icon(gtx, "doc", image.Rect(x0+gtx.Dp(2), band.Min.Y+gtx.Dp(5), x0+gtx.Dp(14), band.Min.Y+gtx.Dp(17)), ic)
-		tx := x0 + gtx.Dp(22)
-		cl := image.Rect(x1-closeSize.X-gtx.Dp(2), band.Min.Y+gtx.Dp(7), x1-gtx.Dp(2), band.Min.Y+gtx.Dp(7)+closeSize.Y)
-		call, sz := c.fitSide(gtx, d.Name, 12, max(0, cl.Min.X-tx-gtx.Dp(4)), fg)
+		c.rowFill(gtx, band, st.doc == d.ID, st.hoverDoc == d.ID)
+		c.icon(gtx, "doc", image.Rect(x0+gtx.Dp(8), band.Min.Y+gtx.Dp(5), x0+gtx.Dp(20), band.Min.Y+gtx.Dp(17)), ic)
+		tx := x0 + gtx.Dp(28)
+		cl := image.Rectangle{Min: image.Pt(x1-gtx.Dp(8)-closeSize.X, band.Min.Y+gtx.Dp(3))}
+		cl.Max = cl.Min.Add(closeSize)
+		call, _ := c.fitSide(gtx, d.Name, 12.5, max(0, cl.Min.X-tx-gtx.Dp(4)), fg)
 		place(gtx.Ops, call, image.Pt(tx, band.Min.Y+gtx.Dp(2)))
-		_ = sz
-		call, _ = c.fitSide(gtx, shortFolder(d.Folder), 10, max(0, x1-tx), c.sideInk().muted)
-		place(gtx.Ops, call, image.Pt(tx, band.Min.Y+gtx.Dp(19)))
+		call, _ = c.fitMono(gtx, shortFolder(d.Folder), 10.5, max(0, x1-gtx.Dp(8)-tx), th.Muted)
+		place(gtx.Ops, call, image.Pt(tx, band.Min.Y+gtx.Dp(18)))
 		if st.hoverDoc == d.ID {
 			place(gtx.Ops, closeCall, cl.Min)
 		}

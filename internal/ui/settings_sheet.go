@@ -2,7 +2,6 @@ package ui
 
 import (
 	"image"
-	"image/color"
 
 	"gioui.org/io/event"
 	"gioui.org/layout"
@@ -10,6 +9,8 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 )
+
+const setSheetRadiusDp = 20
 
 // sheetRect uses window coordinates, including a nonzero content origin.
 func sheetRect(window image.Rectangle, metrics unit.Metric) image.Rectangle {
@@ -21,31 +22,60 @@ func sheetRect(window image.Rectangle, metrics unit.Metric) image.Rectangle {
 	return image.Rectangle{Min: at, Max: at.Add(size)}
 }
 
+// drawSettingsSheet draws the sheet over its dimming layer, fading both in and
+// out; frame calls it whether or not the sheet is shown. While shown the sheet
+// is laid out into the fader and replayed from there. A sheet that is leaving is
+// laid out once more, still: paint only, with no event area, cursor or field
+// editor, so the terminal has all input.
 func (win *window) drawSettingsSheet(gtx layout.Context, bounds image.Rectangle) {
+	s, ops := &win.set, gtx.Ops
+	a := win.motion.fade(&s.fade, s.shown)
+	switch {
+	case s.shown:
+		win.recordSheet(s.fade.record(gtx), bounds)
+		s.fade.keep()
+		s.live = true
+	case a <= 0 || !s.fade.kept:
+		return
+	case s.live:
+		s.live, s.still = false, true
+		win.recordSheet(s.fade.record(gtx.Disabled()), bounds)
+		s.fade.keep()
+		s.still = false
+		s.controls, s.nav = s.controls[:0], s.nav[:0]
+	}
+	if a < 1 {
+		defer paint.PushOpacity(ops, a).Pop()
+	}
+	paint.FillShape(ops, win.ui.scrim(), clip.Rect(bounds).Op())
+	block := func() {
+		area := clip.Rect(bounds).Push(ops)
+		event.Op(ops, &s.tag) // blocks every underlying pointer target
+		area.Pop()
+	}
+	if s.shown && a > 0 {
+		block()
+	}
+	s.fade.call.Add(ops)
+	if s.shown && a <= 0 {
+		block() // over the page's own areas too: none of it shows yet
+	}
+}
+
+// recordSheet lays the sheet itself out: its shadow, the page and its outline.
+func (win *window) recordSheet(gtx layout.Context, bounds image.Rectangle) {
 	ops := gtx.Ops
 	r := sheetRect(bounds, gtx.Metric)
 	win.set.sheet = r
-	alpha := uint8(140) // 55 percent on dark themes, 25 on light.
-	if c := win.ui.pageColors().bg; int(c.R)+int(c.G)+int(c.B) > 3*128 {
-		alpha = 64
-	}
-	paint.FillShape(ops, color.NRGBA{A: alpha}, clip.Rect(bounds).Op())
-	area := clip.Rect(bounds).Push(ops)
-	event.Op(ops, &win.set.tag) // blocks every underlying pointer target
-	area.Pop()
 	radius := 0
 	if r != bounds {
-		radius = gtx.Dp(12)
-		// Layered translucent edges soften the shadow, offset below the sheet.
-		for spread := 8; spread > 0; spread-- {
-			shadow := r.Add(image.Pt(0, gtx.Dp(4))).Inset(-gtx.Dp(unit.Dp(spread)))
-			paint.FillShape(ops, color.NRGBA{A: 5}, clip.UniformRRect(shadow, radius+gtx.Dp(unit.Dp(spread))).Op(ops))
-		}
+		radius = gtx.Dp(setSheetRadiusDp)
+		win.ui.softShadow(gtx, r, radius)
 	}
 	cl := clip.UniformRRect(r, radius).Push(ops)
 	win.drawSettings(gtx, r)
 	cl.Pop()
 	if radius > 0 {
-		stroke(ops, r, radius, win.ui.pageColors().line)
+		stroke(ops, r, radius, win.ui.setInk().col.line)
 	}
 }

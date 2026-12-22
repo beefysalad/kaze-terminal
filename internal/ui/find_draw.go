@@ -29,7 +29,7 @@ const (
 // findInk is the bar's colours from the chrome tokens (Ruling 20), each text
 // and icon made readable on the fill it sits on.
 type findInk struct {
-	bg, line, hover, on, sep            color.NRGBA
+	bg, hover, on                       color.NRGBA
 	text, placeholder, count, none, sel color.NRGBA
 	btnOn, icon, iconHover              color.NRGBA
 }
@@ -43,7 +43,7 @@ func (c *chrome) findInk() findInk {
 	on := mix(bg, th.Accent, float32(0x30)/0xff) // tint(Accent, 0x30) over the bar
 	r := render.Readable
 	return findInk{
-		bg: bg, line: th.ToastLine, hover: hover, on: on, sep: th.Border,
+		bg: bg, hover: hover, on: on,
 		text: r(th.ToastFG, bg), placeholder: r(th.Muted, bg), count: r(th.Muted, bg), none: r(th.DiffDelFG, bg),
 		sel:   tint(th.Accent, 0x55),
 		btnOn: r(th.ToastGo, on), icon: r(th.CapGlyph, bg), iconHover: r(th.ToastFG, hover),
@@ -82,8 +82,8 @@ func (win *window) findPane(term image.Rectangle) image.Rectangle {
 	return term
 }
 
-// drawFind draws the bar at the top right of pane while it is open (mockup
-// .find): search icon, field, count, separator, Aa, previous, next, close.
+// drawFind draws the bar at the top right of pane, under a pending decision,
+// while it is open (mockup .find): search icon, field, count, a space, Aa, previous, next, close.
 // A narrow pane shrinks the field to 96 dp, then drops the count, then keeps
 // only the field and × (Ruling 21).
 func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
@@ -96,8 +96,8 @@ func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
 	}
 	c, ops, dp := win.ui, gtx.Ops, gtx.Dp
 	ink := c.findInk()
-	padL, padR, gap, iconW := dp(10), dp(4), dp(4), dp(14)
-	countW, sepW, btn := dp(64), max(dp(1), 1), dp(26)
+	padL, padR, gap, iconW := dp(12), dp(6), dp(4), dp(14)
+	countW, sepW, btn := dp(64), dp(6), dp(28) // sepW: the space that parts the tools
 	fieldW := dp(220)
 	tools := sepW + gap + 4*btn + 3*gap // the separator and the four buttons
 	width := func() int {
@@ -114,6 +114,9 @@ func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
 	if width() > room {
 		countW = 0
 	}
+	if over := width() - room; over > 0 && over <= dp(8) {
+		fieldW -= over // a little more from the field keeps every button
+	}
 	w, compact := width(), false
 	if w > room {
 		compact = true
@@ -121,15 +124,19 @@ func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
 		fieldW = max(w-padL-gap-btn-padR, 0)
 	}
 	top := pane.Min.Y + dp(8)
-	if b := win.wsr.rect; !f.member && !b.Empty() && win.wsr.hitTab == f.tab && b.Overlaps(pane) {
-		top = b.Max.Y + dp(8) // under the workspace banner
-	}
+	barH := dp(40)
 	in := min(dp(18), max((pane.Dx()-w)/2, 0))
-	bar := image.Rect(pane.Max.X-in-w, top, pane.Max.X-in, top+dp(34))
+	if d := win.decision; d.Overlaps(image.Rect(pane.Max.X-in-w, top, pane.Max.X-in, top+barH)) {
+		// A pending decision is never covered, in either pane. Where that
+		// leaves little above the status bar, the gap and then the bar give
+		// way, down to the height of its buttons.
+		floor := gtx.Constraints.Max.Y - dp(statusDp)
+		top = d.Max.Y + min(max(floor-d.Max.Y-barH, dp(2)), dp(8))
+		barH = max(min(barH, floor-top), dp(28))
+	}
+	bar := image.Rect(pane.Max.X-in-w, top, pane.Max.X-in, top+barH)
 	h := findHits{bar: bar}
-	radius, line := dp(10), max(dp(1), 1)
-	paint.FillShape(ops, ink.line, clip.UniformRRect(bar, radius).Op(ops))
-	paint.FillShape(ops, ink.bg, clip.UniformRRect(bar.Inset(line), max(radius-line, 0)).Op(ops))
+	c.floatSurface(gtx, bar, dp(floatRadiusDp))
 	// The bar's own area first, so a press on it never reaches the terminal;
 	// the field's editor registers its area after, on top.
 	area := clip.Rect(bar).Push(ops)
@@ -145,7 +152,8 @@ func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
 		c.icon(gtx, "search", mid(x, iconW), ink.icon)
 		x += iconW + gap
 	}
-	h.field = image.Rect(x, bar.Min.Y+dp(4), x+fieldW, bar.Max.Y-dp(4))
+	inset := max(dp(6)-(dp(40)-barH)/2, 0)
+	h.field = image.Rect(x, bar.Min.Y+inset, x+fieldW, bar.Max.Y-inset)
 	x += fieldW + gap
 	if countW > 0 && !compact {
 		h.count = image.Rect(x, bar.Min.Y, x+countW, bar.Max.Y)
@@ -154,8 +162,6 @@ func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
 	if compact {
 		h.close = mid(bar.Max.X-padR-btn, btn)
 	} else {
-		s := mid(x, dp(18))
-		paint.FillShape(ops, ink.sep, clip.Rect(image.Rect(s.Min.X, s.Min.Y, s.Min.X+sepW, s.Max.Y)).Op())
 		x += sepW + gap
 		h.caseBtn = mid(x, btn)
 		h.prev = mid(x+btn+gap, btn)
@@ -169,7 +175,7 @@ func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
 		win.findCountDraw(gtx, h.count, ink)
 	}
 	button := func(r image.Rectangle, id int, on bool) color.NRGBA {
-		rad := dp(6)
+		rad := dp(btnRadiusDp)
 		switch {
 		case on:
 			paint.FillShape(ops, ink.on, clip.UniformRRect(r, rad).Op(ops))

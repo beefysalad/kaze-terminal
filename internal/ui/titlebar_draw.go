@@ -54,9 +54,9 @@ func (win *window) crumb() crumbParts {
 // titleDimsFor is the bar's sizes at this scale.
 func titleDimsFor(gtx layout.Context) titleDims {
 	return titleDims{
-		BarH: gtx.Dp(42), Btn: gtx.Dp(30), BtnH: gtx.Dp(28), CapW: gtx.Dp(46), Mark: gtx.Dp(26),
-		Pad: gtx.Dp(14), LeadPad: gtx.Dp(8), Gap: gtx.Dp(8),
-		SearchMin: gtx.Dp(190), SearchMax: gtx.Dp(400), SearchH: gtx.Dp(28), KeyPad: gtx.Dp(6),
+		BarH: gtx.Dp(barDp), Btn: gtx.Dp(32), BtnH: gtx.Dp(32), CapW: gtx.Dp(46), Mark: gtx.Dp(26),
+		Pad: gtx.Dp(18), LeadPad: gtx.Dp(12), Gap: gtx.Dp(8), LightsGap: gtx.Dp(14),
+		SearchMin: gtx.Dp(190), SearchMax: gtx.Dp(380), SearchH: gtx.Dp(32), KeyPad: gtx.Dp(6),
 	}
 }
 
@@ -75,6 +75,9 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 		lights = int(win.lights.Inset()*float64(gtx.Metric.PxPerDp) + 0.5)
 	}
 	side := win.side.w
+	if side > 0 {
+		side += gtx.Dp(gutterDp) // the lead strip ends at the sheet's edge
+	}
 	key := win.keyText("palette")
 	measure := func(s string, mono bool) int {
 		face := font.Font{Typeface: chromeFace, Weight: font.SemiBold}
@@ -98,18 +101,9 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 	win.bar = b
 	win.lights.setDrag(b.Drag, gtx.Metric.PxPerDp)
 
-	// The bar, with the lead strip in the sidebar's colour over the sidebar.
-	bg := mix(th.Chrome, win.pal.BG, 0.45)
+	// The bar sits on the shell like the sidebar and status bar; no lines.
+	bg := c.surf.Shell
 	paint.FillShape(ops, bg, clip.Rect{Max: size}.Op())
-	if side > 0 {
-		paint.FillShape(ops, th.Chrome, clip.Rect(b.Lead).Op())
-		div := image.Rect(b.Lead.Max.X-1, 0, b.Lead.Max.X, size.Y)
-		if right {
-			div = image.Rect(b.Lead.Min.X, 0, b.Lead.Min.X+1, size.Y)
-		}
-		paint.FillShape(ops, th.Border, clip.Rect(div).Op())
-	}
-	paint.FillShape(ops, th.Border, clip.Rect(image.Rect(0, size.Y-1, size.X, size.Y)).Op())
 
 	// The app's mark and name, like a Windows app's icon and title (the mark from the approved lockup).
 	if m := b.Mark; !m.Empty() {
@@ -120,7 +114,7 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 		lockupShapes().drawMark(ops, m, gtx.Dp(18), col)
 	}
 	if w := b.Word; !w.Empty() {
-		call, sz := c.labelW(gtx, titleWord, wordSize, th.ActiveFG, font.Bold)
+		call, sz := c.labelW(gtx, titleWord, wordSize, c.bars.title, font.Bold)
 		place(ops, call, image.Pt(w.Min.X, w.Min.Y+(w.Dy()-sz.Y)/2))
 	}
 	win.drawCrumb(gtx, b)
@@ -130,10 +124,14 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 		if r.Empty() {
 			return
 		}
-		fg := th.CapGlyph
-		if bgc, ok := c.captionBG(btn, win.caption); ok {
-			paint.FillShape(ops, bgc, clip.UniformRRect(r, gtx.Dp(7)).Op(ops))
-			fg = th.ActiveFG
+		fg := c.bars.muted
+		if _, ok := c.captionBG(btn, win.caption); ok {
+			fill := c.bars.iconHover
+			if win.caption.pressed == btn {
+				fill = c.bars.iconPress
+			}
+			paint.FillShape(ops, fill, clip.UniformRRect(r, gtx.Dp(10)).Op(ops))
+			fg = c.bars.title
 		}
 		c.toolIcon(gtx, name, r, fg)
 	}
@@ -170,16 +168,16 @@ func (win *window) drawAgentsBadge(gtx layout.Context, r image.Rectangle) {
 	}
 	ops, c, th := gtx.Ops, win.ui, win.ui.th
 	_, waiting, _ := win.subs.Board()
-	bcol, fg := th.Accent, th.ActiveFG
+	bcol, fg := th.Accent, c.bars.badge
 	if len(waiting) > 0 || len(win.subs.SessionWaits()) > 0 {
-		bcol = th.Needs
+		bcol, fg = th.Needs, c.bars.badgeNeeds
 	}
 	call, sz := c.labelW(gtx, strconv.Itoa(min(n, 99)), 9.5, fg, font.Bold)
 	h := gtx.Dp(15)
 	w := max(h, sz.X+gtx.Dp(8))
 	box := image.Rect(r.Max.X-w+gtx.Dp(2), r.Min.Y-gtx.Dp(1), r.Max.X+gtx.Dp(2), r.Min.Y-gtx.Dp(1)+h)
 	ring := box.Inset(-gtx.Dp(2))
-	paint.FillShape(ops, mix(th.Chrome, win.pal.BG, 0.45), clip.UniformRRect(ring, ring.Dy()/2).Op(ops))
+	paint.FillShape(ops, c.surf.Shell, clip.UniformRRect(ring, ring.Dy()/2).Op(ops))
 	paint.FillShape(ops, bcol, clip.UniformRRect(box, box.Dy()/2).Op(ops))
 	place(ops, call, image.Pt(box.Min.X+(box.Dx()-sz.X)/2, box.Min.Y+(box.Dy()-sz.Y)/2))
 }
@@ -191,13 +189,33 @@ func crumbDot(gtx layout.Context, r image.Rectangle) image.Rectangle {
 	return image.Rect(x, mid-d/2, x+d, mid-d/2+d)
 }
 
+// crumbGeom is where the crumb's parts were last drawn, empty when left out.
+type crumbGeom struct{ Dot, Title, Cmd, Pill image.Rectangle }
+
+// crumbFit decides what of the crumb fits in avail px, from each part's width
+// with its gap. Parts go whole: the command, then the repo. The title is then
+// shortened; the pill goes rather than leave it shorter than minTitle.
+func crumbFit(avail, repo, title, minTitle, cmd, pill int) (showRepo, showCmd, showPill bool, titleRoom int) {
+	if repo+title+cmd+pill > avail {
+		cmd = 0
+	}
+	if repo+title+cmd+pill > avail {
+		repo = 0
+	}
+	if repo+title+cmd+pill > avail && min(title, minTitle)+pill > avail {
+		pill = 0
+	}
+	return repo > 0, cmd > 0, pill > 0, max(avail-repo-cmd-pill, 0)
+}
+
 // drawCrumb draws the session crumb: state mark, repo / title, command, state pill.
 func (win *window) drawCrumb(gtx layout.Context, b titleLayout) {
 	r := b.Crumb
+	win.crumbGeom = crumbGeom{}
 	if r.Empty() {
 		return
 	}
-	ops, c, th := gtx.Ops, win.ui, win.ui.th
+	ops, c := gtx.Ops, win.ui
 	cp := b.CrumbShow
 	gap := gtx.Dp(8)
 	mid := r.Min.Y + r.Dy()/2
@@ -205,6 +223,9 @@ func (win *window) drawCrumb(gtx layout.Context, b titleLayout) {
 	defer cl.Pop()
 	x := r.Min.X
 	if cp.State != "" {
+		if r.Dx() < gtx.Dp(15) {
+			return // not even the mark fits
+		}
 		dot := crumbDot(gtx, r)
 		mk := markNone
 		switch cp.State {
@@ -213,57 +234,66 @@ func (win *window) drawCrumb(gtx layout.Context, b titleLayout) {
 		case "done":
 			mk = markDone
 		}
-		c.stateDot(gtx, dot, mk, cp.State == "running", false)
+		c.stateDot(gtx, dot, mk, cp.State == "running", true)
+		win.crumbGeom.Dot = dot
 		x = dot.Min.X + gtx.Dp(9) + gap
 	}
-	text := func(s string, col color.NRGBA, w font.Weight) {
-		call, sz := c.labelW(gtx, s, 12.5, col, w)
-		place(ops, call, image.Pt(x, mid-sz.Y/2))
-		x += sz.X
-	}
+
+	var repo, slash, cmd, pill op.CallOp
+	var repoSz, slashSz, cmdSz, pillSz image.Point
+	var repoW, titleW, minTitle, cmdW, pillW int
 	if cp.Repo != "" {
-		text(cp.Repo, th.Muted, font.Medium)
-		x += gap
-		text("/", th.Border, font.Medium)
-		x += gap
-	}
-	pill := statePill(cp.State)
-	pillW := 0
-	if pill != "" {
-		_, sz := c.labelW(gtx, pill, 10.5, th.Accent, font.SemiBold)
-		pillW = sz.X + 2*gtx.Dp(6) + gap
-	}
-	cmdW := 0
-	if cp.Cmd != "" {
-		_, sz := c.labelMono(gtx, cp.Cmd, 11.5, th.Muted)
-		cmdW = sz.X + gap
+		repo, repoSz = c.labelW(gtx, cp.Repo, 12.5, c.bars.muted, font.Medium)
+		slash, slashSz = c.labelW(gtx, "/", 12.5, c.bars.muted, font.Medium)
+		repoW = repoSz.X + gap + slashSz.X + gap
 	}
 	if cp.Title != "" {
-		room := max(r.Max.X-x-cmdW-pillW, 0)
-		call, sz := c.fitSideW(gtx, cp.Title, 12.5, room, th.ActiveFG, font.SemiBold)
-		place(ops, call, image.Pt(x, mid-sz.Y/2))
-		x += sz.X
+		face := font.Font{Typeface: chromeFace, Weight: font.SemiBold}
+		titleW = c.textWidth(gtx, cp.Title, 12.5, face)
+		minTitle = c.textWidth(gtx, "abcdef…", 12.5, face)
 	}
 	if cp.Cmd != "" {
-		x += gap
-		call, sz := c.labelMono(gtx, cp.Cmd, 11.5, c.memberColor("magenta"))
-		place(ops, call, image.Pt(x, mid-sz.Y/2))
-		x += sz.X
+		cmd, cmdSz = c.labelMono(gtx, cp.Cmd, 11.5, c.bars.goInk)
+		cmdW = gap + cmdSz.X
 	}
-	if pill != "" {
-		x += gap
-		col := th.Accent
+	if s := statePill(cp.State); s != "" {
+		ink := c.bars.run
 		switch cp.State {
 		case "needs":
-			col = th.Needs
+			ink = c.bars.wait
 		case "done":
-			col = th.Done
+			ink = c.bars.ok
 		}
-		call, sz := c.labelW(gtx, pill, 10.5, col, font.SemiBold)
-		ph := sz.Y + gtx.Dp(4)
-		box := image.Rect(x, mid-ph/2, x+sz.X+2*gtx.Dp(6), mid-ph/2+ph)
-		paint.FillShape(ops, tint(col, 0x26), clip.UniformRRect(box, ph/2).Op(ops))
-		place(ops, call, image.Pt(box.Min.X+gtx.Dp(6), mid-sz.Y/2))
+		pill, pillSz = c.pill(gtx, s, ink)
+		pillW = gap + pillSz.X
+	}
+	showRepo, showCmd, showPill, room := crumbFit(r.Max.X-x, repoW, titleW, minTitle, cmdW, pillW)
+
+	if showRepo {
+		place(ops, repo, image.Pt(x, mid-repoSz.Y/2))
+		x += repoSz.X + gap
+		place(ops, slash, image.Pt(x, mid-slashSz.Y/2))
+		x += slashSz.X + gap
+	}
+	if cp.Title != "" {
+		call, sz := c.fitSideW(gtx, cp.Title, 12.5, room, c.bars.title, font.SemiBold)
+		if sz.X > 0 {
+			place(ops, call, image.Pt(x, mid-sz.Y/2))
+			win.crumbGeom.Title = image.Rect(x, r.Min.Y, x+sz.X, r.Max.Y)
+			x += sz.X
+		}
+	}
+	if showCmd {
+		x += gap
+		place(ops, cmd, image.Pt(x, mid-cmdSz.Y/2))
+		win.crumbGeom.Cmd = image.Rect(x, r.Min.Y, x+cmdSz.X, r.Max.Y)
+		x += cmdSz.X
+	}
+	if showPill {
+		x += gap
+		at := image.Pt(x, mid-pillSz.Y/2)
+		place(ops, pill, at)
+		win.crumbGeom.Pill = image.Rectangle{Min: at, Max: at.Add(pillSz)}
 	}
 }
 
@@ -273,38 +303,35 @@ func searchKeyShown(b titleLayout, key string) bool {
 	return key != "" && (!b.SearchIconOnly || b.SearchKey)
 }
 
-// drawSearchField is the search field that opens the palette: a card with a
-// line, the search icon, the placeholder and the key cap.
+// drawSearchField is the search field that opens the palette: a sheet
+// coloured field with the search icon, the placeholder and the key cap.
 func (c *chrome) drawSearchField(gtx layout.Context, b titleLayout, key string, hover bool) {
 	r := b.Search
 	if r.Empty() {
 		return
 	}
-	ops, th := gtx.Ops, c.th
-	line := th.Border
+	ops := gtx.Ops
+	fill := c.surf.Sheet
 	if hover {
-		line = th.Muted
+		fill = c.surf.Hover
 	}
-	rad := gtx.Dp(8)
-	paint.FillShape(ops, mix(th.Chrome, th.Active, 0.5), clip.UniformRRect(r, rad).Op(ops))
-	rr := clip.UniformRRect(r, rad)
-	paint.FillShape(ops, line, clip.Stroke{Path: rr.Path(ops), Width: float32(max(gtx.Dp(1), 1))}.Op())
-	is := gtx.Dp(30)
-	c.toolIcon(gtx, "search", image.Rect(r.Min.X, r.Min.Y, r.Min.X+is, r.Max.Y).Inset(gtx.Dp(6)), th.Muted)
-	right := r.Max.X - gtx.Dp(4)
+	paint.FillShape(ops, fill, clip.UniformRRect(r, gtx.Dp(10)).Op(ops))
+	is, x := gtx.Dp(15), r.Min.X+gtx.Dp(11)
+	if b.SearchIconOnly && !b.SearchKey {
+		x = r.Min.X + (r.Dx()-is)/2
+	}
+	y := r.Min.Y + (r.Dy()-is)/2
+	c.icon(gtx, "search", image.Rect(x, y, x+is, y+is), c.bars.field)
+	right := r.Max.X - gtx.Dp(6)
 	if searchKeyShown(b, key) {
-		call, sz := c.label(gtx, key, 10.5, th.Muted)
-		pad := gtx.Dp(6)
-		box := image.Rect(right-sz.X-2*pad, r.Min.Y+gtx.Dp(4), right, r.Max.Y-gtx.Dp(4))
-		paint.FillShape(ops, th.Active, clip.UniformRRect(box, gtx.Dp(5)).Op(ops))
-		br := clip.UniformRRect(box, gtx.Dp(5))
-		paint.FillShape(ops, th.Border, clip.Stroke{Path: br.Path(ops), Width: float32(max(gtx.Dp(1), 1))}.Op())
-		place(ops, call, image.Pt(box.Min.X+pad, box.Min.Y+(box.Dy()-sz.Y)/2))
-		right = box.Min.X - gtx.Dp(8)
+		call, sz := c.keyCap(gtx, key)
+		place(ops, call, image.Pt(right-sz.X, r.Min.Y+(r.Dy()-sz.Y)/2))
+		right -= sz.X + gtx.Dp(9)
 	}
 	if !b.SearchIconOnly {
-		call, sz := c.fitSideW(gtx, "Search sessions, skills, commands", 12, max(right-r.Min.X-is, 0), th.Muted, font.Normal)
-		place(ops, call, image.Pt(r.Min.X+is, r.Min.Y+(r.Dy()-sz.Y)/2))
+		tx := x + is + gtx.Dp(9)
+		call, sz := c.fitSideW(gtx, "Search sessions, skills, commands", 13, max(right-tx, 0), c.bars.field, font.Normal)
+		place(ops, call, image.Pt(tx, r.Min.Y+(r.Dy()-sz.Y)/2))
 	}
 }
 

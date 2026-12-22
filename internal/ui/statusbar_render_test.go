@@ -32,7 +32,7 @@ func batteryStrip(t *testing.T, key string, st battery.Status, w, h int, scale f
 	g := pageContext(w, h)
 	g.Metric = unit.Metric{PxPerDp: scale, PxPerSp: scale}
 	paint.FillShape(g.Ops, th.UI.Active, clip.Rect{Max: image.Pt(w, h)}.Op())
-	win.drawStatus(g, h-g.Dp(32), time.Now())
+	win.drawStatus(g, h-g.Dp(statusDp), time.Now())
 	if st.Present && w >= 1400 && win.statusRect(grpBattery).Empty() {
 		t.Fatalf("%s %+v: battery not drawn at %d px", key, st, w)
 	}

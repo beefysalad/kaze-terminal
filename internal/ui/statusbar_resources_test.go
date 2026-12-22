@@ -21,10 +21,10 @@ func TestResourcesGroupWidthCarriesRAMLabel(t *testing.T) {
 			want += d.Gap + seven("·", false) + d.Gap
 		} else {
 			labelled = true
-			want += seven("CPU", false) + d.Gap/2 + 2*d.Gap + seven("RAM", false) + d.Gap/2
+			want += seven("CPU", false) + d.Tie + 2*d.Gap + seven("RAM", false) + d.Tie
 		}
 		if !l.Compact.ResourcesMeter {
-			want += d.Meter + d.Gap/2
+			want += d.Meter + d.Tie
 		}
 		if r.Dx() != want {
 			t.Fatalf("width %d (label dropped: %v): group is %d px, want %d", w, l.Compact.ResourcesLabel, r.Dx(), want)

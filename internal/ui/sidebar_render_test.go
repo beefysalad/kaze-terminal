@@ -35,7 +35,7 @@ func TestSidebarRedesignRenders(t *testing.T) {
 				{ID: 1, Title: "Read Markdown Reader Plan", Agent: "claude", Branch: "subagent-live-messages", Detail: "subagent-live-messages", Add: 47, Del: 3, Running: true, AgentCount: 2, Agents: []sideAgent{{Type: "Explore", Task: "Find the sidebar model", Elapsed: "<1m", State: subagents.Running}, {Type: "Plan", Task: "Draft the row layout", Elapsed: "<1m", State: subagents.Running}}},
 				{ID: 2, Title: "codex", Agent: "codex", Branch: "subagent-live-messages", Add: 47, Del: 3},
 			}},
-			{Key: "todo", Name: "todo-api", Count: 1, Waiting: 1, Rows: []sideRow{{ID: 3, Title: "Add login rate limit", Agent: "claude", Branch: "feature/auth", Detail: "⑂ todo-api-auth · feature/auth", Mark: markNeeds, Add: 7}}},
+			{Key: "todo", Name: "todo-api", Count: 1, Waiting: 1, Rows: []sideRow{{ID: 3, Title: "Add login rate limit", Agent: "claude", Branch: "feature/auth", Detail: "worktree todo-api-auth · feature/auth", Mark: markNeeds, Add: 7}}},
 		}}
 		c.layoutSidebar(g, model, sideState{shown: 1}, image.Pt(sidebarW, size.Y))
 		if e = gpu.Frame(g.Ops); e != nil {

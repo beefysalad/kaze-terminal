@@ -6,7 +6,6 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"github.com/beefysalad/kaze-terminal/internal/input"
 	"image"
@@ -139,15 +138,21 @@ func (win *window) drawDocOutline(gtx layout.Context, d *docView, r image.Rectan
 		return
 	}
 	w := min(gtx.Dp(220), r.Dx()/3)
-	out := image.Rect(r.Min.X, r.Min.Y, r.Min.X+w, r.Max.Y)
+	// A rounded shade on the sheet parts it from the text; no divider.
+	m := gtx.Dp(8)
+	out := image.Rect(r.Min.X+m, r.Min.Y+m, r.Min.X+w, r.Max.Y-m)
+	if out.Empty() {
+		return
+	}
 	h.outline = out
-	paint.FillShape(gtx.Ops, win.ui.th.Chrome, clip.Rect(out).Op())
-	paint.FillShape(gtx.Ops, win.ui.th.Border, clip.Rect(image.Rect(out.Max.X-1, out.Min.Y, out.Max.X, out.Max.Y)).Op())
-	call, _ := win.ui.labelW(gtx, "Outline", 18, win.ui.th.ActiveFG, font.SemiBold)
-	place(gtx.Ops, call, out.Min.Add(image.Pt(gtx.Dp(20), gtx.Dp(24))))
+	fillRound(gtx, out, win.ui.surf.Hover, gtx.Dp(boardCardDp))
+	ink := win.ui.inks
+	call, _ := win.ui.labelW(gtx, "Outline", 14, ink.hover.text, font.SemiBold)
+	place(gtx.Ops, call, out.Min.Add(image.Pt(gtx.Dp(14), gtx.Dp(14))))
 	win.docs.texts = append(win.docs.texts, "Outline")
 	list := out
-	list.Min.Y += gtx.Dp(64)
+	list.Min.Y += gtx.Dp(44)
+	list.Max.Y = max(list.Max.Y-gtx.Dp(6), list.Min.Y)
 	h.outMax = max(0, len(d.doc.Outline)*gtx.Dp(30)-list.Dy())
 	h.outScroll = min(h.outScroll, h.outMax)
 	cl := clip.Rect(list).Push(gtx.Ops)
@@ -159,16 +164,16 @@ func (win *window) drawDocOutline(gtx layout.Context, d *docView, r image.Rectan
 	current := win.docCurrent(gtx, d)
 	for i, head := range d.doc.Outline {
 		y := list.Min.Y + i*gtx.Dp(30) - h.outScroll
-		band := image.Rect(out.Min.X+gtx.Dp(8), y, out.Max.X-gtx.Dp(8), y+gtx.Dp(30))
+		band := image.Rect(out.Min.X+gtx.Dp(6), y, out.Max.X-gtx.Dp(6), y+gtx.Dp(30))
 		if !band.Overlaps(list) {
 			continue
 		}
-		col := win.ui.th.Muted
+		col := ink.hover.muted
 		if i == current {
-			col = win.ui.th.ActiveFG
-			paint.FillShape(gtx.Ops, tint(win.ui.th.Accent, 0x2e), clip.UniformRRect(band, gtx.Dp(5)).Op(gtx.Ops))
+			col = ink.lift.text
+			fillRound(gtx, shrink(band, 0, gtx.Dp(1)), win.ui.surf.Lift, gtx.Dp(btnRadiusDp))
 		}
-		x := band.Min.X + gtx.Dp(unit.Dp(12+12*min(3, max(0, head.Level-level))))
+		x := band.Min.X + gtx.Dp(unit.Dp(8+12*min(3, max(0, head.Level-level))))
 		call, sz := win.ui.fitSide(gtx, head.Text, 12, max(1, band.Max.X-x-gtx.Dp(6)), col)
 		place(gtx.Ops, call, image.Pt(x, y+(band.Dy()-sz.Y)/2))
 		hit := band.Intersect(list)

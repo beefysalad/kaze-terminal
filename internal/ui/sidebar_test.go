@@ -193,7 +193,7 @@ func TestSidebarLongTitleStaysInside(t *testing.T) {
 		},
 	}
 	m.Runs = []sideRun{{Run: 1, Name: strings.Repeat("n", 120), Members: []sideMember{{ID: 5, Title: strings.Repeat("長", 100), Status: "Running"}}}}
-	h, size := sideDraw(t, m, sideState{hover: 1, filterOpen: true, filter: strings.Repeat("f", 200)}, 400)
+	h, size := sideDraw(t, m, sideState{hover: 1, filterOpen: true, filter: strings.Repeat("f", 200)}, 520)
 	box := image.Rectangle{Max: size}
 	if len(h.rows) != 3 || len(h.spaces) != 2 {
 		t.Fatalf("%d agent rows and %d spaces, want 3 and 2", len(h.rows), len(h.spaces))

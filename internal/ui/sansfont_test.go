@@ -48,6 +48,7 @@ func TestCodeDrawPathsSelectMono(t *testing.T) {
 	for file, want := range map[string]string{
 		"dock_readable_draw.go": "c.fitMono(gtx, it.obj",
 		"doc_draw.go":           "face = monoFace",
+		"sidebar_docs.go":       "c.fitMono(gtx, shortFolder(d.Folder)",
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {

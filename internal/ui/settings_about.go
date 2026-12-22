@@ -159,7 +159,7 @@ func drawAbout(p *page, r image.Rectangle, win *window) int {
 	// The card: fact rows, then the footer with the actions.
 	cardTop := y
 	rec := op.Record(ops)
-	padX, labelW := gtx.Dp(18), gtx.Dp(78)
+	padX, labelW := gtx.Dp(setCardPadDp), gtx.Dp(78)
 	state, dot := "", col.done
 	switch {
 	case win.upd.newer:
@@ -175,13 +175,13 @@ func drawAbout(p *page, r image.Rectangle, win *window) int {
 	}
 	for i, f := range facts {
 		if i > 0 {
-			paint.FillShape(ops, col.line, clip.Rect(image.Rect(cx0, y, cx0+colW, y+1)).Op())
+			p.rule(cx0+padX, cx0+colW-padX, y)
 		}
 		top := gtx.Dp(11)
 		if i == 0 {
 			top = gtx.Dp(13)
 		}
-		lc, ls := p.text(f.label, 12.5, col.dim)
+		lc, ls := p.text(f.label, 12.5, col.muted)
 		vc, vs := p.mono(f.value, 12.5, col.title)
 		h := max(ls.Y, vs.Y)
 		ry := y + top
@@ -241,18 +241,14 @@ func drawAbout(p *page, r image.Rectangle, win *window) int {
 	call := rec.Stop()
 
 	card := image.Rect(cx0, cardTop, cx0+colW, y)
-	rad := gtx.Dp(12)
-	paint.FillShape(ops, col.card, clip.UniformRRect(card, rad).Op(ops))
-	foot := image.Rect(cx0, footTop, cx0+colW, y)
-	paint.FillShape(ops, col.raised, clip.RRect{Rect: foot, SE: rad, SW: rad}.Op(ops))
-	paint.FillShape(ops, col.line, clip.Rect(image.Rect(cx0, footTop, cx0+colW, footTop+1)).Op())
+	p.cardFill(card)
+	p.rule(cx0+padX, cx0+colW-padX, footTop)
 	call.Add(ops)
-	stroke(ops, card, rad, col.line)
 	p.st.cards = append(p.st.cards, card)
 	geom.card = card
 
 	y += gtx.Dp(18)
-	nc, ns := p.text("Made with Go and Gio, for the long session.", 11.5, col.dim)
+	nc, ns := p.text("Made with Go and Gio, for the long session.", 11.5, col.muted)
 	place(ops, nc, image.Pt(centerX(ns.X), y))
 	return y + ns.Y + gtx.Dp(16)
 }

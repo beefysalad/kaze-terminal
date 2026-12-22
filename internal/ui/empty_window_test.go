@@ -181,6 +181,9 @@ func TestEmptyWindowWorkspaceLaunch(t *testing.T) {
 	win.custom = true
 	win.termTag, win.capTag, win.toastTag = new(int), new(int), new(int)
 	win.binds, _ = resolveBindings("windows", nil)
+	// sizedFrame draws at one frozen time, where nothing would ever fade in and
+	// so nothing floating would take clicks.
+	win.opt.Config.Motion = "off"
 	var r input.Router
 	frame := func() { sizedFrame(t, win, &r, 1000, 900) }
 	frame()

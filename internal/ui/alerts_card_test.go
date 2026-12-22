@@ -54,7 +54,7 @@ func TestCardTitleIsSidebarRow(t *testing.T) {
 	if c.title != "auth-tokens" || c.title == "zsh" {
 		t.Fatalf("title %q, want the sidebar row's auth-tokens", c.title)
 	}
-	if c.ctx != "⎇ feature/V3-3149 · /review-pr" {
+	if c.ctx != "feature/V3-3149 · /review-pr" {
 		t.Fatalf("ctx %q", c.ctx)
 	}
 	if c.mark != "claude" || c.kind != notify.KindNeeds || c.tab != tab.ID {
@@ -162,7 +162,7 @@ func TestCardContrast(t *testing.T) {
 		check("key cap text on capBG", k.body, k.capBG)
 		check("badge on needs", k.badgeFG, k.needs)
 		check("badge on done", k.badgeFG, k.done)
-		if k.bg != th.UI.ToastBG || k.line != th.UI.ToastLine {
+		if k.bg != th.UI.ToastBG || k.line != c.bars.line {
 			t.Errorf("%s: card surface is not the theme's toast tokens", th.Key)
 		}
 		t.Logf("%s: lowest card contrast %.2f", th.Key, low)
@@ -256,7 +256,7 @@ func TestDoneCardShowsReply(t *testing.T) {
 	deliverNow(win, notify.Msg{Tab: int(tab.ID), Kind: notify.KindDone, Reason: "Fixed the link split. 214 tests pass"}, t0.Add(400*time.Second))
 	win.drawToasts(barContext(1000), toastArea(1000, 600, 24))
 	all := strings.Join(cardTexts(win), "\n")
-	for _, want := range []string{"Fixed the link split", "Done · ran 6m 40s", "links", "⎇ main", "/ship", "Open session", "×"} {
+	for _, want := range []string{"Fixed the link split", "Done · ran 6m 40s", "links", "main", "/ship", "Open session"} {
 		if !strings.Contains(all, want) {
 			t.Fatalf("texts %q lack %q", cardTexts(win), want)
 		}

@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,7 +55,7 @@ func (win *window) cardOf(t toast) alertCard {
 	}
 	c.cmd = win.agentOf(t.Tab).command
 	if branch != "" {
-		c.branch = "⎇ " + branch
+		c.branch = branch
 	}
 	switch {
 	case c.branch != "" && c.cmd != "":
@@ -101,18 +102,17 @@ func ranText(d time.Duration) string {
 // cardInk is the alert cards' colours for one theme: the surface from the
 // theme's toast tokens, every text nudged to at least 4.5:1 on what it sits on.
 type cardInk struct {
-	bg, line, tile, capBG, capLine                             color.NRGBA
+	bg, line, raised, capBG                                    color.NRGBA // raised: the logo's tile and the button
 	title, body, muted, branch, cmd, go_, needs, done, badgeFG color.NRGBA
 }
 
 func (c *chrome) cardInk() cardInk {
 	th := c.th
 	k := cardInk{
-		bg:      th.ToastBG,
-		line:    th.ToastLine,
-		tile:    mix(th.ToastBG, th.ToastLine, 0.6),
-		capBG:   th.Active,
-		capLine: th.ToastLine,
+		bg:     th.ToastBG,
+		line:   c.bars.line,
+		raised: c.bars.raised,
+		capBG:  c.bars.raised,
 	}
 	on := func(fg color.NRGBA, bgs ...color.NRGBA) color.NRGBA {
 		for range 2 { // each nudge moves away from the surfaces, so a second pass settles
@@ -122,8 +122,8 @@ func (c *chrome) cardInk() cardInk {
 		}
 		return fg
 	}
-	k.title = on(th.ToastTitle, k.bg)
-	k.body = on(th.ToastFG, k.bg, k.capBG) // also the key caps' text
+	k.title = on(th.ToastTitle, k.bg, k.raised) // also the button's text
+	k.body = on(th.ToastFG, k.bg, k.capBG)      // also the key caps' text
 	k.muted = on(th.Muted, k.bg)
 	k.branch = on(th.Done, k.bg)
 	k.cmd = on(th.ToastGo, k.bg)
@@ -146,8 +146,11 @@ func (win *window) cardInk() cardInk {
 // cardWidthDp is an alert card's width (issue #9 mockup); a narrower terminal
 // area gets narrower cards, and none under cardMinDp.
 const (
-	cardWidthDp = 380
-	cardMinDp   = 260
+	cardWidthDp  = 380
+	cardMinDp    = 260
+	cardMarginDp = 12
+	cardShortDp  = 200 // under this height the bottom margin closes up
+	cardRadiusDp = 16
 )
 
 // cardWrap is a card body's two lines, kept while the text, the room, the
@@ -257,48 +260,147 @@ func (win *window) nextWaitingCaps() []string {
 	return a.caps
 }
 
+// cardRoom is where alert cards may go in area, the terminal's part of the
+// window: above the panel, or, over true, down over the panel's content. A
+// pending decision and the find bar come first, so a card starts under the
+// decision and takes the taller of the bands over and under the find bar. A
+// room with no height holds no card.
+func (win *window) cardRoom(gtx layout.Context, area image.Rectangle, over bool) image.Rectangle {
+	dp := gtx.Dp
+	d := win.dockRect()
+	limit := area.Max.Y // where the room ends, before its margin
+	if !d.Empty() {
+		limit = d.Min.Y - dp(8)
+		if over {
+			limit = d.Max.Y
+		}
+	}
+	top := area.Min.Y
+	if b := win.decision; !b.Empty() && b.Min.Y < limit {
+		top = max(top, b.Max.Y)
+	}
+	// A find bar below the room, the docked member's, is not in the way.
+	bar := win.findBar
+	if bar.Min.Y >= limit {
+		bar = image.Rectangle{}
+	}
+	under := top
+	if !bar.Empty() {
+		under = max(top, bar.Max.Y-dp(6)) // the card's own gap follows
+	}
+	bottom := area.Max.Y - dp(cardMarginDp)
+	if area.Max.Y-min(under, area.Max.Y) < dp(cardShortDp) {
+		bottom = area.Max.Y - dp(4) // a short area: the card sits lower
+	}
+	if !d.Empty() && d.Min.Y-dp(8) < bottom {
+		bottom = d.Min.Y - dp(8)
+		if over {
+			bottom = d.Max.Y - dp(4)
+		}
+	}
+	// Not image.Rect, which would turn a room with no height inside out.
+	room := image.Rectangle{Min: image.Pt(area.Min.X, under+dp(8)), Max: image.Pt(area.Max.X, bottom)}
+	if !bar.Empty() {
+		above := image.Rectangle{Min: image.Pt(area.Min.X, top+dp(8)), Max: image.Pt(area.Max.X, min(bar.Min.Y-dp(8), bottom))}
+		if above.Dy() > room.Dy() {
+			return above
+		}
+	}
+	return room
+}
+
 // drawToasts draws the alert cards bottom right of area, the terminal's part of
 // the window right of the sidebar: newest nearest the corner, the stack growing
-// up, above the dock panel when it shows. When the room runs out the oldest are
-// left out; in an area too narrow for a card, all of them (the sidebar's marks
-// still show).
+// up, above the dock panel when it shows, inside cardRoom. When the room runs
+// out the oldest are left out; in an area too narrow for a card, all of them
+// (the sidebar's marks still show).
 func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 	c, a := win.ui, &win.alerts
 	c.toastHits, a.texts = c.toastHits[:0], a.texts[:0]
+	for _, f := range a.fx {
+		f.drawn = false
+	}
+	defer win.drawLeavingCards(gtx) // over the ones that moved into their places
 	if len(a.toasts) == 0 {
 		return
 	}
 	dp := gtx.Dp
-	margin, gap := dp(12), dp(8)
+	margin, gap := dp(cardMarginDp), dp(8)
 	w := min(dp(cardWidthDp), area.Dx()-2*margin)
 	if w < dp(cardMinDp) {
+		a.fx = nil
 		return
 	}
-	bottom := area.Max.Y - margin
-	if d := win.dockRect(); !d.Empty() && d.Min.Y-gap < bottom {
-		bottom = d.Min.Y - gap
-	}
-	top := area.Min.Y + gap
+	room, over := win.cardRoom(gtx, area, false), false
+	low := win.cardRoom(gtx, area, true)
+	bottom := room.Max.Y
 	ink := win.cardInk()
 	caps := win.nextWaitingCaps()
-	for i := len(a.toasts) - 1; i >= 0; i-- { // newest first, lowest
-		h := win.drawCard(gtx, &a.toasts[i], image.Rect(area.Max.X-margin-w, top, area.Max.X-margin, bottom), ink, caps, i == len(a.toasts)-1)
+	for i := len(a.toasts) - 1; i >= 0 && !over; i-- { // newest first, lowest
+		t := &a.toasts[i]
+		newest := i == len(a.toasts)-1
+		fx := a.fadeOf(t.Tab, t.Run)
+		hits := len(c.toastHits)
+		draw := func() int {
+			at := image.Rectangle{Min: image.Pt(area.Max.X-margin-w, room.Min.Y), Max: image.Pt(area.Max.X-margin, bottom)}
+			h := win.drawCard(fx.fade.record(gtx), t, at, ink, caps, newest)
+			fx.fade.keep()
+			return h
+		}
+		h := draw()
+		if h == 0 && newest && low != room {
+			// A short window has no room above the panel: the newest
+			// card floats over it rather than not show at all.
+			room, bottom, over = low, low.Max.Y, true
+			h = draw()
+		}
 		if h == 0 {
 			break // no room: the older cards are left out
+		}
+		fx.drawn = true
+		if win.motion.paint(gtx, &fx.fade, true) <= 0 {
+			c.toastHits = c.toastHits[:hits] // not on screen yet, so not clickable
 		}
 		bottom -= h + gap
 	}
 }
 
+// fadeOf is the fade of the card for this tab and run, new if there is none.
+func (a *alerts) fadeOf(tab tabs.TabID, run uint64) *cardFade {
+	for _, f := range a.fx {
+		if f.tab == tab && f.run == run {
+			return f
+		}
+	}
+	f := &cardFade{tab: tab, run: run}
+	a.fx = append(a.fx, f)
+	return f
+}
+
+// drawLeavingCards paints the cards that are gone, fading, and forgets the
+// faded ones. A card still listed but with no room for it goes at once.
+func (win *window) drawLeavingCards(gtx layout.Context) {
+	a := &win.alerts
+	a.fx = slices.DeleteFunc(a.fx, func(f *cardFade) bool {
+		if f.drawn {
+			return false
+		}
+		if slices.ContainsFunc(a.toasts, func(t toast) bool { return t.Tab == f.tab && t.Run == f.run }) {
+			return true
+		}
+		return win.motion.paint(gtx, &f.fade, false) <= 0
+	})
+}
+
 // drawCard draws one card with its bottom on room.Max.Y and returns its height;
-// 0, drawing nothing, when room is too short for it. Layout from the mockup's
-// .card: padding 12/14/11/12, a 34 dp mark column, 11 dp to the text.
+// 0, drawing nothing, when room is too short for it. Layout from the mockup:
+// padding 14/14/12/14, a 32 dp mark tile, 12 dp to the text.
 func (win *window) drawCard(gtx layout.Context, t *toast, room image.Rectangle, ink cardInk, caps []string, newest bool) int {
 	c, a, ops, dp := win.ui, &win.alerts, gtx.Ops, gtx.Dp
 	k := win.cardOf(*t)
-	padT, padR, padB, padL := dp(12), dp(14), dp(11), dp(12)
+	padT, padR, padB, padL := dp(14), dp(14), dp(12), dp(14)
 	line := max(dp(1), 1)
-	colX := room.Min.X + padL + dp(34) + dp(11)
+	colX := room.Min.X + padL + dp(32) + dp(12)
 	colW := room.Max.X - padR - colX
 	if colW <= 0 {
 		return 0
@@ -325,13 +427,14 @@ func (win *window) drawCard(gtx layout.Context, t *toast, room image.Rectangle, 
 	if k.cmd != "" && k.run == 0 {
 		ctx[2] = rec(c.fitSideText(gtx, k.cmd, 11, ctxRoom, ink.cmd, font.Normal))
 	}
+	branchW := dp(11) + dp(4) // the drawn branch icon and its gap
 	if k.branch != "" {
 		r := ctxRoom
 		if ctx[2].s != "" {
 			ctx[1] = mono("·", 11, ink.muted)
 			r -= ctx[2].sz.X + ctx[1].sz.X + 2*dp(6)
 		}
-		ctx[0] = rec(c.fitSideText(gtx, k.branch, 11, r, ink.branch, font.Normal))
+		ctx[0] = rec(c.fitSideText(gtx, k.branch, 11, r-branchW, ink.branch, font.Normal))
 		if ctx[0].s == "" {
 			ctx[1] = txt{}
 		}
@@ -352,22 +455,22 @@ func (win *window) drawCard(gtx layout.Context, t *toast, room image.Rectangle, 
 		}
 	}
 	status := sans(k.status, 12, ink.muted, font.Normal)
-	open := sans("Open session", 12, ink.go_, font.SemiBold)
-	x := sans("×", 14, ink.muted, font.Normal)
+	open := sans("Open session", 12.5, ink.title, font.SemiBold)
 	var capT [4]txt
-	capH, capPad, capGap := dp(16)+line, dp(5), dp(6)
-	capsW := 0
+	capGap, capsW, capH := dp(6), 0, 0
 	if newest {
 		for j, s := range caps[:min(len(caps), len(capT))] {
-			capT[j] = mono(s, 10.5, ink.body)
-			capH = max(capH, capT[j].sz.Y+line)
+			call, sz := c.keyCap(gtx, s)
+			capT[j] = txt{call, sz, s}
+			capH = max(capH, sz.Y)
 			if j > 0 {
 				capsW += capGap
 			}
-			capsW += capT[j].sz.X + 2*capPad
+			capsW += sz.X
 		}
 	}
-	footH := max(open.sz.Y, capH)
+	btn := image.Pt(open.sz.X+2*dp(btnPadDp), max(dp(32), open.sz.Y))
+	footH := max(btn.Y, capH)
 
 	h := padT
 	if ctxH > 0 {
@@ -381,16 +484,14 @@ func (win *window) drawCard(gtx layout.Context, t *toast, room image.Rectangle, 
 	if bodyH > 0 {
 		h += dp(3) + bodyH
 	}
-	h += dp(5) + status.sz.Y + dp(7) + line + dp(7) + footH + padB
-	h = max(h, padT+dp(2)+dp(30)+dp(5)+padB) // the mark and its badge always fit
+	h += dp(5) + status.sz.Y + dp(10) + footH + padB
+	h = max(h, padT+dp(32)+dp(5)+padB) // the mark and its badge always fit
 	if h > room.Dy() {
 		return 0
 	}
 
 	r := image.Rect(room.Min.X, room.Max.Y-h, room.Max.X, room.Max.Y)
-	radius := dp(10)
-	paint.FillShape(ops, ink.line, clip.UniformRRect(r, radius).Op(ops))
-	paint.FillShape(ops, ink.bg, clip.UniformRRect(r.Inset(line), max(radius-line, 0)).Op(ops))
+	c.floatSurface(gtx, r, dp(cardRadiusDp))
 	put := func(x txt, at image.Point) {
 		if x.s == "" {
 			return
@@ -400,8 +501,8 @@ func (win *window) drawCard(gtx layout.Context, t *toast, room image.Rectangle, 
 	}
 
 	// The mark: a tile with the agent's logo or the workspace icon, and a badge.
-	tile := image.Rect(r.Min.X+padL, r.Min.Y+padT+dp(2), r.Min.X+padL+dp(30), r.Min.Y+padT+dp(32))
-	paint.FillShape(ops, ink.tile, clip.UniformRRect(tile, dp(8)).Op(ops))
+	tile := image.Rect(r.Min.X+padL, r.Min.Y+padT, r.Min.X+padL+dp(32), r.Min.Y+padT+dp(32))
+	paint.FillShape(ops, ink.raised, clip.UniformRRect(tile, dp(10)).Op(ops))
 	lp := dp(18)
 	lr := image.Rectangle{Min: tile.Min.Add(image.Pt((tile.Dx()-lp)/2, (tile.Dy()-lp)/2))}
 	lr.Max = lr.Min.Add(image.Pt(lp, lp))
@@ -422,13 +523,20 @@ func (win *window) drawCard(gtx layout.Context, t *toast, room image.Rectangle, 
 	bo := dp(5) - ring - bd/2 // the ringed badge sticks out 5 dp past the tile's corner
 	bc := image.Pt(tile.Max.X+bo, tile.Max.Y+bo)
 	paint.FillShape(ops, ink.bg, clip.Ellipse(image.Rect(bc.X-bd/2-ring, bc.Y-bd/2-ring, bc.X+bd-bd/2+ring, bc.Y+bd-bd/2+ring)).Op(ops))
-	badgeBG, glyph := ink.done, "✓"
-	if k.kind == notify.KindNeeds && k.run == 0 {
-		badgeBG, glyph = ink.needs, "!"
+	needs := k.kind == notify.KindNeeds && k.run == 0
+	badgeBG := ink.done
+	if needs {
+		badgeBG = ink.needs
 	}
 	paint.FillShape(ops, badgeBG, clip.Ellipse(image.Rect(bc.X-bd/2, bc.Y-bd/2, bc.X+bd-bd/2, bc.Y+bd-bd/2)).Op(ops))
-	g := sans(glyph, 9, ink.badgeFG, font.ExtraBold)
-	place(ops, g.call, bc.Sub(g.sz.Div(2)))
+	if needs {
+		g := sans("!", 9, ink.badgeFG, font.ExtraBold)
+		place(ops, g.call, bc.Sub(g.sz.Div(2)))
+	} else {
+		is := dp(9)
+		at := bc.Sub(image.Pt(is/2, is/2))
+		c.icon(gtx, "check", image.Rectangle{Min: at, Max: at.Add(image.Pt(is, is))}, ink.badgeFG)
+	}
 
 	// The text column, clipped so a mismeasured label never leaves the card.
 	cl := clip.Rect(image.Rect(colX, r.Min.Y+line, r.Max.X-line, r.Max.Y-line)).Push(ops)
@@ -441,6 +549,12 @@ func (win *window) drawCard(gtx layout.Context, t *toast, room image.Rectangle, 
 			}
 			if j > 0 && cx > colX {
 				cx += dp(6)
+			}
+			if j == 0 && k.branch != "" {
+				is := dp(11)
+				at := image.Pt(cx, y+(ctxH-is)/2)
+				c.icon(gtx, "branch", image.Rectangle{Min: at, Max: at.Add(image.Pt(is, is))}, ink.branch)
+				cx += branchW
 			}
 			put(p, image.Pt(cx, y+(ctxH-p.sz.Y)/2))
 			cx += p.sz.X
@@ -465,30 +579,26 @@ func (win *window) drawCard(gtx layout.Context, t *toast, room image.Rectangle, 
 	py := y + (status.sz.Y-pip)/2
 	paint.FillShape(ops, pipCol, clip.Ellipse(image.Rect(colX, py, colX+pip, py+pip)).Op(ops))
 	put(status, image.Pt(colX+pip+dp(6), y))
-	y += status.sz.Y + dp(7)
-	paint.FillShape(ops, ink.line, clip.Rect(image.Rect(colX, y, r.Max.X-padR, y+line)).Op())
-	y += line + dp(7)
-	put(open, image.Pt(colX, y+(footH-open.sz.Y)/2))
-	if capsW > 0 && open.sz.X+dp(12)+capsW <= colW {
+	y += status.sz.Y + dp(10)
+	box := image.Rect(colX, y+(footH-btn.Y)/2, colX+btn.X, y+(footH-btn.Y)/2+btn.Y)
+	paint.FillShape(ops, ink.raised, clip.UniformRRect(box, dp(btnRadiusDp)).Op(ops))
+	put(open, image.Pt(box.Min.X+dp(btnPadDp), box.Min.Y+(btn.Y-open.sz.Y)/2))
+	if capsW > 0 && btn.X+dp(12)+capsW <= colW {
 		cx := r.Max.X - padR - capsW
 		for _, ct := range capT {
 			if ct.s == "" {
 				continue
 			}
-			box := image.Rect(cx, y+(footH-capH)/2, cx+ct.sz.X+2*capPad, y+(footH-capH)/2+capH)
-			rr := dp(4)
-			paint.FillShape(ops, ink.capLine, clip.UniformRRect(box, rr).Op(ops))
-			inner := image.Rect(box.Min.X+line, box.Min.Y+line, box.Max.X-line, box.Max.Y-2*line) // a 2 px bottom edge, as a key
-			paint.FillShape(ops, ink.capBG, clip.UniformRRect(inner, max(rr-line, 0)).Op(ops))
-			put(ct, image.Pt(box.Min.X+capPad, inner.Min.Y+(inner.Dy()-ct.sz.Y)/2))
-			cx = box.Max.X + capGap
+			put(ct, image.Pt(cx, y+(footH-ct.sz.Y)/2))
+			cx += ct.sz.X + capGap
 		}
 	}
 	cl.Pop()
 
-	// × in a 20 dp box, 7 dp from the top and 8 dp from the right.
+	// The close cross in a 20 dp box, 7 dp from the top and 8 dp from the right.
 	xb := image.Rect(r.Max.X-dp(8)-dp(20), r.Min.Y+dp(7), r.Max.X-dp(8), r.Min.Y+dp(27))
-	put(x, xb.Min.Add(xb.Size().Sub(x.sz).Div(2)))
+	cross, cs := c.closeMark(gtx, ink.muted)
+	place(ops, cross, xb.Min.Add(xb.Size().Sub(cs).Div(2)))
 	win.ui.toastHits = append(win.ui.toastHits, toastHit{id: k.tab, run: k.run, rect: r, closeRect: xb})
 	return h
 }

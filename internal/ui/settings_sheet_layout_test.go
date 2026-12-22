@@ -30,6 +30,8 @@ func sheetWindow(t *testing.T, themeKey string) *window {
 	th, _ := theme.ByKey(themeKey)
 	win.applyTheme(th)
 	win.opt.Config.CursorBlink = false
+	// These tests draw at one frozen time, where a fade would never arrive.
+	win.opt.Config.Motion = "off"
 	win.upd.checked = true
 	win.upd.checkedAt = time.Now()
 	win.openSettings()
@@ -177,7 +179,7 @@ func TestSheetUpdateHeroDoesNotOverlap(t *testing.T) {
 					t.Errorf("hero text %v overlaps buttons %v or exceeds %v", g.text, g.buttons, win.set.pane)
 				}
 				for _, c := range win.set.controls {
-					if c.rect.Min.X < win.set.pane.Min.X+36 || c.rect.Max.X > win.set.pane.Max.X-36 {
+					if c.rect.Min.X < win.set.pane.Min.X+28 || c.rect.Max.X > win.set.pane.Max.X-28 {
 						t.Errorf("update control %s exceeds pane: %v", c.id, c.rect)
 					}
 				}
@@ -218,7 +220,7 @@ func TestSheetWorkspaceEditorKeepsFocus(t *testing.T) {
 		}
 		for range 32 {
 			for _, c := range win.set.controls {
-				if c.rect.Min.X < win.set.pane.Min.X+36 || c.rect.Max.X > win.set.pane.Max.X-36 {
+				if c.rect.Min.X < win.set.pane.Min.X+28 || c.rect.Max.X > win.set.pane.Max.X-28 {
 					t.Fatalf("workspace control %s %v outside %v", c.id, c.rect, win.set.pane)
 				}
 			}
@@ -242,14 +244,25 @@ func TestSheetWorkspaceEditorKeepsFocus(t *testing.T) {
 
 func TestSheetNoIdleWakeups(t *testing.T) {
 	win := sheetWindow(t, "midnight")
+	win.opt.Config.Motion = "full"
 	var r input.Router
+	now := time.Unix(1000, 0)
+	frame := func() {
+		gtx := pageContext(1200, 800)
+		gtx.Source, gtx.Now = r.Source(), now
+		if err := win.frame(gtx); err != nil {
+			t.Fatal(err)
+		}
+		r.Frame(gtx.Ops)
+		now = now.Add(100 * time.Millisecond)
+	}
 	for range 8 {
-		sizedFrame(t, win, &r, 1200, 800)
+		frame()
 		r.WakeupTime()
 	}
-	sizedFrame(t, win, &r, 1200, 800)
+	frame()
 	if at, ok := r.WakeupTime(); ok {
-		t.Fatalf("unchanged sheet asks for another frame at %v", at)
+		t.Fatalf("unchanged sheet asks for another frame at %v, %v after the last", at, at.Sub(now.Add(-100*time.Millisecond)))
 	}
 }
 
@@ -278,7 +291,7 @@ func TestSheetSavedWorkspaceFits(t *testing.T) {
 			t.Errorf("saved workspace name is unreadable at %v", size)
 		}
 		for _, c := range f.win.set.controls {
-			if c.rect.Min.X < f.win.set.pane.Min.X+36 || c.rect.Max.X > f.win.set.pane.Max.X-36 {
+			if c.rect.Min.X < f.win.set.pane.Min.X+28 || c.rect.Max.X > f.win.set.pane.Max.X-28 {
 				t.Errorf("saved workspace %s %v exceeds content %v", c.id, c.rect, f.win.set.pane)
 			}
 		}

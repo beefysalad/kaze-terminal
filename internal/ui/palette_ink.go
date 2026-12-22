@@ -7,21 +7,20 @@ import (
 	"github.com/beefysalad/kaze-terminal/internal/theme"
 )
 
-// palInk is the palette's colours (docs/design/palette-mockup.html), all from
-// the theme: layered surfaces with hairlines, every text nudged by
+// palInk is the palette's colours (docs/design/soft-redesign-mockup.html), all from
+// the theme: filled surfaces, every text nudged by
 // render.Readable to 4.5:1 on each surface it is drawn on.
 type palInk struct {
-	bg, line, outer, raised, sel, selBar, foot, switchBG color.NRGBA // surfaces
-	text, muted, faint, goInk, chipFG, chipBG, chipLine  color.NRGBA
-	keyFG, keyBG, keyLine, badge                         color.NRGBA
-	pillNeedsFG, pillNeedsBG, pillRunFG, pillRunBG       color.NRGBA
-	pillIdleFG, pillIdleBG, pillDoneFG, pillDoneBG       color.NRGBA
-	tileBG, tileFG                                       color.NRGBA    // browse and more tiles
-	plugins                                              [6]color.NRGBA // tile colours: ansi 1..6, readable on bg
-	pluginInk                                            [6]color.NRGBA // the initial on each
-	hairline                                             color.NRGBA    // the top line's bright middle
-	under                                                color.NRGBA    // the surface of the row being drawn
-	audit                                                *[]palPair     // a test sets it to collect what is drawn
+	bg, line, raised, sel, foot                         color.NRGBA // surfaces
+	text, muted, faint, goInk, chipFG, chipBG, chipLine color.NRGBA
+	keyFG, keyBG, keyLine, badge                        color.NRGBA
+	pillNeedsFG, pillNeedsBG, pillRunFG, pillRunBG      color.NRGBA
+	pillIdleFG, pillIdleBG, pillDoneFG, pillDoneBG      color.NRGBA
+	tileBG, tileFG                                      color.NRGBA    // browse and more tiles
+	plugins                                             [6]color.NRGBA // tile colours: ansi 1..6, readable on bg
+	pluginInk                                           [6]color.NRGBA // the initial on each
+	under                                               color.NRGBA    // the surface of the row being drawn
+	audit                                               *[]palPair     // a test sets it to collect what is drawn
 }
 
 // palPair is a colour the drawing used, the surface it sat on and the
@@ -62,23 +61,18 @@ func buildPalInk(th theme.Chrome, ansi [16]color.NRGBA) *palInk {
 	bg := th.ToastBG
 	k := &palInk{
 		bg:       bg,
-		line:     th.ToastLine,
-		outer:    color.NRGBA{A: 0x59},
+		line:     mix(bg, th.ToastFG, 0.12),
 		raised:   mix(bg, th.ToastFG, 0.08), // Ruling 2
 		sel:      mix(bg, th.Accent, 0x21/255.),
-		selBar:   th.Accent,
 		foot:     mix(bg, th.Chrome, 0.6),
-		switchBG: th.Chrome,
 		chipBG:   mix(bg, th.Accent, 0x29/255.),
 		chipLine: mix(bg, th.Accent, 0x59/255.),
-		keyLine:  th.ToastLine,
 		tileBG:   mix(bg, th.Accent, 0.12),
-		hairline: tint(th.ToastGo, 0x73),
 	}
-	k.keyBG = k.raised
+	k.keyBG, k.keyLine = k.raised, k.line
 	k.text = readableOn(th.ToastFG, k.sel, bg, k.raised)
-	k.muted = readableOn(th.Muted, k.sel, bg, k.foot, k.switchBG)
-	k.faint = readableOn(mix(th.Muted, bg, 0.15), k.sel, bg, k.switchBG)
+	k.muted = readableOn(th.Muted, k.sel, bg, k.foot)
+	k.faint = readableOn(mix(th.Muted, bg, 0.15), k.sel, bg)
 	k.goInk = readableOn(th.ToastGo, k.sel, bg, k.raised)
 	k.badge = k.muted
 	k.chipFG = render.Readable(th.ToastGo, k.chipBG)

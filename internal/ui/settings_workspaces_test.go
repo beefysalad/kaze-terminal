@@ -919,7 +919,9 @@ func TestEditorShowsChooseAndNumberedCommands(t *testing.T) {
 	f.wantText("Choose…")
 	f.wantText("Command 1")
 	f.wantText("Command 2")
-	f.wantText("×")
+	if _, ok := f.ctl(fmt.Sprintf("ws.cmd.%d.rm", f.win.wsp.draft.tabs[0].cmds[0].key), 0); !ok {
+		t.Fatal("no remove button on a command")
+	}
 	if f.has("Tab 1") {
 		t.Fatal(`the old "Tab 1" heading is still drawn`)
 	}

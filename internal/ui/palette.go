@@ -7,7 +7,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -20,14 +19,14 @@ import (
 // The palette's size in dp at 100% scale (mockup .pal).
 const (
 	palW          = 600
-	palTop        = 60
-	palRadius     = 14
+	palTop        = 12 // below the title bar: 60 from the window's top
+	palRadius     = 18
 	palFieldH     = 54
-	palRowH       = 38
-	palRowRadius  = 8
+	palRowH       = 40
+	palRowRadius  = 10
 	palInset      = 6
 	palHeadH      = 30
-	palFootH      = 36
+	palFootH      = 40
 	palListMaxH   = 420
 	palEmptyH     = 96
 	palSwitchMinW = 440 // a narrower box hides the scope switch (Ruling 11)
@@ -69,6 +68,16 @@ type palState struct {
 	query       string // the text, for the empty list's line
 	footSkill   bool   // the selected row is a skill: the footer's skill keys
 	noSkills    bool   // no skills at all: none found, or the scan has not answered
+	motion      *palMotion
+	still       bool // a leaving palette: the text is drawn, with no editor
+}
+
+// palMotion lets the highlight and the scope switch's cell glide; nil paints
+// them on their targets.
+type palMotion struct {
+	gate       *motionGate
+	row, scope *glider
+	jumps      int // counts selections that are not keyboard moves
 }
 
 // palHits is where the last frame drew the palette, in window pixels.
@@ -116,7 +125,7 @@ const palEmptyEntry = -2
 // the field row with the scope switch, the grouped list and the key help.
 // Only rows inside the list's visible part are laid out.
 func (c *chrome) layoutPalette(gtx layout.Context, st palState, main image.Rectangle) palHits {
-	ops, th := gtx.Ops, c.th
+	ops := gtx.Ops
 	var h palHits
 	if main.Dx() <= 2 || main.Dy() <= 2 {
 		return h
@@ -124,7 +133,8 @@ func (c *chrome) layoutPalette(gtx layout.Context, st palState, main image.Recta
 	ink := c.palInk()
 	h.badges = c.palBadges[:0] // reused: a seam should cost no allocations
 	defer func() { c.palBadges = h.badges }()
-	paint.FillShape(ops, tint(th.Chrome, 0x88), clip.Rect(main).Op())
+	// The whole window dims: a scrim over main alone would square off the sheet's corners.
+	paint.FillShape(ops, c.scrim(), clip.Rect{Max: gtx.Constraints.Max}.Op())
 
 	rowH, headH := gtx.Dp(palRowH), gtx.Dp(palHeadH)
 	var entries []palEntry
@@ -148,28 +158,23 @@ func (c *chrome) layoutPalette(gtx layout.Context, st palState, main image.Recta
 	top := main.Min.Y + gtx.Dp(palTop)
 	fieldH, footH := gtx.Dp(palFieldH), gtx.Dp(palFootH)
 	listH := min(total, gtx.Dp(palListMaxH))
-	if room := main.Max.Y - top - fieldH - 1 - footH - gtx.Dp(8); listH > room {
+	if room := main.Max.Y - top - fieldH - footH - gtx.Dp(8); listH > room {
 		// A short window: move the box up first, then shorten the list.
 		top = max(main.Min.Y+gtx.Dp(4), top-(listH-room))
-		listH = max(min(listH, main.Max.Y-top-fieldH-1-footH-gtx.Dp(4)), 0)
+		listH = max(min(listH, main.Max.Y-top-fieldH-footH-gtx.Dp(4)), 0)
 	}
-	box := image.Rect(x, top, x+w, top+fieldH+1+listH+footH).Intersect(main)
+	box := image.Rect(x, top, x+w, top+fieldH+listH+footH).Intersect(main)
 	h.box = box
-	radius, line := gtx.Dp(palRadius), max(gtx.Dp(1), 1)
-	// No blur shadow: a dark line just outside the box gives the edge.
-	paint.FillShape(ops, ink.outer, clip.UniformRRect(box.Inset(-line).Intersect(main), radius+line).Op(ops))
-	paint.FillShape(ops, ink.line, clip.UniformRRect(box, radius).Op(ops))
-	paint.FillShape(ops, ink.bg, clip.UniformRRect(box.Inset(line), max(radius-line, 0)).Op(ops))
+	radius := gtx.Dp(palRadius)
+	c.floatSurface(gtx, box, radius)
 	cl := clip.UniformRRect(box, radius).Push(ops)
 	defer cl.Pop()
-	c.palHairline(gtx, box, ink)
 
 	h.field = image.Rect(box.Min.X, box.Min.Y, box.Max.X, min(box.Min.Y+fieldH, box.Max.Y))
 	c.palField(gtx, st, &h, ink)
-	paint.FillShape(ops, th.Border, clip.Rect(image.Rect(box.Min.X, h.field.Max.Y, box.Max.X, h.field.Max.Y+1)).Op())
 
 	// The list.
-	h.list = image.Rect(box.Min.X, h.field.Max.Y+1, box.Max.X, min(h.field.Max.Y+1+listH, box.Max.Y))
+	h.list = image.Rect(box.Min.X, h.field.Max.Y, box.Max.X, min(h.field.Max.Y+listH, box.Max.Y))
 	h.scrollMax = max(total-h.list.Dy(), 0)
 	sc := min(max(st.scroll, 0), h.scrollMax)
 	if st.reveal {
@@ -187,6 +192,31 @@ func (c *chrome) layoutPalette(gtx layout.Context, st palState, main image.Recta
 	h.scroll = sc
 	inset := gtx.Dp(palInset)
 	lc := clip.Rect(h.list).Push(ops)
+	// The highlight goes under the rows, on its way from the last one.
+	var to image.Rectangle
+	var key, sig sigHash
+	sig.rect(h.list)
+	sig.add(sc, len(st.items))
+	for _, it := range st.items {
+		sig.str(it.Key)
+	}
+	for _, e := range entries {
+		if e.index != st.sel || e.index < 0 {
+			continue
+		}
+		rr := image.Rect(box.Min.X+inset, h.list.Min.Y+e.y-sc, box.Max.X-inset, h.list.Min.Y+e.y-sc+e.h)
+		if rr.Overlaps(h.list) {
+			to = rr
+			key.str(st.items[e.index].Key)
+		}
+	}
+	if m := st.motion; m != nil {
+		sig.add(m.jumps)
+		to = m.gate.glide(m.row, to, uint64(key), sig)
+	}
+	if !to.Empty() {
+		paint.FillShape(ops, ink.sel, clip.UniformRRect(to, gtx.Dp(palRowRadius)).Op(ops))
+	}
 	for _, e := range entries {
 		if e.header != "" {
 			h.headers = append(h.headers, e.header)
@@ -212,26 +242,6 @@ func (c *chrome) layoutPalette(gtx layout.Context, st palState, main image.Recta
 	return h
 }
 
-// palHairline is the 1 dp line across the box's top, bright in the middle
-// and fading out toward both ends, inset 14 dp.
-func (c *chrome) palHairline(gtx layout.Context, box image.Rectangle, ink *palInk) {
-	ops := gtx.Ops
-	x0, x1 := box.Min.X+gtx.Dp(14), box.Max.X-gtx.Dp(14)
-	if x1-x0 < 2 {
-		return
-	}
-	mid, y, hl := (x0+x1)/2, box.Min.Y, max(gtx.Dp(1), 1)
-	clear := tint(ink.hairline, 0)
-	half := func(a, b int, ca, cb color.NRGBA) {
-		paint.LinearGradientOp{Stop1: f32.Pt(float32(a), float32(y)), Color1: ca, Stop2: f32.Pt(float32(b), float32(y)), Color2: cb}.Add(ops)
-		r := clip.Rect(image.Rect(a, y, b, y+hl)).Push(ops)
-		paint.PaintOp{}.Add(ops)
-		r.Pop()
-	}
-	half(x0, mid, clear, ink.hairline)
-	half(mid, x1, ink.hairline, clear)
-}
-
 // palField draws the field row: the magnifier, in Skills the "Skills" chip,
 // the editor with its placeholder, and when the box is wide enough the
 // Sessions | Skills switch at the right.
@@ -245,7 +255,7 @@ func (c *chrome) palField(gtx layout.Context, st palState, h *palHits, ink *palI
 	x := f.Min.X + pad + g + gap
 	right := f.Max.X - pad
 	if h.box.Dx() >= gtx.Dp(palSwitchMinW) {
-		right = c.palSwitch(gtx, st.skills, right, mid, h, ink) - gap
+		right = c.palSwitch(gtx, st.skills, st.motion, right, mid, h, ink) - gap
 	}
 	if st.skills {
 		x = c.palChip(gtx, x, right, mid, h, ink)
@@ -254,10 +264,19 @@ func (c *chrome) palField(gtx layout.Context, st palState, h *palHits, ink *palI
 	const fieldSp unit.Sp = 16
 	_, lh := c.labelW(gtx, "Ag", fieldSp, ink.text, font.Normal)
 	h.editor = image.Rect(x, mid-lh.Y/2, max(right, x), mid-lh.Y/2+lh.Y)
+	room := h.editor.Dx()
+	if st.still {
+		txt, col := st.query, ink.text
+		if txt == "" {
+			txt, col = palPlaceSessions, ink.faint
+		}
+		call, _ := c.fitSideW(gtx, txt, fieldSp, room, col, font.Normal)
+		place(ops, call, h.editor.Min)
+		return
+	}
 	if st.ed == nil {
 		return
 	}
-	room := h.editor.Dx()
 	switch {
 	case st.ed.Len() == 0:
 		ink.note("placeholder", ink.faint, ink.bg, 4.5)
@@ -296,7 +315,7 @@ func (c *chrome) palChip(gtx layout.Context, x, right, mid int, h *palHits, ink 
 	}
 	chip := image.Rect(x, mid-ch/2, x+cw, mid-ch/2+ch)
 	ink.note("chip", ink.chipFG, ink.chipBG, 4.5)
-	r, line := gtx.Dp(6), max(gtx.Dp(1), 1)
+	r, line := gtx.Dp(8), max(gtx.Dp(1), 1)
 	paint.FillShape(ops, ink.chipLine, clip.UniformRRect(chip, r).Op(ops))
 	paint.FillShape(ops, ink.chipBG, clip.UniformRRect(chip.Inset(line), max(r-line, 0)).Op(ops))
 	place(ops, word, image.Pt(chip.Min.X+gtx.Dp(8), mid-wsz.Y/2))
@@ -306,16 +325,19 @@ func (c *chrome) palChip(gtx layout.Context, x, right, mid int, h *palHits, ink 
 
 // palSwitch draws Sessions | Skills / ending at right, centred on mid, and
 // returns its left edge.
-func (c *chrome) palSwitch(gtx layout.Context, skills bool, right, mid int, h *palHits, ink *palInk) int {
+func (c *chrome) palSwitch(gtx layout.Context, skills bool, m *palMotion, right, mid int, h *palHits, ink *palInk) int {
 	ops := gtx.Ops
-	p2, px, py, line := gtx.Dp(2), gtx.Dp(10), gtx.Dp(4), max(gtx.Dp(1), 1)
-	sFG, kFG, keyFG := ink.text, ink.muted, ink.faint
+	p2, px, py := gtx.Dp(2), gtx.Dp(10), gtx.Dp(5)
+	sessInk, skillInk := c.inks.sel, c.inks.track // the chosen cell and the track
 	if skills {
-		sFG, kFG, keyFG = ink.muted, ink.text, ink.goInk
+		sessInk, skillInk = skillInk, sessInk
 	}
-	sessBG, skillBG := ink.raised, ink.switchBG // the chosen part is raised
+	track, cell := c.surf.Shell, c.surf.Side
+	sessBG, skillBG := cell, track
+	sFG, kFG, keyFG := sessInk.text, skillInk.muted, skillInk.muted
 	if skills {
-		sessBG, skillBG = skillBG, sessBG
+		sessBG, skillBG = track, cell
+		sFG, kFG, keyFG = sessInk.muted, skillInk.text, skillInk.accent
 	}
 	ink.note("switch Sessions", sFG, sessBG, 4.5)
 	ink.note("switch Skills", kFG, skillBG, 4.5)
@@ -328,18 +350,20 @@ func (c *chrome) palSwitch(gtx layout.Context, skills bool, right, mid int, h *p
 	kw := ksz.X + gtx.Dp(6) + lsz.X + 2*px
 	top := mid - ph/2
 	outer := image.Rect(right-(p2+sw+p2+kw+p2), top-p2, right, top+ph+p2)
-	rad := gtx.Dp(8)
-	paint.FillShape(ops, c.th.Border, clip.UniformRRect(outer, rad).Op(ops))
-	paint.FillShape(ops, ink.switchBG, clip.UniformRRect(outer.Inset(line), max(rad-line, 0)).Op(ops))
 	h.switchSessions = image.Rect(outer.Min.X+p2, top, outer.Min.X+p2+sw, top+ph)
 	h.switchSkills = image.Rect(h.switchSessions.Max.X+p2, top, h.switchSessions.Max.X+p2+kw, top+ph)
-	onPart := h.switchSessions
+	onPart, cellNo := h.switchSessions, uint64(0)
 	if skills {
-		onPart = h.switchSkills
+		onPart, cellNo = h.switchSkills, 1
 	}
-	r := gtx.Dp(6)
-	paint.FillShape(ops, ink.line, clip.UniformRRect(onPart, r).Op(ops))
-	paint.FillShape(ops, ink.raised, clip.UniformRRect(onPart.Inset(line), max(r-line, 0)).Op(ops))
+	if m != nil {
+		var sig sigHash
+		sig.rect(outer)
+		sig.rect(h.switchSessions)
+		sig.rect(h.switchSkills)
+		onPart = m.gate.glide(m.scope, onPart, cellNo, sig)
+	}
+	c.segmented(gtx, outer, onPart)
 	place(ops, sess, image.Pt(h.switchSessions.Min.X+px, mid-ssz.Y/2))
 	place(ops, sk, image.Pt(h.switchSkills.Min.X+px, mid-ksz.Y/2))
 	place(ops, slash, image.Pt(h.switchSkills.Min.X+px+ksz.X+gtx.Dp(6), mid-lsz.Y/2))
@@ -362,11 +386,8 @@ func (c *chrome) palKeycap(gtx layout.Context, s string, x, mid int, ink *palInk
 	kh := gtx.Dp(17) + 3*line
 	kw := sz.X + 2*gtx.Dp(5) + 2*line
 	r := image.Rect(x, mid-kh/2, x+kw, mid-kh/2+kh)
-	rad := gtx.Dp(5)
-	paint.FillShape(ops, ink.keyLine, clip.UniformRRect(r, rad).Op(ops))
-	in := image.Rect(r.Min.X+line, r.Min.Y+line, r.Max.X-line, r.Max.Y-2*line)
-	paint.FillShape(ops, ink.keyBG, clip.UniformRRect(in, max(rad-line, 0)).Op(ops))
-	place(ops, call, image.Pt(in.Min.X+(in.Dx()-sz.X)/2, in.Min.Y+(in.Dy()-sz.Y)/2))
+	outlined(gtx, r, gtx.Dp(6), ink.keyBG, ink.keyLine)
+	place(ops, call, image.Pt(r.Min.X+(r.Dx()-sz.X)/2, r.Min.Y+(r.Dy()-sz.Y)/2))
 	return kw
 }
 
@@ -404,7 +425,6 @@ func (c *chrome) palFoot(gtx layout.Context, st palState, foot image.Rectangle, 
 	}
 	ops := gtx.Ops
 	paint.FillShape(ops, ink.foot, clip.Rect(foot).Op())
-	paint.FillShape(ops, c.th.Border, clip.Rect(image.Rect(foot.Min.X, foot.Min.Y, foot.Max.X, foot.Min.Y+1)).Op())
 	pad, gap := gtx.Dp(14), gtx.Dp(16)
 	mid := foot.Min.Y + (foot.Dy()+1)/2
 	right := foot.Max.X - pad
@@ -492,8 +512,8 @@ func firstInGroup(items []palItem, i int) int {
 	return i
 }
 
-// palHeader draws the header of it's group in r (mockup .hd): the name in
-// small caps, bottom-aligned, with a plugin group's tile before it and the
+// palHeader draws the header of it's group in r (mockup .hd): the name,
+// bottom-aligned, with a plugin group's tile before it and the
 // group's count at the right.
 func (c *chrome) palHeader(gtx layout.Context, it palItem, r image.Rectangle, ink *palInk, h *palHits) {
 	ops := gtx.Ops
@@ -542,17 +562,9 @@ func palInitial(s string) string {
 	return string(unicode.ToUpper(r))
 }
 
-// palRow draws one item in r (mockup .row): the selected fill and bar, then
+// palRow draws one item in r (mockup .row): the selected fill, then
 // the kind's own parts. Every text is cut to its room; nothing leaves r.
 func (c *chrome) palRow(gtx layout.Context, it palItem, r image.Rectangle, selected bool, ink *palInk, h *palHits) {
-	ops := gtx.Ops
-	if selected {
-		paint.FillShape(ops, ink.sel, clip.UniformRRect(r, gtx.Dp(palRowRadius)).Op(ops))
-		bi := gtx.Dp(9)
-		if bar := image.Rect(r.Min.X, r.Min.Y+bi, r.Min.X+max(gtx.Dp(2), 1), r.Max.Y-bi); bar.Dy() > 0 {
-			paint.FillShape(ops, ink.selBar, clip.UniformRRect(bar, gtx.Dp(1)).Op(ops))
-		}
-	}
 	ink.under = ink.bg
 	if selected {
 		ink.under = ink.sel
@@ -616,7 +628,7 @@ func (c *chrome) palSessionRow(gtx layout.Context, it palItem, in image.Rectangl
 		pw, ph := ps.X+2*gtx.Dp(8), max(gtx.Dp(20), ps.Y)
 		if right-pw >= x+gtx.Dp(40) {
 			pill := image.Rect(right-pw, mid-ph/2, right, mid-ph/2+ph)
-			paint.FillShape(ops, bg, clip.UniformRRect(pill, min(gtx.Dp(9), ph/2)).Op(ops))
+			paint.FillShape(ops, bg, clip.UniformRRect(pill, ph/2).Op(ops))
 			place(ops, call, image.Pt(pill.Min.X+(pw-ps.X)/2, mid-ps.Y/2))
 			h.badges = append(h.badges, pill)
 			right = pill.Min.X - gtx.Dp(8)
@@ -655,7 +667,7 @@ func (c *chrome) palSessionRow(gtx layout.Context, it palItem, in image.Rectangl
 		bx := x + ts.X + gtx.Dp(10)
 		bh, line := gtx.Dp(18), max(gtx.Dp(1), 1)
 		b := image.Rect(bx, mid-bh/2, bx+bw, mid-bh/2+bh)
-		rad := gtx.Dp(5)
+		rad := gtx.Dp(6)
 		paint.FillShape(ops, ink.line, clip.UniformRRect(b, rad).Op(ops))
 		fill := ink.bg
 		if selected {
@@ -711,7 +723,7 @@ func (c *chrome) palSkillRow(gtx layout.Context, it palItem, in image.Rectangle,
 func (c *chrome) palTile(gtx layout.Context, x, mid int, bg, line color.NRGBA) image.Rectangle {
 	ts := gtx.Dp(22)
 	tile := image.Rect(x, mid-ts/2, x+ts, mid-ts/2+ts)
-	rad := gtx.Dp(6)
+	rad := gtx.Dp(8)
 	if line != bg {
 		paint.FillShape(gtx.Ops, line, clip.UniformRRect(tile, rad).Op(gtx.Ops))
 		lw := max(gtx.Dp(1), 1)

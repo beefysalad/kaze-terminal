@@ -4,7 +4,6 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"strings"
 
 	"gioui.org/f32"
 	"gioui.org/font"
@@ -15,7 +14,7 @@ import (
 	"gioui.org/unit"
 )
 
-// The settings page's look (docs/design/settings-redesign-mockup.html): a menu
+// The settings page's look (docs/design/soft-redesign-mockup.html): a menu
 // with icons, rows in cards under small section labels, status pills.
 
 // mix is a blended t of the way from a to b, for card and raised fills that
@@ -44,29 +43,44 @@ func (p *page) monoBase(s string, size unit.Sp, col color.NRGBA) (op.CallOp, ima
 	return call, d.Size, d.Size.Y - d.Baseline
 }
 
-// sectionLabel draws a small uppercase label over a card and returns where the card starts.
+// sectionLabel draws a small label over a card and returns where the card starts.
 func (p *page) sectionLabel(r image.Rectangle, y int, s string) int {
-	call, size := p.textW(strings.ToUpper(s), 10.5, p.col.dim, font.SemiBold)
+	call, size := p.textW(s, 12, p.col.muted, font.Medium)
 	place(p.gtx.Ops, call, image.Pt(r.Min.X+p.gtx.Dp(2), y))
-	return y + size.Y + p.gtx.Dp(10)
+	return y + size.Y + p.gtx.Dp(8)
+}
+
+const (
+	setCardRadiusDp = 14
+	setCardPadDp    = 16
+)
+
+// cardFill fills a card: a shade, with no outline.
+func (p *page) cardFill(box image.Rectangle) {
+	paint.FillShape(p.gtx.Ops, p.col.card, clip.UniformRRect(box, p.gtx.Dp(setCardRadiusDp)).Op(p.gtx.Ops))
+}
+
+// rule draws the faint separator between two rows of a card.
+func (p *page) rule(x0, x1, y int) {
+	paint.FillShape(p.gtx.Ops, p.col.line, clip.Rect(image.Rect(x0, y, x1, y+max(p.gtx.Dp(1), 1))).Op())
 }
 
 // card draws rows inside one card from y and returns where the next thing starts.
 func (p *page) card(r image.Rectangle, y int, rows []settingRow) int {
-	gtx, ops, col := p.gtx, p.gtx.Ops, p.col
-	pad := gtx.Dp(18)
+	gtx, ops := p.gtx, p.gtx.Ops
+	pad := gtx.Dp(setCardPadDp)
 	inner := image.Rect(r.Min.X+pad, y, r.Max.X-pad, y)
 	rec := op.Record(ops)
 	yy := y
 	for k, row := range rows {
 		if k > 0 && !row.preview {
-			paint.FillShape(ops, col.line, clip.Rect(image.Rect(r.Min.X, yy, r.Max.X, yy+1)).Op())
+			p.rule(inner.Min.X, inner.Max.X, yy)
 		}
 		switch {
 		case row.preview:
 			yy = p.preview(inner, yy)
 		case row.block:
-			yy = p.blockRow(inner, yy+gtx.Dp(14), row) + gtx.Dp(6)
+			yy = p.blockRow(inner, yy+gtx.Dp(11), row) + gtx.Dp(6)
 		case len(row.members) > 0:
 			yy = p.memberRow(inner, yy, row)
 		default:
@@ -75,42 +89,32 @@ func (p *page) card(r image.Rectangle, y int, rows []settingRow) int {
 	}
 	call := rec.Stop()
 	box := image.Rect(r.Min.X, y, r.Max.X, yy)
-	radius := gtx.Dp(12)
-	paint.FillShape(ops, col.card, clip.UniformRRect(box, radius).Op(ops))
+	p.cardFill(box)
 	call.Add(ops)
-	stroke(ops, box, radius, col.line)
 	p.st.cards = append(p.st.cards, box)
 	return yy
 }
 
-// pillColor is the color of a status pill's kind.
-func (p *page) pillColor(kind string) color.NRGBA {
+// pillInk is a status pill's colours by its kind.
+func (p *page) pillInk(kind string) pillInk {
+	k := p.k()
 	switch kind {
 	case "ok":
-		return p.col.done
+		return k.ok
 	case "warn":
-		return p.col.needs
+		return k.warn
 	case "run":
-		return p.col.accent
+		return k.run
 	case "err":
-		return p.col.err
+		return k.bad
 	}
-	return p.col.muted
+	return k.off
 }
 
-// pill draws a status pill at the origin: a dot and its text on a faint fill of its color.
+// pill draws a status pill at the origin: its text on a tinted fill.
 func (p *page) pill(text, kind string) (op.CallOp, image.Point) {
-	gtx := p.gtx
-	col := p.pillColor(kind)
-	rec := op.Record(gtx.Ops)
-	tc, ts := p.textW(text, 11.5, col, font.SemiBold)
-	d, padX, gap := gtx.Dp(6), gtx.Dp(10), gtx.Dp(6)
-	h := max(ts.Y+gtx.Dp(6), gtx.Dp(22))
-	box := image.Rect(0, 0, padX+d+gap+ts.X+padX, h)
-	paint.FillShape(gtx.Ops, tint(col, 0x1f), clip.UniformRRect(box, h/2).Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, col, clip.Ellipse(image.Rect(padX, (h-d)/2, padX+d, (h-d)/2+d)).Op(gtx.Ops))
-	place(gtx.Ops, tc, image.Pt(padX+d+gap, (h-ts.Y)/2))
-	return rec.Stop(), box.Size()
+	p.st.texts = append(p.st.texts, text)
+	return p.c.pill(p.gtx, text, p.pillInk(kind))
 }
 
 // iconTile draws a row's icon in a small rounded tile at the origin.
@@ -119,10 +123,9 @@ func (p *page) iconTile(name string) (op.CallOp, image.Point) {
 	rec := op.Record(gtx.Ops)
 	s := gtx.Dp(34)
 	box := image.Rect(0, 0, s, s)
-	paint.FillShape(gtx.Ops, p.col.raised, clip.UniformRRect(box, gtx.Dp(9)).Op(gtx.Ops))
-	stroke(gtx.Ops, box, gtx.Dp(9), p.col.line2)
+	paint.FillShape(gtx.Ops, p.col.raised, clip.UniformRRect(box, gtx.Dp(10)).Op(gtx.Ops))
 	i := gtx.Dp(16)
-	p.c.icon(gtx, name, image.Rect((s-i)/2, (s-i)/2, (s-i)/2+i, (s-i)/2+i), p.col.fg)
+	p.c.icon(gtx, name, image.Rect((s-i)/2, (s-i)/2, (s-i)/2+i, (s-i)/2+i), p.col.title)
 	return rec.Stop(), box.Size()
 }
 
@@ -131,7 +134,7 @@ var iconNames = map[string]bool{
 	"doc": true, "appearance": true, "workspaces": true, "claude": true, "shortcuts": true, "updates": true,
 	"about": true, "check": true, "alert": true, "prompt": true, "chart": true, "download": true,
 	"panel": true, "panelRight": true, "search": true, "terminal": true, "cog": true, "agents": true, "plus": true, "folder": true, "branch": true, "chip": true, "tabs": true, "up": true,
-	"chevup": true, "down": true, "close": true, "reset": true,
+	"chevup": true, "chevright": true, "minus": true, "pause": true, "down": true, "close": true, "reset": true,
 }
 
 // toolIcon draws one of the sidebar and title bar buttons' icons (panel,
@@ -272,9 +275,16 @@ func (c *chrome) icon(gtx layout.Context, name string, r image.Rectangle, col co
 		line(6, 15, 12, 9, 18, 15)
 	case "down":
 		line(6, 9, 12, 15, 18, 9)
+	case "pause": // the panel's waiting box
+		line(8, 5, 8, 19)
+		line(16, 5, 16, 19)
+	case "chevright": // a folded workspace run
+		line(9, 6, 15, 12, 9, 18)
 	case "close":
 		line(6.75, 6.75, 17.25, 17.25)
 		line(17.25, 6.75, 6.75, 17.25)
+	case "minus":
+		line(5, 12, 19, 12)
 	case "plus":
 		line(12, 5, 12, 19)
 		line(5, 12, 19, 12)
@@ -365,17 +375,17 @@ func (p *page) preview(r image.Rectangle, y int) int {
 	paint.FillShape(ops, t.Term.Cursor, clip.Rect(cur).Op())
 	call := rec.Stop()
 	box.Max.Y = ly + gtx.Dp(10)
-	radius := gtx.Dp(10)
+	radius := gtx.Dp(12)
 	paint.FillShape(ops, t.Term.BG, clip.UniformRRect(box, radius).Op(ops))
-	stroke(ops, box, radius, p.col.line2)
-	paint.FillShape(ops, p.col.line2, clip.Rect(image.Rect(box.Min.X, box.Min.Y+bar, box.Max.X, box.Min.Y+bar+1)).Op())
 	for i := 0; i < 3; i++ {
 		d := gtx.Dp(8)
 		x := box.Min.X + gtx.Dp(12) + i*gtx.Dp(14)
 		paint.FillShape(ops, tint(t.Term.FG, 0x40), clip.Ellipse(image.Rect(x, box.Min.Y+(bar-d)/2, x+d, box.Min.Y+(bar-d)/2+d)).Op(ops))
 	}
+	cl := clip.UniformRRect(box, radius).Push(ops) // a narrow window cuts long lines
 	call.Add(ops)
-	return box.Max.Y + gtx.Dp(18)
+	cl.Pop()
+	return box.Max.Y + gtx.Dp(16)
 }
 
 // fitMonoHint retains both ends of a path and keeps it inside its row, even

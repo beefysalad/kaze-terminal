@@ -53,6 +53,7 @@ type sideDrawKey struct {
 	right                bool
 	mode                 sideMode
 	theme                theme.Chrome
+	surf                 surfaces
 	shaper               *text.Shaper
 	generation           uint64
 }

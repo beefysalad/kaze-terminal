@@ -64,7 +64,7 @@ func TestTitleClicksReachActions(t *testing.T) {
 func TestSidebarHasNoIconRow(t *testing.T) {
 	m := sideModel{Loose: sideRows(1, 2, "s")}
 	h, size := sideDraw(t, m, sideState{}, 500) // the icon row and + are gone from sideHits altogether
-	if !h.filter.Empty() || h.plus.Max.X < size.X-9 || h.plus.Min.Y > 12 || h.search.Max.X > h.plus.Min.X {
+	if !h.filter.Empty() || h.plus.Max.X != size.X-12 || h.plus.Min.Y > 12 || h.search.Max.X > h.plus.Min.X {
 		t.Fatalf("filter %v, search %v, plus %v: the icons should sit at the top right and the field stay closed", h.filter, h.search, h.plus)
 	}
 }

@@ -55,6 +55,8 @@ type sideUI struct {
 	renaming      tabs.TabID      // 0 when no row is being renamed
 	renFrom       string          // the text the rename started with
 	renKeys       []event.Filter  // the rename editor's own keys, built once
+	spaceFill     glider          // the selected space's fill
+	rowFill       glider          // the selected agent row's fill, or the rail's tile
 }
 
 // isMember reports whether t belongs to an open workspace run; members are not sessions.
@@ -222,8 +224,12 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 			s.st.openAgent = d.agent
 		}
 		s.st.right = win.sideRight()
-		s.st.tipRoom = max(gtx.Constraints.Max.X-r.Dx(), 1) // the tooltip stays inside the window
-		key := sideDrawKey{trayFolds: trayFoldKey(s.st.trayFolded), openAgent: s.st.openAgent, activeRepo: s.st.activeRepo, space: s.st.space, hoverSpace: s.st.hoverSpace, hoverBtn: s.st.hoverBtn, filterOpen: s.st.filterOpen, ages: agentAges(gtx.Now, m.Agents), size: r.Size(), metric: sg.Metric, locale: sg.Locale, shown: s.st.shown, doc: s.st.doc, hoverDoc: s.st.hoverDoc, hover: s.st.hover, scroll: s.st.scroll, settings: s.st.settings, settingsOn: s.st.settingsOn, right: s.st.right, tipRoom: s.st.tipRoom, mode: s.mode, docked: s.st.docked, theme: win.ui.th, shaper: win.ui.shaper, generation: s.cache.builds}
+		room := gtx.Constraints.Max.X - r.Max.X // the window beside the sidebar, gutter included
+		if s.st.right {
+			room = r.Min.X
+		}
+		s.st.tipRoom = max(room, 1) // the tooltip stays inside the window
+		key := sideDrawKey{surf: win.ui.surf, trayFolds: trayFoldKey(s.st.trayFolded), openAgent: s.st.openAgent, activeRepo: s.st.activeRepo, space: s.st.space, hoverSpace: s.st.hoverSpace, hoverBtn: s.st.hoverBtn, filterOpen: s.st.filterOpen, ages: agentAges(gtx.Now, m.Agents), size: r.Size(), metric: sg.Metric, locale: sg.Locale, shown: s.st.shown, doc: s.st.doc, hoverDoc: s.st.hoverDoc, hover: s.st.hover, scroll: s.st.scroll, settings: s.st.settings, settingsOn: s.st.settingsOn, right: s.st.right, tipRoom: s.st.tipRoom, mode: s.mode, docked: s.st.docked, theme: win.ui.th, shaper: win.ui.shaper, generation: s.cache.builds}
 		if !s.cache.drawValid || s.cache.drawKey != key || s.reveal {
 			s.cache.ops.Reset()
 			cg := sg
@@ -232,6 +238,7 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 			static := s.st
 			static.ed = nil
 			static.static = true
+			static.under = true // drawn below the retained lines, so the fill can glide
 			h := win.layoutSide(cg, m, static, r.Size())
 			call := rec.Stop()
 			if s.reveal {
@@ -251,6 +258,7 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 			s.cache.drawValid = true
 			s.cache.draws++
 		}
+		win.sideFills(sg, s.hits)
 		s.cache.call.Add(ops)
 		win.drawSideEditors(sg)
 		h := s.hits
@@ -262,6 +270,48 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 	area := clip.Rect{Max: r.Size()}.Push(ops)
 	event.Op(ops, &s.tag)
 	area.Pop()
+}
+
+// sideFills paints what lies under the retained sidebar: its background and the
+// selected space's and agent row's (or tile's) fills, which glide between lines
+// that have not moved.
+func (win *window) sideFills(gtx layout.Context, h sideHits) {
+	s, c, ops := &win.side, win.ui, gtx.Ops
+	size := gtx.Constraints.Max
+	paint.FillShape(ops, c.sideTheme().Chrome, clip.Rect{Max: size}.Op())
+	var base sigHash
+	base.rect(image.Rectangle{Min: s.at, Max: s.at.Add(size)})
+	base.rect(h.list)
+	base.add(int(s.mode), s.st.scroll)
+	if s.st.right {
+		base.add(1)
+	}
+	base.str(s.st.filter)
+	spaces := base
+	for _, l := range h.spaces {
+		spaces.str(l.key)
+		spaces.rect(l.rect)
+	}
+	rows := base
+	for _, l := range h.rows {
+		rows.add(int(l.id))
+		rows.rect(l.rect)
+	}
+	cl := clip.Rect(h.list.Intersect(image.Rectangle{Max: size})).Push(ops)
+	defer cl.Pop()
+	for _, f := range [...]struct {
+		g   *glider
+		sel sideSel
+		sig sigHash
+	}{{&s.spaceFill, h.selSpace, spaces}, {&s.rowFill, h.selRow, rows}} {
+		to := f.sel.rect
+		if !to.Overlaps(h.list) {
+			to = image.Rectangle{}
+		}
+		if at := win.motion.glide(f.g, to, f.sel.key, f.sig); !at.Empty() {
+			paint.FillShape(ops, c.surf.Side, clip.UniformRRect(at, gtx.Dp(sideRadius)).Op(ops))
+		}
+	}
 }
 
 // layoutSide lays out this frame's mode: the full sidebar or the rail.
@@ -587,21 +637,19 @@ func revealScroll(gtx layout.Context, m sideModel, st sideState, h sideHits) (in
 		y += spaceSpan(gtx, s)
 	}
 	if st.doc != 0 && !found {
-		total := y + agentsSpanState(gtx, m.Agents, st)
+		var total int
+		y, total = sideContent(gtx, m, st)
 		if total <= h.list.Dy() {
 			y = h.list.Dy() - agentsSpanState(gtx, m.Agents, st)
 		}
-		y += gtx.Dp(sideHeadH)
+		y += gtx.Dp(sideAgentHeadH)
 		last := agentGroup(-1)
 		for _, r := range m.Agents {
 			if !r.Worker && r.State != last {
 				last = r.State
 				y += gtx.Dp(sideAgentLabelH)
 			}
-			y += gtx.Dp(sideAgentRowH)
-			if workerAttention(r) {
-				y += gtx.Dp(16)
-			}
+			y += agentRowHeight(gtx, r)
 			if !st.trayFolded[r.ID] {
 				y += agentTrayHeight(gtx, r)
 			}
@@ -793,9 +841,10 @@ func (win *window) drawSideEditors(gtx layout.Context) {
 	s, c := &win.side, win.ui
 	if s.filtering && !s.hits.filter.Empty() {
 		r := s.hits.filter
-		cl := clip.Rect(r.Inset(1)).Push(gtx.Ops)
-		paint.FillShape(gtx.Ops, c.th.Chrome, clip.Rect(r).Op())
-		c.lineEditor(gtx, &s.ed, r, "Filter spaces and agents…", c.th.Muted, gtx.Dp(8))
+		// The focus ring, then the field's text clipped inside it.
+		outlined(gtx, r, gtx.Dp(sideRadius), c.surf.Sheet, c.th.Accent)
+		cl := clip.Rect(r.Inset(max(gtx.Dp(1), 1))).Push(gtx.Ops)
+		c.lineEditor(gtx, &s.ed, r, "Filter spaces and agents…", c.sideTheme().Muted, gtx.Dp(sidePad))
 		cl.Pop()
 	}
 }

@@ -164,6 +164,9 @@ func shortcutsWindow(t *testing.T, cfg string) (*window, *gioinput.Router, *recS
 	win.cfgPath = path
 	win.applyKeys(nil)
 	win.reloadKeys() // a broken file keeps the defaults
+	// sizedFrame draws at one frozen time, where the sheet would never fade in
+	// and so would take no clicks.
+	win.opt.Config.Motion = "off"
 	win.openSettings()
 	win.selectSection(slices.IndexFunc(win.sections(), func(s settingsSection) bool { return s.title == "Shortcuts" }))
 	r := new(gioinput.Router)
@@ -858,7 +861,7 @@ func TestShortcutsContrast(t *testing.T) {
 		text("none", k.none, k.card)
 		text("none on a focused button", k.noneFocus, k.btnFocusBG)
 		text("tag", k.tagText, k.tagBG)
-		text("cap", k.capText, k.capFace)
+		text("cap", c.bars.capText, c.bars.raised)
 		text("recording", k.recText, k.recBG)
 		text("label on the recording row", k.recLabel, k.recRow)
 		text("action on the recording row", k.recAction, k.recRow)

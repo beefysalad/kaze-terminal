@@ -75,7 +75,7 @@ func TestDrawDocInEveryTheme(t *testing.T) {
 		if len(win.docs.texts) == 0 {
 			t.Fatal("empty")
 		}
-		if win.docColor(roleBody) != win.pal.FG || win.docColor(roleLink) != win.pal.ANSI[4] {
+		if win.docColor(roleBody) != win.pal.FG || win.docColor(roleLink) != readableOn(win.pal.ANSI[4], win.ui.surf.Sheet, win.ui.surf.Code) {
 			t.Fatal("colors")
 		}
 	}

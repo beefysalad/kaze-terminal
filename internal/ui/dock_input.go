@@ -192,20 +192,20 @@ func (win *window) dockRow(owner tabs.TabID, p image.Point) {
 // dockHover follows the pointer over the tab row; it asks for a frame only
 // when the hovered tab changes.
 func (win *window) dockHover(e pointer.Event) {
-	on, i := false, 0
+	on, i, x := false, 0, false
 	if e.Kind != pointer.Leave {
 		p := e.Position.Round()
 		for _, t := range win.dock.hits.tabs {
 			if p.In(t.rect) {
-				on, i = true, t.i
+				on, i, x = true, t.i, p.In(t.close)
 				break
 			}
 		}
 	}
-	if on == win.dock.hovering && (!on || i == win.dock.hover) {
+	if on == win.dock.hovering && (!on || i == win.dock.hover && x == win.dock.hoverClose) {
 		return
 	}
-	win.dock.hovering, win.dock.hover = on, i
+	win.dock.hovering, win.dock.hover, win.dock.hoverClose = on, i, x
 	win.dock.redraws++
 	win.invalidate()
 }

@@ -127,7 +127,7 @@ func (win *window) drawEmpty(gtx layout.Context, r image.Rectangle) {
 	if win.empty.shortcut != "" {
 		shortcut, ss = label(win.empty.shortcut, 11.5, c.emptyMuted(), font.Medium)
 	}
-	buttonLabel, bs := c.labelW(gtx, "New session", 12.5, col.title, font.SemiBold)
+	buttonLabel, bs := c.labelW(gtx, "New session", 12.5, c.bars.primary.text, font.SemiBold)
 	buttonSize := image.Pt(min(bs.X+gtx.Dp(32), width), gtx.Dp(36))
 	total := ts.Y + gtx.Dp(8) + hs.Y + gtx.Dp(24) + buttonSize.Y
 	if win.empty.shortcut != "" {
@@ -142,15 +142,14 @@ func (win *window) drawEmpty(gtx layout.Context, r image.Rectangle) {
 	at := image.Pt(r.Min.X+(r.Dx()-buttonSize.X)/2, y)
 	win.empty.button = image.Rectangle{Min: at, Max: at.Add(buttonSize)}
 	off := op.Offset(at).Push(ops)
-	bg := col.raised
+	bg := c.bars.primary.fill // the view's one action
 	if win.empty.newSession.Hovered() || win.empty.newSession.Pressed() {
-		bg = mix(col.raised, col.accent, 0.15)
+		bg = mix(bg, c.bars.primary.text, 0.10) // away from the label, still readable
 	}
 	box := image.Rectangle{Max: buttonSize}
-	paint.FillShape(ops, bg, clip.UniformRRect(box, gtx.Dp(8)).Op(ops))
-	stroke(ops, box, gtx.Dp(8), col.line2)
+	paint.FillShape(ops, bg, clip.UniformRRect(box, gtx.Dp(btnRadiusDp)).Op(ops))
 	if gtx.Focused(&win.empty.newSession) {
-		stroke(ops, box.Inset(-gtx.Dp(2)), gtx.Dp(10), col.accent)
+		stroke(ops, box.Inset(-gtx.Dp(3)), gtx.Dp(btnRadiusDp+3), col.accent)
 	}
 	bgx := gtx
 	bgx.Constraints = layout.Exact(buttonSize)
