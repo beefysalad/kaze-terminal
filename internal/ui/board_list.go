@@ -26,6 +26,8 @@ const (
 	boardCardDp   = 14 // the cards' corners
 	boardInsetDp  = 8  // the preview card from the sheet's edges
 	boardRowPadDp = 6  // a row's fill from its card's sides
+	// boardSearchMinDp is the search field's width that a token beside it leaves.
+	boardSearchMinDp = 80
 )
 
 // boardSegments are the segment labels, by boardFilter.
@@ -159,24 +161,36 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 		place(ops, s.lab, image.Pt(sr.Min.X+pad, mid-s.labSz.Y/2))
 		place(ops, s.cnt, image.Pt(sr.Min.X+pad+s.labSz.X+tie, mid-s.cntSz.Y/2))
 	}
-	end := x1
+	// The token sits at the right of the filters when it fits there, else at
+	// the right of the search on the line under them.
+	sy, end := y, x1
 	if b.tab != 0 {
 		if title, _ := win.sessionName(b.tab); title != "" {
 			rec(title)
 			cross, cs := c.closeMark(gtx, pg.muted)
+			chrome := cs.X + dp(6) + 2*dp(10)
 			tc, tsz := c.fitSans(gtx, title, 12, max((x1-x0)/3, 0), pg.text, font.Medium)
-			b.token = image.Rect(x1-tsz.X-cs.X-dp(6)-2*dp(10), y+dp(2), x1, y+fh-dp(2))
+			ty := y
+			if x1-tsz.X-chrome-dp(8) < box.Max.X {
+				sy = y + fh + dp(8)
+				ty = sy
+				room := x1 - x0 - dp(boardSearchMinDp) - dp(8) - chrome
+				tc, tsz = c.fitSans(gtx, title, 12, max(min((x1-x0)/3, room), 0), pg.text, font.Medium)
+			}
+			b.token = image.Rect(x1-tsz.X-chrome, ty+dp(2), x1, ty+fh-dp(2))
 			fillRound(gtx, b.token, ink.raised, dp(btnRadiusDp))
 			place(ops, tc, image.Pt(b.token.Min.X+dp(10), b.token.Min.Y+(b.token.Dy()-tsz.Y)/2))
 			place(ops, cross, image.Pt(b.token.Max.X-dp(10)-cs.X, b.token.Min.Y+(b.token.Dy()-cs.Y)/2))
 			end = b.token.Min.X - dp(8)
 		}
 	}
-	sy := y
-	if end-(box.Max.X+dp(10)) < dp(120) { // no room beside the segments: the search goes under them
+	switch {
+	case sy != y: // under the filters, beside the token
+		b.search = image.Rect(x0, sy, end, sy+fh)
+	case end-(box.Max.X+dp(10)) < dp(120): // no room beside the segments: the search goes under them
 		sy = y + fh + dp(8)
 		b.search = image.Rect(x0, sy, x1, sy+fh)
-	} else {
+	default:
 		b.search = image.Rect(box.Max.X+dp(10), sy, end, sy+fh)
 	}
 	if b.searching { // an accent ring only while it has the keyboard
