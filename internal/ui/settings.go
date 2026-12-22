@@ -370,7 +370,10 @@ func (win *window) settingsEvents(gtx layout.Context) {
 // settingsPointer handles a press on the page: a menu entry or a control.
 func (win *window) settingsPointer(e pointer.Event) {
 	if e.Kind == pointer.Scroll {
-		if !win.dialogShown() && (win.set.sheet.Empty() || e.Position.Round().In(win.set.pane)) {
+		// The header over a scrolled page, beside the close button, scrolls it too.
+		over := win.set.pane
+		over.Min.Y = win.set.sheet.Min.Y
+		if !win.dialogShown() && (win.set.sheet.Empty() || e.Position.Round().In(over)) {
 			win.set.scroll = min(max(win.set.scroll+int(e.Scroll.Y), 0), win.set.scrollMax)
 			win.w.Invalidate()
 		}
@@ -561,11 +564,13 @@ func (win *window) drawSettings(gtx layout.Context, r image.Rectangle) {
 		from := len(s.controls)
 		rec := op.Record(ops)
 		bottom := p.pane(pane, secs[s.section], win)
-		var closeBtn image.Rectangle
-		if !s.sheet.Empty() {
-			closeBtn = p.closeButton(pane)
-		}
 		call := rec.Stop()
+		// The sheet's close button stays put, so a scrolled page is cut below
+		// it: the cut comes down with the scroll until it clears the button.
+		room := 0
+		if !s.sheet.Empty() {
+			room = gtx.Dp(closeDp + 4)
+		}
 		s.scrollMax = max(0, bottom+gtx.Dp(16)-pane.Max.Y)
 		s.scroll = min(max(s.scroll, 0), s.scrollMax)
 		if s.focus != s.scrollFocus && s.focus >= from && s.focus < len(s.controls) {
@@ -573,19 +578,22 @@ func (win *window) drawSettings(gtx layout.Context, r image.Rectangle) {
 			if focus.Max.Y-s.scroll > pane.Max.Y {
 				s.scroll = min(s.scrollMax, focus.Max.Y-pane.Max.Y)
 			}
-			if focus.Min.Y-s.scroll < pane.Min.Y {
-				s.scroll = max(0, focus.Min.Y-pane.Min.Y)
+			if below := focus.Min.Y - pane.Min.Y; below-s.scroll < min(s.scroll, room) {
+				s.scroll = max(0, below-room, min(below/2, room))
 			}
 		}
 		s.scrollFocus = s.focus
 		s.shift(from, len(s.controls), image.Pt(0, -s.scroll))
-		s.closeBtn = closeBtn.Sub(image.Pt(0, s.scroll)).Intersect(s.pane)
+		s.pane.Min.Y += min(s.scroll, room)
 		win.pruneFields()
 		paneClip := clip.Rect(s.pane).Push(ops)
 		off := op.Offset(image.Pt(0, -s.scroll)).Push(ops)
 		call.Add(ops)
 		off.Pop()
 		paneClip.Pop()
+		if !s.sheet.Empty() {
+			s.closeBtn = p.closeButton(pane)
+		}
 		if dlg := secs[s.section].dialog; dlg != nil {
 			if d := dlg(win); d != nil {
 				// Only the dialog's buttons answer while it is open.
@@ -896,8 +904,7 @@ const closeDp = 32
 func (p *page) closeButton(r image.Rectangle) image.Rectangle {
 	gtx := p.gtx
 	s := gtx.Dp(closeDp)
-	b := image.Rect(r.Max.X-s, r.Min.Y-gtx.Dp(4), r.Max.X, r.Min.Y-gtx.Dp(4)+s)
-	b = b.Add(image.Pt(0, gtx.Dp(4)))
+	b := image.Rect(r.Max.X-s, r.Min.Y, r.Max.X, r.Min.Y+s)
 	p.c.icon(gtx, "close", b.Inset(gtx.Dp(7)), p.col.muted)
 	return b
 }
