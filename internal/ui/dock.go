@@ -308,7 +308,8 @@ func (win *window) shownMember() tabs.TabID {
 // handle and the tab row, inset by the terminal's pad.
 func dockMemberGrid(panel image.Rectangle, dp func(v unit.Dp) int, pad int) image.Rectangle {
 	top := min(panel.Min.Y+dp(dockHandleDp)+dp(dockTabsDp), panel.Max.Y)
-	return image.Rect(panel.Min.X+pad, top+pad/2, panel.Max.X-pad, panel.Max.Y-pad/2)
+	x := dp(termPadXDp) // as the main grid, clear of the sheet's corners
+	return image.Rect(panel.Min.X+x, top+pad/2, panel.Max.X-x, panel.Max.Y-pad/2)
 }
 
 // closeDockTab is a tab's ×: entry i leaves session's panel (a member keeps
@@ -416,7 +417,7 @@ func (win *window) dockFit(gtx layout.Context, term image.Rectangle, cw, ch, pad
 	if panel.Empty() || win.dock.drag.on {
 		return top
 	}
-	grid := image.Rect(top.Min.X+pad, top.Min.Y+pad/2, top.Max.X-pad, top.Max.Y-pad/2)
+	grid := termGrid(top, gtx.Dp)
 	cols, rows := gridSize(grid.Dx(), grid.Dy(), cw, ch)
 	win.mgr.ResizeTab(owner, cols, rows)
 	if win.dock.sized == nil {

@@ -24,12 +24,11 @@ func (c *chrome) layoutSidebar(gtx layout.Context, m sideModel, st sideState, si
 	ops, th := gtx.Ops, c.sideTheme()
 	var h sideHits
 	paint.FillShape(ops, th.Chrome, clip.Rect{Max: size}.Op())
-	// The 1 px divider sits on the edge that faces the terminal; the list stays off it.
-	edge, listL, listR := size.X-1, 0, size.X-1
+	// The list stays a pixel off the edge that faces the sheet.
+	listL, listR := 0, size.X-1
 	if st.right {
-		edge, listL, listR = 0, 1, size.X
+		listL, listR = 1, size.X
 	}
-	paint.FillShape(ops, th.Border, clip.Rect(image.Rect(edge, 0, edge+1, size.Y)).Op())
 	root := clip.Rect{Max: size}.Push(ops)
 	defer root.Pop()
 

@@ -20,7 +20,7 @@ import (
 func memberGridWant(win *window, panel image.Rectangle) [2]int {
 	cw, ch := win.rend.CellSize()
 	body := image.Rect(panel.Min.X, panel.Min.Y+dockHandleDp+dockTabsDp, panel.Max.X, panel.Max.Y)
-	c, r := gridSize(body.Dx()-2*8, body.Dy()-8, cw, ch)
+	c, r := gridSize(body.Dx()-2*termPadXDp, body.Dy()-8, cw, ch)
 	return [2]int{c, r}
 }
 
@@ -37,7 +37,7 @@ func TestDockMemberGetsPanelGrid(t *testing.T) {
 	}
 	cw, ch := win.rend.CellSize()
 	top := image.Rect(panel.Min.X, win.strip.rect.Max.Y, panel.Max.X, panel.Min.Y) // under the bar and the tab strip
-	c, rows := gridSize(top.Dx()-16, top.Dy()-8, cw, ch)
+	c, rows := gridSize(top.Dx()-2*termPadXDp, top.Dy()-8, cw, ch)
 	if got := ptyOf(st, 0).lastSize(); got != [2]int{c, rows} {
 		t.Fatalf("session pty %v, want the area above %v", got, [2]int{c, rows})
 	}

@@ -22,7 +22,7 @@ func TestStripFewTabsFillAtMax(t *testing.T) {
 	if len(l.Tabs) != 2 {
 		t.Fatalf("tabs=%d", len(l.Tabs))
 	}
-	if l.Tabs[0].Rect.Dx() != 230 || l.Tabs[0].Rect.Dy() != 36 {
+	if l.Tabs[0].Rect.Dx() != 230 || l.Tabs[0].Rect.Dy() != 48 {
 		t.Fatalf("rect %v", l.Tabs[0].Rect)
 	}
 	if l.Tabs[1].Rect.Min.X != 230 {
@@ -117,7 +117,7 @@ func TestStripHitTests(t *testing.T) {
 	if h := l.Hit(image.Pt(900, 10)); h.Kind != hitNone {
 		t.Fatalf("empty hit %+v", h)
 	}
-	if h := l.Hit(image.Pt(10, 40)); h.Kind != hitNone {
+	if h := l.Hit(image.Pt(10, 50)); h.Kind != hitNone {
 		t.Fatalf("below strip %+v", h)
 	}
 	if h := l.Hit(image.Pt(-1, 10)); h.Kind != hitNone {
@@ -140,7 +140,7 @@ func TestStripHitIgnoresTabsUnderPlus(t *testing.T) {
 func TestStripScaleAndBounds(t *testing.T) {
 	m := newStripMetrics(2)
 	l := layoutTabStrip(m, 2000, ids(1), 1, 0)
-	if l.Tabs[0].Rect.Dy() != 72 || l.Tabs[0].Rect.Dx() != 460 {
+	if l.Tabs[0].Rect.Dy() != 96 || l.Tabs[0].Rect.Dx() != 460 {
 		t.Fatalf("scaled %v", l.Tabs[0].Rect)
 	}
 	// Degenerate inputs stay bounded and do not panic.
@@ -159,11 +159,11 @@ func TestStripScaleAndBounds(t *testing.T) {
 }
 
 // The close hit rect is centred on the line the glyph is drawn on: the middle of
-// the tab body, which starts stripTopDp below the strip's top.
+// the tab body, which is inset stripTopDp from the strip's top and bottom.
 func TestStripCloseIsCentredOnTheTabBody(t *testing.T) {
 	l := layoutTabStrip(m1, 1000, ids(1), 1, 0)
 	c := l.Tabs[0].Close
-	if got, want := c.Min.Y+c.Dy()/2, (stripTopDp+stripHeightDp)/2; got != want {
+	if got, want := c.Min.Y+c.Dy()/2, stripHeightDp/2; got != want {
 		t.Fatalf("close centre y = %d, want %d (tab body middle)", got, want)
 	}
 }

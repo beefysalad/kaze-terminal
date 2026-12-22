@@ -289,8 +289,8 @@ func TestToggleSidebarCyclesAndSaves(t *testing.T) {
 	if win.side.hidden || win.side.mode != sideRail {
 		t.Fatalf("after Ctrl+Shift+B: hidden %v, mode %v, want the rail", win.side.hidden, win.side.mode)
 	}
-	if win.gridMin.X != railW+8 {
-		t.Fatalf("grid starts at x=%d with the rail, want %d", win.gridMin.X, railW+8)
+	if win.gridMin.X != gutterDp+railW+termPadXDp {
+		t.Fatalf("grid starts at x=%d with the rail, want %d", win.gridMin.X, gutterDp+railW+termPadXDp)
 	}
 	b, err := os.ReadFile(win.cfgPath)
 	if err != nil || !strings.Contains(string(b), `sidebar_mode = "rail"`) {
@@ -298,7 +298,7 @@ func TestToggleSidebarCyclesAndSaves(t *testing.T) {
 	}
 	win.route(layout.Context{}, []event.Event{ctrlShiftB}, 8, 16)
 	sideFrame(t, win, &r)
-	if !win.side.hidden || win.gridMin.X != 8 {
+	if !win.side.hidden || win.gridMin.X != gutterDp+termPadXDp {
 		t.Fatalf("a second Ctrl+Shift+B: hidden %v, grid x %d", win.side.hidden, win.gridMin.X)
 	}
 	win.route(layout.Context{}, []event.Event{ctrlShiftB}, 8, 16)
@@ -317,7 +317,7 @@ func TestNarrowWindowShowsTheRailWithoutSaving(t *testing.T) {
 	win.cfgPath = filepath.Join(t.TempDir(), "config.toml")
 	var r input.Router
 	sizedFrame(t, win, &r, 500, 600)
-	if win.side.hidden || win.side.mode != sideRail || len(win.side.hits.rows) != 1 || !win.side.hits.filter.Empty() || win.gridMin.X != railW+8 {
+	if win.side.hidden || win.side.mode != sideRail || len(win.side.hits.rows) != 1 || !win.side.hits.filter.Empty() || win.gridMin.X != gutterDp+railW+termPadXDp {
 		t.Fatalf("500px wide: hidden %v, mode %v, %d rows, grid x %d", win.side.hidden, win.side.mode, len(win.side.hits.rows), win.gridMin.X)
 	}
 	if win.savedSideMode() != sideFull {
@@ -394,7 +394,7 @@ func TestMacHasTheSharedTitleBar(t *testing.T) {
 	if win.bar.Toggle.Empty() || win.bar.Gear.Empty() || win.bar.Buttons[0] != (image.Rectangle{}) {
 		t.Fatalf("mac bar %+v", win.bar)
 	}
-	if win.side.at != image.Pt(0, 42) || win.gridMin.Y != 42+stripHeightDp+4 {
+	if win.side.at != image.Pt(gutterDp, barDp) || win.gridMin.Y != barDp+stripHeightDp+termPadYDp {
 		t.Fatalf("sidebar at %v, grid at %v", win.side.at, win.gridMin)
 	}
 	click(win, win.bar.Gear)
@@ -404,13 +404,13 @@ func TestMacHasTheSharedTitleBar(t *testing.T) {
 	win.hideSettings()
 	click(win, win.bar.Toggle)
 	sideFrame(t, win, &r)
-	if win.side.mode != sideRail || win.gridMin.X != railW+8 {
+	if win.side.mode != sideRail || win.gridMin.X != gutterDp+railW+termPadXDp {
 		t.Fatalf("one click: mode %v, grid x %d, want the rail", win.side.mode, win.gridMin.X)
 	}
 	click(win, win.bar.Toggle)
 	sideFrame(t, win, &r)
-	if !win.side.hidden || win.gridMin.X != 8 {
-		t.Fatalf("hidden: grid x %d, want 8 (nothing left behind)", win.gridMin.X)
+	if !win.side.hidden || win.gridMin.X != gutterDp+termPadXDp {
+		t.Fatalf("hidden: grid x %d, want 24 (nothing left behind)", win.gridMin.X)
 	}
 	click(win, win.bar.Toggle)
 	sideFrame(t, win, &r)
@@ -432,7 +432,7 @@ func TestWindowsBarHasTheToggleAndGear(t *testing.T) {
 	if !(b.Mark.Max.X <= b.Toggle.Min.X && b.Toggle.Max.X <= b.Agents.Min.X && b.Gear.Max.X <= b.Buttons[0].Min.X) {
 		t.Fatalf("bar out of order: %+v", b)
 	}
-	if win.side.at != image.Pt(0, 42) || win.gridMin != image.Pt(260+8, 42+stripHeightDp+4) {
+	if win.side.at != image.Pt(gutterDp, barDp) || win.gridMin != image.Pt(gutterDp+sidebarW+termPadXDp, barDp+stripHeightDp+termPadYDp) {
 		t.Fatalf("sidebar at %v, grid at %v", win.side.at, win.gridMin)
 	}
 }

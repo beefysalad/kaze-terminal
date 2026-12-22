@@ -8,8 +8,8 @@ import (
 
 // Tab strip metrics in dp (see the spaces and tabs design).
 const (
-	stripHeightDp = 36
-	stripTopDp    = 4 // the gap above the tab bodies
+	stripHeightDp = 48 // the band inside the sheet
+	stripTopDp    = 6  // the padding above and below the 36 dp tabs
 	stripTabMinDp = 120
 	stripTabMaxDp = 230
 	stripCloseDp  = 18
@@ -24,6 +24,11 @@ type stripMetrics struct{ Height, TabMin, TabMax, Close, Plus, ClosePad, Top int
 func newStripMetrics(pxPerDp float32) stripMetrics {
 	c := func(dp int) int { return int(float32(dp)*pxPerDp + 0.5) }
 	return stripMetrics{c(stripHeightDp), c(stripTabMinDp), c(stripTabMaxDp), c(stripCloseDp), c(stripPlusDp), c(stripClosePad), c(stripTopDp)}
+}
+
+// stripBody is the drawn part of a tab whose hit rect is r.
+func stripBody(m stripMetrics, r image.Rectangle) image.Rectangle {
+	return image.Rect(r.Min.X, m.Top, r.Max.X, m.Height-m.Top)
 }
 
 // stripTab is one tab's rects, relative to the strip's top-left, scroll applied.
@@ -117,7 +122,7 @@ func layoutTabStrip(m stripMetrics, width int, ids []tabs.TabID, active tabs.Tab
 	}
 	l.Scroll = scroll
 	l.Tabs = make([]stripTab, n)
-	cy := (m.Top + m.Height - m.Close) / 2 // centred on the tab body, which starts Top below the strip
+	cy := (m.Height - m.Close) / 2 // centred on the tab body, Top from each edge of the strip
 	for i, id := range ids {
 		x := i*tw - scroll
 		r := image.Rect(x, 0, x+tw, m.Height)

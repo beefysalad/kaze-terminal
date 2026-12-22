@@ -54,7 +54,7 @@ func (win *window) crumb() crumbParts {
 // titleDimsFor is the bar's sizes at this scale.
 func titleDimsFor(gtx layout.Context) titleDims {
 	return titleDims{
-		BarH: gtx.Dp(42), Btn: gtx.Dp(30), BtnH: gtx.Dp(28), CapW: gtx.Dp(46), Mark: gtx.Dp(26),
+		BarH: gtx.Dp(barDp), Btn: gtx.Dp(30), BtnH: gtx.Dp(28), CapW: gtx.Dp(46), Mark: gtx.Dp(26),
 		Pad: gtx.Dp(14), LeadPad: gtx.Dp(8), Gap: gtx.Dp(8),
 		SearchMin: gtx.Dp(190), SearchMax: gtx.Dp(400), SearchH: gtx.Dp(28), KeyPad: gtx.Dp(6),
 	}
@@ -75,6 +75,9 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 		lights = int(win.lights.Inset()*float64(gtx.Metric.PxPerDp) + 0.5)
 	}
 	side := win.side.w
+	if side > 0 {
+		side += gtx.Dp(gutterDp) // the lead strip ends at the sheet's edge
+	}
 	key := win.keyText("palette")
 	measure := func(s string, mono bool) int {
 		face := font.Font{Typeface: chromeFace, Weight: font.SemiBold}
@@ -98,18 +101,9 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 	win.bar = b
 	win.lights.setDrag(b.Drag, gtx.Metric.PxPerDp)
 
-	// The bar, with the lead strip in the sidebar's colour over the sidebar.
-	bg := mix(th.Chrome, win.pal.BG, 0.45)
+	// The bar sits on the shell like the sidebar and status bar; no lines.
+	bg := c.surf.Shell
 	paint.FillShape(ops, bg, clip.Rect{Max: size}.Op())
-	if side > 0 {
-		paint.FillShape(ops, th.Chrome, clip.Rect(b.Lead).Op())
-		div := image.Rect(b.Lead.Max.X-1, 0, b.Lead.Max.X, size.Y)
-		if right {
-			div = image.Rect(b.Lead.Min.X, 0, b.Lead.Min.X+1, size.Y)
-		}
-		paint.FillShape(ops, th.Border, clip.Rect(div).Op())
-	}
-	paint.FillShape(ops, th.Border, clip.Rect(image.Rect(0, size.Y-1, size.X, size.Y)).Op())
 
 	// The app's mark and name, like a Windows app's icon and title (the mark from the approved lockup).
 	if m := b.Mark; !m.Empty() {
@@ -179,7 +173,7 @@ func (win *window) drawAgentsBadge(gtx layout.Context, r image.Rectangle) {
 	w := max(h, sz.X+gtx.Dp(8))
 	box := image.Rect(r.Max.X-w+gtx.Dp(2), r.Min.Y-gtx.Dp(1), r.Max.X+gtx.Dp(2), r.Min.Y-gtx.Dp(1)+h)
 	ring := box.Inset(-gtx.Dp(2))
-	paint.FillShape(ops, mix(th.Chrome, win.pal.BG, 0.45), clip.UniformRRect(ring, ring.Dy()/2).Op(ops))
+	paint.FillShape(ops, c.surf.Shell, clip.UniformRRect(ring, ring.Dy()/2).Op(ops))
 	paint.FillShape(ops, bcol, clip.UniformRRect(box, box.Dy()/2).Op(ops))
 	place(ops, call, image.Pt(box.Min.X+(box.Dx()-sz.X)/2, box.Min.Y+(box.Dy()-sz.Y)/2))
 }

@@ -40,7 +40,7 @@ type statusState struct {
 }
 
 func statusDimsFor(gtx layout.Context) statusDims {
-	return statusDims{H: gtx.Dp(32), Pad: gtx.Dp(6), ItemPad: gtx.Dp(9), Sep: gtx.Dp(9), Icon: gtx.Dp(13),
+	return statusDims{H: gtx.Dp(statusDp), Pad: gtx.Dp(6), ItemPad: gtx.Dp(9), Sep: gtx.Dp(9), Icon: gtx.Dp(13),
 		Gap: gtx.Dp(6), Meter: gtx.Dp(38), PillPad: gtx.Dp(7), Dot: gtx.Dp(6), Battery: gtx.Dp(22)}
 }
 
@@ -88,8 +88,7 @@ func (win *window) drawStatus(gtx layout.Context, y int, now time.Time) {
 	win.stat.l, win.stat.m, win.stat.y = l, m, y
 
 	off := op.Offset(image.Pt(0, y)).Push(ops)
-	paint.FillShape(ops, th.Chrome, clip.Rect{Max: image.Pt(width, d.H)}.Op())
-	paint.FillShape(ops, th.Border, clip.Rect{Max: image.Pt(width, 1)}.Op())
+	paint.FillShape(ops, c.surf.Shell, clip.Rect{Max: image.Pt(width, d.H)}.Op())
 	mid := d.H / 2
 	ip, gap := d.ItemPad, d.Gap
 	if l.Tight {
@@ -447,9 +446,10 @@ func (c *chrome) batteryInk(pct int, charging bool) batteryInk {
 	case pct <= 20:
 		val, outline = th.Needs, th.Needs
 	}
-	r := func(fg color.NRGBA) color.NRGBA { return render.Readable(fg, th.Chrome) }
+	bg := c.surf.Shell // the status bar's background
+	r := func(fg color.NRGBA) color.NRGBA { return render.Readable(fg, bg) }
 	v := r(val)
-	return batteryInk{outline: r(outline), fill: v, text: v, boltFill: r(th.Done), boltEdge: th.Chrome, bolt: charging}
+	return batteryInk{outline: r(outline), fill: v, text: v, boltFill: r(th.Done), boltEdge: bg, bolt: charging}
 }
 
 // batteryInkCache keeps the last ink, so an unchanged frame does no colour math.

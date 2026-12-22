@@ -222,7 +222,11 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 			s.st.openAgent = d.agent
 		}
 		s.st.right = win.sideRight()
-		s.st.tipRoom = max(gtx.Constraints.Max.X-r.Dx(), 1) // the tooltip stays inside the window
+		room := gtx.Constraints.Max.X - r.Max.X // the window beside the sidebar, gutter included
+		if s.st.right {
+			room = r.Min.X
+		}
+		s.st.tipRoom = max(room, 1) // the tooltip stays inside the window
 		key := sideDrawKey{trayFolds: trayFoldKey(s.st.trayFolded), openAgent: s.st.openAgent, activeRepo: s.st.activeRepo, space: s.st.space, hoverSpace: s.st.hoverSpace, hoverBtn: s.st.hoverBtn, filterOpen: s.st.filterOpen, ages: agentAges(gtx.Now, m.Agents), size: r.Size(), metric: sg.Metric, locale: sg.Locale, shown: s.st.shown, doc: s.st.doc, hoverDoc: s.st.hoverDoc, hover: s.st.hover, scroll: s.st.scroll, settings: s.st.settings, settingsOn: s.st.settingsOn, right: s.st.right, tipRoom: s.st.tipRoom, mode: s.mode, docked: s.st.docked, theme: win.ui.th, shaper: win.ui.shaper, generation: s.cache.builds}
 		if !s.cache.drawValid || s.cache.drawKey != key || s.reveal {
 			s.cache.ops.Reset()
@@ -794,7 +798,7 @@ func (win *window) drawSideEditors(gtx layout.Context) {
 	if s.filtering && !s.hits.filter.Empty() {
 		r := s.hits.filter
 		cl := clip.Rect(r.Inset(1)).Push(gtx.Ops)
-		paint.FillShape(gtx.Ops, c.th.Chrome, clip.Rect(r).Op())
+		paint.FillShape(gtx.Ops, c.surf.Shell, clip.Rect(r).Op())
 		c.lineEditor(gtx, &s.ed, r, "Filter spaces and agents…", c.th.Muted, gtx.Dp(8))
 		cl.Pop()
 	}

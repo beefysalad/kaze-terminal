@@ -299,7 +299,7 @@ func Run(w *app.Window, opt Options) error {
 	win.initSystemNotifications(sysnotify.New)
 	win.initDiscord()
 	if !win.custom {
-		win.lights = newMacBridge(win.nativeRunner(), win.w.Invalidate, 42, 14) // nil off macOS
+		win.lights = newMacBridge(win.nativeRunner(), win.w.Invalidate, barDp, lightsLeftDp) // nil off macOS
 	}
 	if c := opt.Config; c.ChimeNeeds || c.ChimeDone {
 		if warn := win.ensureChime(); warn != "" {
@@ -737,7 +737,7 @@ func (win *window) frame(gtx layout.Context) error {
 	}
 	win.updatePresence()
 	win.beginStatusFrame()
-	barH, statusH, pad := gtx.Dp(42), gtx.Dp(32), gtx.Dp(8)
+	pad := 2 * gtx.Dp(termPadYDp) // the grid's padding above and below, together
 	px := gtx.Metric.PxPerSp * win.opt.Config.FontSize
 	if win.rend == nil || win.rendStale || px != win.rendPx {
 		// A DPI change (another monitor) needs glyphs at the new size.
@@ -748,25 +748,22 @@ func (win *window) frame(gtx layout.Context) error {
 	}
 	cw, ch := win.rend.CellSize()
 	size := gtx.Constraints.Max
-	bottom := max(size.Y-statusH, barH)
-	sw := win.sideWidth(gtx, size.X)
-	sideRect := image.Rect(0, barH, sw, bottom)
-	termRect := image.Rect(sw, barH, size.X, bottom)
-	if win.sideRight() {
-		sideRect = image.Rect(size.X-sw, barH, size.X, bottom)
-		termRect = image.Rect(0, barH, size.X-sw, bottom)
-	}
+	fr := layoutFrame(gtx.Dp, size, win.sideWidth(gtx, size.X), win.sideRight())
+	barH, statusH := fr.BarH, fr.StatusH
+	sideRect, sheet := fr.Side, fr.Sheet
+	termRect := sheet
 	win.side.w = sideRect.Dx() // the title bar's lead strip follows this, even if a toggle lands mid-frame
 	// The tab strip takes the top of the terminal area, before the grid and the dock panel are fitted.
 	stripRect := image.Rectangle{}
 	if win.mgr == nil || !win.mgr.Empty() {
-		if h := min(newStripMetrics(gtx.Metric.PxPerDp).Height, termRect.Dy()); h > 0 {
-			stripRect = image.Rect(termRect.Min.X, termRect.Min.Y, termRect.Max.X, termRect.Min.Y+h)
-			termRect.Min.Y += h
+		h := newStripMetrics(gtx.Metric.PxPerDp).Height
+		if band := stripBand(sheet, gtx.Dp, h); !band.Empty() {
+			stripRect = band
 		}
+		termRect.Min.Y += max(min(h, termRect.Dy()), 0)
 	}
 	win.strip.rect = stripRect
-	grid := image.Rect(termRect.Min.X+pad, termRect.Min.Y+pad/2, termRect.Max.X-pad, termRect.Max.Y-pad/2)
+	grid := termGrid(termRect, gtx.Dp)
 	win.gridMin, win.gridRect = grid.Min, grid
 	cols, rows := gridSize(grid.Dx(), grid.Dy(), cw, ch)
 
@@ -802,7 +799,7 @@ func (win *window) frame(gtx layout.Context) error {
 	// session's PTY gets the smaller grid (spec 2026-11-03 agent dock).
 	if top := win.dockFit(gtx, termRect, cw, ch, pad); top != termRect {
 		termRect = top
-		grid = image.Rect(termRect.Min.X+pad, termRect.Min.Y+pad/2, termRect.Max.X-pad, termRect.Max.Y-pad/2)
+		grid = termGrid(termRect, gtx.Dp)
 		win.gridMin, win.gridRect = grid.Min, grid
 	}
 	win.closeExitedFinalSession()
@@ -904,6 +901,7 @@ func (win *window) frame(gtx layout.Context) error {
 	}
 
 	ops := gtx.Ops
+	paint.FillShape(ops, win.ui.surf.Shell, clip.Rect{Max: size}.Op())
 
 	// Title bar (kaze's own only): toggle, mark, the empty space that moves the window, gear and caption buttons.
 	bar := gtx
@@ -936,6 +934,9 @@ func (win *window) frame(gtx layout.Context) error {
 	if len(win.side.hits.runs) > 0 {
 		win.tour.targets[tourWorkspaces] = image.Rect(sideRect.Min.X, sideRect.Min.Y+win.side.hits.list.Max.Y, sideRect.Max.X, sideRect.Max.Y)
 	}
+	// Everything the sheet holds is clipped to its rounded corners.
+	sheetClip := clip.UniformRRect(sheet, sheetRadius(sheet, gtx.Dp)).Push(ops)
+	paint.FillShape(ops, win.pal.BG, clip.Rect(sheet).Op())
 	win.drawStrip(gtx, stripRect)
 
 	if at, ok := win.docTick(gtx.Now); ok {
@@ -964,6 +965,7 @@ func (win *window) frame(gtx layout.Context) error {
 		win.drawShownDock(gtx)
 		win.drawFind(gtx, win.findPane(termRect)) // over its pane, so it takes the clicks it covers
 	}
+	sheetClip.Pop()
 	win.syncDockMember()
 	win.drawSideTip(gtx) // the rail's tooltip sits over the terminal, so after it
 

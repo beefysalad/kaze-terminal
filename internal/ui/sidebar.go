@@ -24,7 +24,7 @@ import (
 )
 
 // sidebarW is the sidebar's width in dp at 100% scale.
-const sidebarW = 260
+const sidebarW = 258
 
 // The sidebar's line heights in dp: a space, the SPACES and AGENTS headers, an agent
 // group's label and an agent row.
@@ -456,10 +456,11 @@ func (c *chrome) alertDot(gtx layout.Context, right, mid int, mk mark) int {
 type sideInk struct{ muted, needs, kind, chipLead, chipBG, tipFG, tipBG color.NRGBA }
 
 func (c *chrome) sideInk() sideInk {
-	if c.inkFor == c.th && c.inkMag == c.ansi[5] {
+	if c.inkFor == c.th && c.inkMag == c.ansi[5] && c.inkShell == c.surf.Shell {
 		return c.ink
 	}
 	th := c.th
+	th.Chrome = c.surf.Shell
 	var k sideInk
 	k.chipBG = mix(th.Chrome, th.Accent, 0.08)
 	// Muted and amber text also sit on the chip, a touch nearer the accent than the sidebar.
@@ -469,14 +470,14 @@ func (c *chrome) sideInk() sideInk {
 	k.chipLead = render.Readable(mix(th.Accent, th.ActiveFG, 0.35), k.chipBG)
 	k.tipBG = th.ToastBG
 	k.tipFG = render.Readable(th.ToastFG, th.ToastBG)
-	c.ink, c.inkFor, c.inkMag = k, th, c.ansi[5]
+	c.ink, c.inkFor, c.inkMag, c.inkShell = k, c.th, c.ansi[5], c.surf.Shell
 	return k
 }
 
 // sideTheme is the theme with the sidebar's muted and amber text nudged by sideInk.
 func (c *chrome) sideTheme() theme.Chrome {
 	th, k := c.th, c.sideInk()
-	th.Muted, th.Needs = k.muted, k.needs
+	th.Muted, th.Needs, th.Chrome = k.muted, k.needs, c.surf.Shell // the sidebar sits on the shell
 	return th
 }
 

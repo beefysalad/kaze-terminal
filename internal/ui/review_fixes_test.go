@@ -16,6 +16,7 @@ import (
 
 	"github.com/beefysalad/kaze-terminal/internal/ptyx"
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
+	"github.com/beefysalad/kaze-terminal/internal/theme"
 )
 
 // recPTY records what the shell is sent; Close ends Read and Wait.
@@ -93,6 +94,7 @@ func testWindow(t *testing.T, st *recStarter) *window {
 	km, _ := buildKeymap("windows", nil)
 	binds, _ := resolveBindings("windows", nil)
 	win := &window{w: new(app.Window), km: km, binds: binds, sels: map[tabs.TabID]*tabSel{}}
+	win.pal = theme.Default().Term // as Run does: the window is filled behind every part
 	win.mgr = tabs.NewManager(st.start, 80, 24, nil)
 	win.lc.fn = func(context.Context, string) (int, int, error) { return 0, 0, nil } // never run real git
 	t.Cleanup(win.mgr.CloseAll)

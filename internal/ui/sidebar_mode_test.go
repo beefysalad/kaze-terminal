@@ -88,17 +88,17 @@ func TestToggleWhileNarrowCyclesSavedMode(t *testing.T) {
 	win.cfgPath = filepath.Join(t.TempDir(), "config.toml")
 	var r input.Router
 	sizedFrame(t, win, &r, 500, 600)
-	if win.side.mode != sideRail || win.side.hidden || win.gridMin.X != railW+8 {
+	if win.side.mode != sideRail || win.side.hidden || win.gridMin.X != gutterDp+railW+termPadXDp {
 		t.Fatalf("500px, saved full: mode %v, hidden %v, grid x %d", win.side.mode, win.side.hidden, win.gridMin.X)
 	}
 	win.toggleSidebar()
 	sizedFrame(t, win, &r, 500, 600)
-	if win.savedSideMode() != sideRail || win.side.mode != sideRail || win.gridMin.X != railW+8 {
+	if win.savedSideMode() != sideRail || win.side.mode != sideRail || win.gridMin.X != gutterDp+railW+termPadXDp {
 		t.Fatalf("one toggle: saved %v, shown %v, grid x %d", win.savedSideMode(), win.side.mode, win.gridMin.X)
 	}
 	win.toggleSidebar()
 	sizedFrame(t, win, &r, 500, 600)
-	if win.savedSideMode() != sideHidden || win.side.mode != sideHidden || !win.side.hidden || win.gridMin.X != 8 {
+	if win.savedSideMode() != sideHidden || win.side.mode != sideHidden || !win.side.hidden || win.gridMin.X != gutterDp+termPadXDp {
 		t.Fatalf("two toggles: saved %v, shown %v, grid x %d", win.savedSideMode(), win.side.mode, win.gridMin.X)
 	}
 }

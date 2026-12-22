@@ -124,7 +124,8 @@ func (c *chrome) layoutPalette(gtx layout.Context, st palState, main image.Recta
 	ink := c.palInk()
 	h.badges = c.palBadges[:0] // reused: a seam should cost no allocations
 	defer func() { c.palBadges = h.badges }()
-	paint.FillShape(ops, tint(th.Chrome, 0x88), clip.Rect(main).Op())
+	// The whole window dims: a scrim over main alone would square off the sheet's corners.
+	paint.FillShape(ops, tint(th.Chrome, 0x88), clip.Rect{Max: gtx.Constraints.Max}.Op())
 
 	rowH, headH := gtx.Dp(palRowH), gtx.Dp(palHeadH)
 	var entries []palEntry

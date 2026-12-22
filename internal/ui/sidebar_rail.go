@@ -121,11 +121,10 @@ func (c *chrome) layoutRail(gtx layout.Context, m sideModel, st sideState, size 
 	ops, th, ink := gtx.Ops, c.sideTheme(), c.sideInk()
 	var h sideHits
 	paint.FillShape(ops, th.Chrome, clip.Rect{Max: size}.Op())
-	edge, listL, listR := size.X-1, 0, size.X-1
+	listL, listR := 0, size.X-1
 	if st.right {
-		edge, listL, listR = 0, 1, size.X
+		listL, listR = 1, size.X
 	}
-	paint.FillShape(ops, th.Border, clip.Rect(image.Rect(edge, 0, edge+1, size.Y)).Op())
 	root := clip.Rect{Max: size}.Push(ops)
 
 	pad, gap, tile := gtx.Dp(railPad), gtx.Dp(railGap), gtx.Dp(railTile)
