@@ -227,13 +227,17 @@ func TestSurfacesNeverOverlap(t *testing.T) {
 							}
 						}
 					}
-					win.openDock(a.ID, ks[3]) // a finished agent: Open in reader and Copy report
-					all("dock on a finished agent")
-					win.openDockMember(a.ID, m1.ID)
-					all("dock on a member")
-					win.showEntry(win.deckOf(a.ID), 0)
-					all("dock on a running agent")
-					win.closeDock(a.ID)
+					// The traffic lights only move the title bar: the panel's states
+					// add nothing to that run.
+					if custom {
+						win.openDock(a.ID, ks[3]) // a finished agent: Open in reader and Copy report
+						all("dock on a finished agent")
+						win.openDockMember(a.ID, m1.ID)
+						all("dock on a member")
+						win.showEntry(win.deckOf(a.ID), 0)
+						all("dock on a running agent")
+						win.closeDock(a.ID)
+					}
 					all("dock closed")
 					win.openBoard(a.ID)
 					all("board")

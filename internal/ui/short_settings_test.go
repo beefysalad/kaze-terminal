@@ -103,6 +103,9 @@ func TestShortWindowSettings(t *testing.T) {
 						}
 					}
 				}
+				if st.name != states[0].name {
+					continue // the menu is the same on every page
+				}
 				// Every menu entry shows whole at some scroll of the menu.
 				seen := map[int]bool{}
 				var menu image.Point

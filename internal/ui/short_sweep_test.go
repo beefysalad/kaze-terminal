@@ -291,6 +291,11 @@ func TestShortWindowOverlays(t *testing.T) {
 					win.closePalette()
 				}
 
+				// The tour and the popovers hang from the window, not the sidebar.
+				if mode != "full" {
+					continue
+				}
+
 				win.tour.open = true
 				win.tour.hooks = []tourHook{{Agent: "Claude Code", State: hookNeedsFix}, {Agent: "Codex", State: hookNeedsFix}}
 				for step, s := range tourSteps() {
