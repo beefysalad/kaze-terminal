@@ -2,7 +2,6 @@ package ui
 
 import (
 	"image"
-	"math"
 	"time"
 
 	"gioui.org/layout"
@@ -24,7 +23,9 @@ const motionEvery = 16 * time.Millisecond
 //
 //	at := win.motion.glide(&g, target, key, sig)  // a selection fill
 //	v := win.motion.value(&f, target)             // a number, such as a knob
-//	a := win.motion.fade(&p, shown)               // a surface's alpha
+//	a := win.motion.fade(&s.fade, shown)          // a surface's alpha (a fader)
+//	d := win.motion.dur(motion.FadeIn)            // for a motion.Presence
+//	win.motion.more(running)                      // of your own transition
 //
 // Hit rects and state change at once; only what is painted follows these.
 type motionGate struct {
@@ -198,8 +199,6 @@ func (h *sigHash) add(vs ...int) {
 }
 
 func (h *sigHash) rect(r image.Rectangle) { h.add(r.Min.X, r.Min.Y, r.Max.X, r.Max.Y) }
-
-func (h *sigHash) float(f float32) { h.add(int(math.Float32bits(f))) }
 
 func (h *sigHash) str(s string) {
 	h.add(len(s))
