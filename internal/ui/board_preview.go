@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/unit"
 
 	"github.com/beefysalad/kaze-terminal/internal/render"
 	"github.com/beefysalad/kaze-terminal/internal/subagents"
@@ -23,6 +24,9 @@ func (win *window) boardPreviewAgent() *subagents.Agent {
 	}
 	return win.subs.Get(win.board.sel)
 }
+
+// boardShortDp is the preview height under which its gaps close up.
+const boardShortDp = 220
 
 // drawBoardPreview draws the selected agent in r (mockup .ph, .acts, .pbody): its
 // state, type and time, task, session, actions, then its Activity or Report
@@ -60,7 +64,14 @@ func (win *window) drawBoardPreview(gtx layout.Context, r image.Rectangle, ink b
 	}
 
 	x0, x1 := r.Min.X+dp(18), r.Max.X-dp(18)
-	y := r.Min.Y + dp(16)
+	// A short card closes its gaps up, so the body under the buttons keeps a line.
+	gap := func(roomy, short unit.Dp) int {
+		if r.Dy() < dp(boardShortDp) {
+			return dp(short)
+		}
+		return dp(roomy)
+	}
+	y := r.Min.Y + gap(16, 8)
 
 	// Eyebrow: the state, the type in a pill, the elapsed time.
 	state, stCol := "Running", pg.accent
@@ -88,7 +99,7 @@ func (win *window) drawBoardPreview(gtx layout.Context, r image.Rectangle, ink b
 	rec(el)
 	ec, es := c.label(gtx, el, 11, pg.muted)
 	place(ops, ec, image.Pt(x, mid-es.Y/2))
-	y += pillH + dp(10)
+	y += pillH + gap(10, 4)
 
 	// The task as a title, then where it runs.
 	task := a.Task
@@ -115,7 +126,7 @@ func (win *window) drawBoardPreview(gtx layout.Context, r image.Rectangle, ink b
 		x += sz.X
 		lineH = max(lineH, sz.Y)
 	}
-	y += lineH + dp(14)
+	y += lineH + gap(14, 6)
 
 	// Actions.
 	bx := x0
@@ -136,19 +147,20 @@ func (win *window) drawBoardPreview(gtx layout.Context, r image.Rectangle, ink b
 		b.copy = button("Copy report", ink.raised, pg.text)
 		b.reader = button("Open in reader", ink.raised, pg.text)
 	}
-	y += dp(btnHDp) + dp(14)
+	y += dp(btnHDp) + gap(14, 6)
 
 	// Body on the terminal's background, as the docked panel draws it: an
 	// inner card, so the sheet-coloured parts of the panel sit right on it.
 	body := image.Rect(r.Min.X+dp(boardInsetDp), y, r.Max.X-dp(boardInsetDp), r.Max.Y-dp(boardInsetDp))
-	if body.Empty() {
+	if y >= r.Max.Y-dp(boardInsetDp) { // image.Rect would have swapped its ends
+		b.prevHits = dockHits{}
 		return
 	}
 	fillRound(gtx, body, win.pal.BG, dp(btnRadiusDp))
 	bc := c.dockColors(win.pal.BG)
 	// Activity's mode row carries its own label; the report gets one here.
-	inner := image.Rect(x0, body.Min.Y+dp(12), x1, body.Max.Y-dp(8))
-	if a.State == subagents.Done {
+	inner := image.Rect(x0, body.Min.Y+gap(12, 4), x1, body.Max.Y-gap(8, 4))
+	if a.State == subagents.Done && r.Dy() >= dp(boardShortDp) {
 		rec("Report")
 		lc, ls := c.labelW(gtx, "Report", 12, bc.muted, font.SemiBold)
 		place(ops, lc, image.Pt(x0, body.Min.Y+dp(16)))
