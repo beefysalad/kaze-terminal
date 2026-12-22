@@ -20,7 +20,7 @@ func scrolledSheet(t *testing.T, win *window, r *input.Router, size image.Point,
 }
 
 func TestSettingsCloseButtonStaysAtTheTopRight(t *testing.T) {
-	for _, size := range closeSizes {
+	for _, size := range underRace(closeSizes, closeSizes[1:2]) {
 		for i, sec := range defaultSections() {
 			win := sheetWindow(t, "midnight")
 			win.opt.Config.Motion = "off"
@@ -52,7 +52,7 @@ func TestSettingsCloseButtonStaysAtTheTopRight(t *testing.T) {
 // Nothing of the page is painted behind or beside the button once the page has
 // scrolled, and the button looks the same all the way.
 func TestSettingsNoContentUnderTheCloseButton(t *testing.T) {
-	for _, size := range closeSizes[:3] {
+	for _, size := range underRace(closeSizes[:3], closeSizes[1:2]) {
 		for i, sec := range defaultSections() {
 			win := sheetWindow(t, "washi")
 			win.opt.Config.Motion = "off"

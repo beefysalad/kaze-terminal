@@ -153,7 +153,7 @@ func TestPaletteRenders(t *testing.T) {
 // badges, a selected row), the Skills scope (groups, tiles, descriptions),
 // a narrow box and the empty list.
 func TestPaletteTextReadableAsDrawn(t *testing.T) {
-	for _, th := range theme.All() {
+	for _, th := range underRace(theme.All(), theme.All()[:2]) {
 		lowest, what := 99.0, ""
 		for _, state := range []struct {
 			text string

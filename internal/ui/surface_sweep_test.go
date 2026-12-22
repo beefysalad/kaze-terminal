@@ -184,7 +184,7 @@ func shownSurfaces(win *window, size image.Point, scale float32) []surface {
 // panel, the board and the scale.
 func TestSurfacesNeverOverlap(t *testing.T) {
 	long := "a session with a rather long name"
-	widths := []int{1000, 880, 760, 675, 600, 560, 480, 400, 330, 300}
+	widths := underRace([]int{1000, 880, 760, 675, 600, 560, 480, 400, 330, 300}, []int{1000, 675, 480, 300})
 	for _, custom := range []bool{true, false} {
 		for _, mode := range []string{"full", "rail", "hidden"} {
 			for _, side := range []string{"left", "right"} {
@@ -221,7 +221,7 @@ func TestSurfacesNeverOverlap(t *testing.T) {
 								check(state, 1, w, h)
 							}
 						}
-						for _, scale := range []float32{1.125, 1.25, 1.5, 2} {
+						for _, scale := range underRace([]float32{1.125, 1.25, 1.5, 2}, []float32{1.5}) {
 							for _, w := range []int{900, 400} {
 								check(state, scale, w, 600)
 							}

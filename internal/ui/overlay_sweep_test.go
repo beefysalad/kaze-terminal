@@ -17,7 +17,7 @@ var overlaySizes = []image.Point{
 // overlaySweep draws every size at three scales and checks what now shows.
 func overlaySweep(t *testing.T, win *window, r *input.Router, state string, now func(size image.Point) []surface) {
 	t.Helper()
-	for _, scale := range []float32{1, 1.125, 1.5} {
+	for _, scale := range underRace([]float32{1, 1.125, 1.5}, []float32{1.125}) {
 		for _, s := range overlaySizes {
 			at := fmt.Sprintf("%s %v at %v", state, s, scale)
 			scaledFrame(t, win, r, s.X, s.Y, scale)
