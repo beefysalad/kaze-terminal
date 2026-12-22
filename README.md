@@ -501,7 +501,7 @@ the window. Its menu on the left has:
 - **Agents:** shared alert choices (chimes, taskbar flash and done-toast duration), Claude usage,
   the Discord card (see Discord below), and separate setup checks for Claude Code and Codex.
 - **Shortcuts:** every shortcut with its keys and config name, grouped and searchable, and kaze's
-  command line (`kaze --workspace`, `kaze --version`, and the hook commands). Read-only for now.
+  command line (`kaze --workspace`, `kaze --version`, and the hook commands).
 - **Updates:** whether a newer kaze is out, and the update itself (see Updates below).
 - **About:** the logo, version, platform and license.
 

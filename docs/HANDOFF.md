@@ -35,8 +35,9 @@ Decisions worth keeping (all in `internal/ui` unless said otherwise):
 
 Known gaps:
 
-- Not seen running on Windows (caption buttons, drag areas, motion). The task reports record headless renders
-  and tests only, so check the Mac title bar and traffic lights on a real build too.
+- Not seen running on Windows (caption buttons, drag areas, motion). On macOS a bundled build of e8c0af0 opened,
+  stayed inside `NSApplication run`, idled at about 0% CPU and showed the traffic lights in line with the title
+  bar. Nobody has yet clicked through it or watched the motion there.
 - The README has no screenshots; the website (lander) and release screenshots still show the old look and need
   retaking (`docs/site-assets/SCREENSHOTS.md`).
 - Some tests in `cmd/kaze`, `internal/codexlaunch` and `internal/term` are timing-sensitive and can fail on a
@@ -1057,7 +1058,7 @@ setup/checklist is historical; unresolved platform checks are listed above.
 - **Copy is Ctrl+Shift+C** (Ctrl+C must stay "interrupt"). Smart Ctrl+C is a later idea, not wanted yet.
 - **Ctrl+Backspace** sends 0x08 (word delete in PSReadLine).
 - **Claude Code features left unanswered** (kitty keyboard protocol, XTVERSION, some OSCs): Claude falls back fine. Shift+Enter now aliases Alt/Option+Enter for a newline (issue #114); full kitty keyboard support remains deferred.
-- **Fonts:** JetBrains Mono is the only UI font (owner, 2026-11-05; Manrope dropped), Noto Sans JP subset bundled for Japanese (OFL); missing symbols and rare kanji come from system fonts, loaded lazily, memoized, malformed fonts skipped.
+- **Fonts:** Geist for the UI, JetBrains Mono for the terminal and code (owner, 2026-11-26; Manrope dropped 2026-11-05), Noto Sans JP subset bundled for Japanese (OFL); missing symbols and rare kanji come from system fonts, loaded lazily, memoized, malformed fonts skipped.
 - **Low-contrast text** is nudged just enough to reach 4.5:1, not forced to white (keeps dim text dim).
 - **Stable line numbers (find):** a match is stored as `screen.Evicted()` plus its row, a number that never
   changes while the line exists, so eviction only drops matches and never shifts them. Use the same pattern
