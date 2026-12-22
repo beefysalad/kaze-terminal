@@ -78,7 +78,7 @@ func TestText(t *testing.T) {
 }
 
 func TestNumber(t *testing.T) {
-	if Number != "0.50" {
-		t.Errorf("Number = %q, want 0.50", Number)
+	if Number != "0.51" {
+		t.Errorf("Number = %q, want 0.51", Number)
 	}
 }

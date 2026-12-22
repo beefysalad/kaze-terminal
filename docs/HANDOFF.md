@@ -1,8 +1,8 @@
 # kaze handoff
 
-Last updated: 2026-12-23, the Kaze bird replaces the folded K (branch feat/bird-logo), next release 0.51.
+Last updated: 2026-12-23, the Kaze bird (PR #237) replaces the folded K and ships in 0.51.
 
-## The Kaze bird (branch feat/bird-logo)
+## The Kaze bird (merged in PR #237, ships in 0.51)
 
 The logo is now a lilac bird in level flight with a rounded "kaze" wordmark, replacing the folded K everywhere.
 The owner approved it as good enough for now and does not love it, so expect another change.
