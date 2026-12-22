@@ -26,7 +26,7 @@ func TestWSListToggleOpensOneRow(t *testing.T) {
 func countText(f *runFixture, s string) int {
 	n := 0
 	for _, t := range f.win.set.texts {
-		if t == "STARTUP" {
+		if t == "Startup" {
 			break
 		}
 		if t == s {

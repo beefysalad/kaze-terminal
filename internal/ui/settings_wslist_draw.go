@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -32,9 +31,23 @@ func (p *page) wsList(r image.Rectangle, y int, w *window) int {
 		y += rowH + g.Dp(10)
 	}
 	if m.ShowSearch {
-		y = p.rows(r, y, []settingRow{{ctrls: []ctrl{{kind: ctlText, id: "ws.search", val: w.wsp.query, placeholder: "Search workspaces and tabs", width: 300, set: func(s string) { w.wsp.query = s }}}}}) + g.Dp(8)
+		scale := g.Metric.PxPerDp
+		if scale == 0 {
+			scale = 1
+		}
+		width := min(300, int(float32(r.Dx())/scale))
+		call, sz, from := p.ctrl(ctrl{kind: ctlText, id: "ws.search", val: w.wsp.query, placeholder: "Search workspaces and tabs", width: width, set: func(s string) { w.wsp.query = s }}, 0)
+		p.st.shift(from, len(p.st.controls), image.Pt(r.Min.X, y))
+		place(p.gtx.Ops, call, image.Pt(r.Min.X, y))
+		y += sz.Y + g.Dp(10)
 	}
-	for _, row := range m.Rows {
+	if len(m.Rows) == 0 {
+		return y
+	}
+	// One card of every workspace shown, a separator between two.
+	top := y
+	body := op.Record(p.gtx.Ops)
+	for k, row := range m.Rows {
 		idx := 0
 		for i, v := range w.wsp.doc.Workspaces {
 			if v.ID == row.ID {
@@ -42,36 +55,40 @@ func (p *page) wsList(r image.Rectangle, y int, w *window) int {
 				break
 			}
 		}
-		y = p.wsCard(r, y, w, row, idx) + g.Dp(8)
+		if k > 0 {
+			p.rule(r.Min.X+g.Dp(setCardPadDp), r.Max.X-g.Dp(setCardPadDp), y)
+		}
+		y = p.wsEntry(r, y, w, row, idx)
 	}
-	return y
+	content := body.Stop()
+	card := image.Rect(r.Min.X, top, r.Max.X, y)
+	p.cardFill(card)
+	content.Add(p.gtx.Ops)
+	p.st.cards = append(p.st.cards, card)
+	return y + g.Dp(8)
 }
 
-// wsCard draws one workspace as a single bordered card: a header that toggles it,
-// and when open a body with its tabs and the Edit and Delete actions. The content
-// is recorded first so the card background can be sized to it.
-func (p *page) wsCard(r image.Rectangle, top int, w *window, row wsListRow, idx int) int {
-	g, ops, col := p.gtx, p.gtx.Ops, p.col
+// wsEntry is one workspace in the card: a header that toggles it, and when open
+// its tabs and the Edit and Delete actions.
+func (p *page) wsEntry(r image.Rectangle, top int, w *window, row wsListRow, idx int) int {
+	g, ops := p.gtx, p.gtx.Ops
 	narrow := r.Dx() < g.Dp(480)
-	head := g.Dp(52)
+	head := g.Dp(rowDp)
 	if narrow {
-		head = g.Dp(96)
+		head = g.Dp(rowDp + 44)
 	}
 	header := image.Rect(r.Min.X, top, r.Max.X, top+head)
-	body := op.Record(ops)
 	p.wsHeader(r, top, row, idx, narrow, header)
 	y := header.Max.Y
 	if row.Open {
-		paint.FillShape(ops, col.line, clip.Rect(image.Rect(r.Min.X+g.Dp(1), y, r.Max.X-g.Dp(1), y+1)).Op())
-		y += g.Dp(4)
 		for _, t := range row.Tabs {
 			y = p.wsTab(r, y, t)
 		}
 	}
 	if row.Open || w.wsp.menu == row.ID {
-		x := r.Min.X + g.Dp(14)
+		x := r.Min.X + g.Dp(setCardPadDp)
 		y += g.Dp(4)
-		ids := []ctrl{{kind: ctlButton, id: "ws.edit", text: "Edit", arg: idx, ghost: true}, {kind: ctlButton, id: "ws.delete", text: "Delete", arg: idx, ghost: true}}
+		ids := []ctrl{{kind: ctlButton, id: "ws.edit", text: "Edit", arg: idx, ghost: true}, {kind: ctlButton, id: "ws.delete", text: "Delete", arg: idx, ghost: true, danger: true}}
 		if w.wsp.menu == row.ID {
 			ids = append(ids, ctrl{kind: ctlButton, id: "ws.row.startup", text: "Run at startup", arg: idx, ghost: true})
 		}
@@ -79,7 +96,7 @@ func (p *page) wsCard(r image.Rectangle, top int, w *window, row wsListRow, idx 
 		for _, k := range ids {
 			call, sz, from := p.ctrl(k, 0)
 			if x+sz.X > r.Max.X-g.Dp(10) {
-				x = r.Min.X + g.Dp(14)
+				x = r.Min.X + g.Dp(setCardPadDp)
 				y += rowH + g.Dp(6)
 			}
 			at := image.Pt(x, y)
@@ -90,45 +107,28 @@ func (p *page) wsCard(r image.Rectangle, top int, w *window, row wsListRow, idx 
 		}
 		y += rowH + g.Dp(12)
 	}
-	content := body.Stop()
-	card := image.Rect(r.Min.X, top, r.Max.X, y)
-	paint.FillShape(ops, col.card, clip.UniformRRect(card, g.Dp(7)).Op(ops))
-	stroke(ops, card, g.Dp(7), col.line)
-	content.Add(ops)
 	return y
 }
 
-// wsHeader is the always-visible row: chevron, initial tile, name and tab count,
-// member dots, the state pill and the Run and menu buttons.
+// wsHeader is the always-visible row: chevron, name and tab count, member dots,
+// the state pill and the Run and menu buttons.
 func (p *page) wsHeader(r image.Rectangle, top int, row wsListRow, idx int, narrow bool, bg image.Rectangle) {
 	g, ops, col := p.gtx, p.gtx.Ops, p.col
-	x := r.Min.X + g.Dp(12)
-	var path clip.Path
-	path.Begin(ops)
-	cx, cy := float32(x), float32(top+g.Dp(23))
+	mid := top + g.Dp(rowDp)/2
+	x := r.Min.X + g.Dp(setCardPadDp)
+	chevron := "chevright"
 	if row.Open {
-		path.MoveTo(f32.Pt(cx, cy-2))
-		path.LineTo(f32.Pt(cx+4, cy+2))
-		path.LineTo(f32.Pt(cx+8, cy-2))
-	} else {
-		path.MoveTo(f32.Pt(cx, cy-4))
-		path.LineTo(f32.Pt(cx+4, cy))
-		path.LineTo(f32.Pt(cx, cy+4))
+		chevron = "down"
 	}
-	paint.FillShape(ops, col.muted, clip.Stroke{Path: path.End(), Width: 1.5}.Op())
-	x += g.Dp(16)
-	tile := image.Rect(x, top+g.Dp(12), x+g.Dp(26), top+g.Dp(38))
-	paint.FillShape(ops, tint(col.accent, 0x30), clip.UniformRRect(tile, g.Dp(6)).Op(ops))
-	ic, is := p.text(row.Initial, 12, col.title)
-	place(ops, ic, image.Pt(tile.Min.X+(tile.Dx()-is.X)/2, tile.Min.Y+(tile.Dy()-is.Y)/2))
-	x = tile.Max.X + g.Dp(10)
-	right := r.Max.X - g.Dp(10)
-	left := r.Min.X + g.Dp(10)
+	p.c.icon(g, chevron, image.Rect(x, mid-g.Dp(6), x+g.Dp(12), mid+g.Dp(6)), col.muted)
+	x += g.Dp(22)
+	right := r.Max.X - g.Dp(setCardPadDp)
+	left := x
 	button := func(k ctrl) {
 		call, sz, from := p.ctrl(k, 0)
-		at := image.Pt(right-sz.X, top+(g.Dp(52)-sz.Y)/2)
+		at := image.Pt(right-sz.X, mid-sz.Y/2)
 		if narrow {
-			at = image.Pt(left, top+g.Dp(52)+(g.Dp(40)-sz.Y)/2)
+			at = image.Pt(left, top+g.Dp(rowDp)+(g.Dp(44)-sz.Y)/2-g.Dp(4))
 			left += sz.X + g.Dp(8)
 		}
 		p.st.shift(from, len(p.st.controls), at)
@@ -140,34 +140,35 @@ func (p *page) wsHeader(r image.Rectangle, top int, row wsListRow, idx int, narr
 	if narrow {
 		button(run)
 		button(menu)
+		right = r.Max.X - g.Dp(setCardPadDp)
 	} else {
 		button(menu)
 		button(run)
+		right -= g.Dp(8)
 	}
 	pc, ps := p.pill(row.State, row.Tone)
-	py := top + (g.Dp(52)-ps.Y)/2
+	py := mid - ps.Y/2
 	if narrow {
-		py = top + g.Dp(52) + (g.Dp(40)-ps.Y)/2
-		right = r.Max.X - g.Dp(10)
+		py = top + g.Dp(rowDp) + (g.Dp(44)-ps.Y)/2 - g.Dp(4)
 	}
 	place(ops, pc, image.Pt(right-ps.X, py))
-	right -= ps.X + g.Dp(10)
+	right -= ps.X + g.Dp(12)
 	if narrow {
-		right = r.Max.X - g.Dp(12)
+		right = r.Max.X - g.Dp(setCardPadDp)
 	} else {
 		for _, dot := range row.Dots {
 			right -= g.Dp(9)
-			paint.FillShape(ops, p.c.memberColor(dot), clip.Ellipse(image.Rect(right, top+g.Dp(23), right+g.Dp(5), top+g.Dp(28))).Op(ops))
+			paint.FillShape(ops, p.c.memberColor(dot), clip.Ellipse(image.Rect(right, mid-g.Dp(3), right+g.Dp(5), mid+g.Dp(2))).Op(ops))
 		}
 	}
-	nc, ns := p.textW(p.fitSans(row.Name, 13, max(1, right-x), font.SemiBold), 13, col.title, font.SemiBold)
-	place(ops, nc, image.Pt(x, top+g.Dp(9)))
+	nc, ns := p.textW(p.fitSans(row.Name, 13.5, max(1, right-x), font.SemiBold), 13.5, col.title, font.SemiBold)
 	sub := row.Sub
 	if row.Titles != "" {
 		sub += " · " + row.Titles
 	}
-	sc, _ := p.text(p.fitSans(sub, 11, max(1, right-x), font.Normal), 11, col.muted)
-	place(ops, sc, image.Pt(x, top+g.Dp(10)+ns.Y))
+	sc, ss := p.text(p.fitSans(sub, 12, max(1, right-x), font.Normal), 12, col.muted)
+	place(ops, nc, image.Pt(x, mid-(ns.Y+ss.Y)/2))
+	place(ops, sc, image.Pt(x, mid-(ns.Y+ss.Y)/2+ns.Y))
 	p.hit(ctlButton, bg, "ws.toggle", idx, false)
 }
 
@@ -177,7 +178,7 @@ func (p *page) wsHeader(r image.Rectangle, top int, row wsListRow, idx int, narr
 func (p *page) wsTab(r image.Rectangle, y int, t wsListTab) int {
 	g, ops, col := p.gtx, p.gtx.Ops, p.col
 	top := y + g.Dp(6)
-	barX := r.Min.X + g.Dp(14)
+	barX := r.Min.X + g.Dp(setCardPadDp+2)
 	x := barX + g.Dp(13)
 	room := max(r.Max.X-g.Dp(14)-x, 1)
 	y = top
@@ -200,15 +201,15 @@ func (p *page) wsTab(r image.Rectangle, y int, t wsListTab) int {
 		moreW = moreS.X + gap
 	}
 	cmd := p.fitEndMono(t.Cmd, 11, max(room-2*chipPad-moreW, 1))
-	_, cs := p.mono(cmd, 11, col.accent)
+	_, cs := p.mono(cmd, 11, p.k().code)
 	chipW := cs.X + 2*chipPad
 	_, fs := p.mono("M", 11.5, col.muted)
 	lineH := max(fs.Y, cs.Y+g.Dp(4))
 
 	drawChip := func(cx, cy int) int {
 		chip := image.Rect(cx, cy, cx+chipW, cy+lineH)
-		stroke(ops, chip, g.Dp(4), col.line)
-		call, sz := p.mono(cmd, 11, col.accent)
+		paint.FillShape(ops, p.k().track, clip.UniformRRect(chip, g.Dp(6)).Op(ops))
+		call, sz := p.mono(cmd, 11, p.k().code)
 		place(ops, call, image.Pt(cx+chipPad, cy+(lineH-sz.Y)/2))
 		cx += chipW + gap
 		if t.More != "" {

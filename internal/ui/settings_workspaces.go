@@ -160,7 +160,7 @@ func (win *window) listRows() (rows []settingRow) {
 		row := settingRow{label: w.Name, lines: []string{sub}, pill: state, tone: tone, newCard: true, ctrls: []ctrl{
 			{kind: ctlButton, id: "ws.run", text: run, arg: i, strong: strong},
 			{kind: ctlButton, id: "ws.edit", text: "Edit", arg: i, ghost: true},
-			{kind: ctlButton, id: "ws.delete", text: "Delete", arg: i, ghost: true},
+			{kind: ctlButton, id: "ws.delete", text: "Delete", arg: i, ghost: true, danger: true},
 		}}
 		for _, t := range w.Tabs {
 			row.members = append(row.members, win.listMember(t))
@@ -474,9 +474,9 @@ func (win *window) editorParts(d *wsDraft) wsEditor {
 	}
 	rows := []settingRow{
 		{label: cleanText(name), ctrls: []ctrl{
-			{kind: ctlButton, id: tid("up"), text: "↑", dead: i == 0},
-			{kind: ctlButton, id: tid("down"), text: "↓", dead: i == len(d.tabs)-1},
-			{kind: ctlButton, id: tid("rm"), text: "Remove", dead: len(d.tabs) == 1},
+			{kind: ctlButton, id: tid("up"), icon: "chevup", dead: i == 0},
+			{kind: ctlButton, id: tid("down"), icon: "down", dead: i == len(d.tabs)-1},
+			{kind: ctlButton, id: tid("rm"), text: "Remove", dead: len(d.tabs) == 1, danger: true},
 		}},
 		{label: "Title", ctrls: []ctrl{{kind: ctlText, id: tid("title"), val: t.title, placeholder: "api", err: errs.of(k, "title"), width: 260,
 			set: func(s string) { tab(func(t *wsDraftTab) { t.title = s }) }}}},
@@ -501,7 +501,7 @@ func (win *window) editorParts(d *wsDraft) wsEditor {
 						t.cmds[j].text = s
 					}
 				}},
-			{kind: ctlButton, id: fmt.Sprintf("ws.cmd.%d.rm", ck), text: "×"},
+			{kind: ctlButton, id: fmt.Sprintf("ws.cmd.%d.rm", ck), icon: "close"},
 		}})
 	}
 	rows = append(rows, previewRow(kind, win.opt.Shell, t, len(t.cmds) < workspaces.MaxCommands, tid("addcmd")))
@@ -967,7 +967,7 @@ func wsDialogBox(win *window) *dialogBox {
 			lines: []string{"Tabs that are running keep running."},
 			buttons: []ctrl{
 				{kind: ctlButton, id: "ws.del.cancel", text: "Cancel"},
-				{kind: ctlButton, id: "ws.del.ok", text: "Delete", strong: true},
+				{kind: ctlButton, id: "ws.del.ok", text: "Delete", strong: true, danger: true},
 			},
 		}
 	case wsStaleDialog:
@@ -989,7 +989,7 @@ func wsDialogBox(win *window) *dialogBox {
 			title: "Save your changes?", lines: lines,
 			buttons: []ctrl{
 				{kind: ctlButton, id: "ws.leave.keep", text: "Keep editing"},
-				{kind: ctlButton, id: "ws.leave.discard", text: "Discard"},
+				{kind: ctlButton, id: "ws.leave.discard", text: "Discard", danger: true},
 				{kind: ctlButton, id: "ws.leave.save", text: "Save", strong: true, dead: !valid},
 			},
 		}

@@ -4,6 +4,7 @@ import (
 	"image"
 	"strings"
 
+	"gioui.org/font"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 )
@@ -55,9 +56,12 @@ func wsDraw(p *page, r image.Rectangle, win *window) int {
 				texts++
 				continue
 			}
-			if k.kind == ctlButton {
-				_, sz := p.c.label(gtx, k.text, 12, p.col.fg)
-				fixed += sz.X + 2*gtx.Dp(12)
+			switch {
+			case k.kind == ctlButton && k.icon != "":
+				fixed += gtx.Dp(btnHeightDp)
+			case k.kind == ctlButton:
+				_, sz := p.c.labelW(gtx, k.text, 12.5, p.col.fg, font.SemiBold)
+				fixed += sz.X + 2*gtx.Dp(14)
 			}
 		}
 		if texts == 0 {
@@ -89,15 +93,14 @@ func wsDraw(p *page, r image.Rectangle, win *window) int {
 // where it ends. A click on an item selects that tab (ws.sel, arg = its key).
 func (p *page) wsTabList(r image.Rectangle, d *wsDraft, errs wsErrors, win *window) int {
 	gtx, ops, col := p.gtx, p.gtx.Ops, p.col
-	paint.FillShape(ops, col.line, clip.Rect(image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+1)).Op())
-	y := r.Min.Y + gtx.Dp(8)
+	y := r.Min.Y
 	itemH, pad, dot := gtx.Dp(44), gtx.Dp(10), gtx.Dp(9)
 	win.wsp.flagged = win.wsp.flagged[:0]
 	for _, t := range d.tabs {
 		item := image.Rect(r.Min.X, y, r.Max.X, y+itemH)
 		sel := t.key == d.sel
 		if sel {
-			paint.FillShape(ops, tint(col.accent, 0x26), clip.UniformRRect(item, gtx.Dp(7)).Op(ops))
+			paint.FillShape(ops, col.raised, clip.UniformRRect(item, gtx.Dp(10)).Op(ops))
 		}
 		mid := item.Min.Y + itemH/2
 		dx := item.Min.X + pad
@@ -120,7 +123,7 @@ func (p *page) wsTabList(r image.Rectangle, d *wsDraft, errs wsErrors, win *wind
 		cl := clip.Rect(image.Rect(tx, item.Min.Y, max(right, tx), item.Max.Y)).Push(ops)
 		call, size := p.text(cleanText(name), 13, fg)
 		place(ops, call, image.Pt(tx, mid-gtx.Dp(8)-size.Y/2))
-		call, size = p.text(commandCount(t), 11, col.dim)
+		call, size = p.text(commandCount(t), 11, col.muted)
 		place(ops, call, image.Pt(tx, mid+gtx.Dp(9)-size.Y/2))
 		cl.Pop()
 		p.hit(ctlButton, item, "ws.sel", t.key, false)
