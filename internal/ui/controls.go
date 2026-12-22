@@ -46,12 +46,14 @@ type ctrl struct {
 	selected        int // segmented
 	min, max, value int // stepper
 	theme           theme.Theme
-	current         bool // swatch: the theme in use, ringed
-	arg             int  // button, swatch, color
-	dead            bool // button: drawn dim and does nothing (Save while the draft is invalid)
-	ghost           bool // button: an outline only, for quiet actions
-	solid           bool // button: filled with the title colour, for the one main action
-	cursorChips     bool // segmented: options drawn as cursor-shape chips instead of words
+	current         bool   // swatch: the theme in use, ringed
+	arg             int    // button, swatch, color
+	dead            bool   // button: drawn dim and does nothing (Save while the draft is invalid)
+	ghost           bool   // button: a quiet action
+	icon            string // button: a drawn icon instead of words (see chrome.icon)
+	solid           bool   // button: filled with the title colour, for the one main action
+	danger          bool   // button: removes or discards something
+	cursorChips     bool   // segmented: options drawn as cursor-shape chips instead of words
 
 	// Text field: val is its value, placed in the editor when the field first shows
 	// and again whenever the row passes a different one; set gets every edit.
@@ -102,12 +104,16 @@ func (p *page) ctrl(k ctrl, w int) (op.CallOp, image.Point, int) {
 	return m.Stop(), size, from
 }
 
-// hit records a clickable area; the focused one gets a 1px accent ring.
+// hit records a clickable area; the focused one gets an accent ring.
 func (p *page) hit(kind ctrlKind, r image.Rectangle, id string, arg int, dead bool) {
 	// A field with the keyboard shows it with its own accent border instead.
 	if len(p.st.controls) == p.st.focus && !p.st.pointerFocus && (kind != ctlText || id != p.st.editing) {
 		g := p.gtx.Dp(2)
-		stroke(p.gtx.Ops, r.Inset(-g), p.gtx.Dp(9), p.col.accent)
+		rad := p.gtx.Dp(12)
+		if kind == ctlToggle {
+			rad = r.Dy()/2 + g
+		}
+		stroke(p.gtx.Ops, r.Inset(-g), rad, p.col.accent)
 	}
 	p.st.controls = append(p.st.controls, control{kind: kind, rect: r, id: id, arg: arg, dead: dead})
 }
@@ -117,37 +123,59 @@ func stroke(ops *op.Ops, r image.Rectangle, radius int, col color.NRGBA) {
 	paint.FillShape(ops, col, clip.Stroke{Path: clip.UniformRRect(r, radius).Path(ops), Width: 1}.Op())
 }
 
-// button draws k at least w pixels wide (0 for its natural width).
-func (p *page) button(k ctrl, w int) image.Point {
-	gtx, ops, col := p.gtx, p.gtx.Ops, p.col
-	fg := col.title
+const (
+	btnHeightDp = 32
+	btnRadius10 = 10
+)
+
+// buttonInk is k's fill and label colours.
+func (p *page) buttonInk(k ctrl) pillInk {
+	ink := p.k()
 	switch {
+	case k.dead && k.strong:
+		return ink.deadPrimary
 	case k.dead:
-		fg = col.dim
+		return ink.dead
+	case k.danger:
+		return ink.danger
 	case k.strong:
-		fg = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+		return ink.primary
 	case k.solid:
-		fg = col.bg
+		return ink.solid
+	case p.onPop:
+		return ink.onPop
 	}
-	call, size := p.textW(k.text, 12.5, fg, font.SemiBold)
-	r := image.Rect(0, 0, max(size.X+2*gtx.Dp(14), w), gtx.Dp(30))
-	radius := gtx.Dp(8)
-	switch {
-	case k.strong && k.dead:
-		paint.FillShape(ops, tint(col.accent, 0x40), clip.UniformRRect(r, radius).Op(ops))
-	case k.strong:
-		paint.FillShape(ops, col.accent, clip.UniformRRect(r, radius).Op(ops))
-	case k.solid:
-		paint.FillShape(ops, col.title, clip.UniformRRect(r, radius).Op(ops))
-	case k.ghost:
-		stroke(ops, r, radius, col.line2)
-	default:
-		paint.FillShape(ops, col.raised, clip.UniformRRect(r, radius).Op(ops))
-		stroke(ops, r, radius, col.line2)
+	return ink.plain
+}
+
+// button draws k at least w pixels wide (0 for its natural width): words, or a
+// drawn icon in a square.
+func (p *page) button(k ctrl, w int) image.Point {
+	gtx, ops := p.gtx, p.gtx.Ops
+	ink := p.buttonInk(k)
+	var call op.CallOp
+	var size image.Point
+	h := gtx.Dp(btnHeightDp)
+	natural := h
+	if k.icon == "" {
+		call, size = p.textW(k.text, 12.5, ink.text, font.SemiBold)
+		natural = size.X + 2*gtx.Dp(14)
 	}
-	place(ops, call, image.Pt((r.Dx()-size.X)/2, (r.Dy()-size.Y)/2))
+	r := image.Rect(0, 0, max(natural, w), h)
+	paint.FillShape(ops, ink.fill, clip.UniformRRect(r, gtx.Dp(btnRadius10)).Op(ops))
+	if k.icon == "" {
+		place(ops, call, image.Pt((r.Dx()-size.X)/2, (r.Dy()-size.Y)/2))
+	} else {
+		p.c.icon(gtx, k.icon, centred(r, gtx.Dp(14)), ink.text)
+	}
 	p.hit(ctlButton, r, k.id, k.arg, k.dead)
 	return r.Size()
+}
+
+// centred is a square of side s in the middle of r.
+func centred(r image.Rectangle, s int) image.Rectangle {
+	at := r.Min.Add(r.Size().Sub(image.Pt(s, s)).Div(2))
+	return image.Rectangle{Min: at, Max: at.Add(image.Pt(s, s))}
 }
 
 // colorChip is one recipe color in the current theme; the chosen one is ringed.
@@ -155,10 +183,10 @@ func (p *page) colorChip(k ctrl) image.Point {
 	gtx, ops := p.gtx, p.gtx.Ops
 	s, g := gtx.Dp(18), gtx.Dp(3)
 	r := image.Rect(g, g, g+s, g+s)
-	paint.FillShape(ops, p.c.memberColor(k.text), clip.UniformRRect(r, gtx.Dp(4)).Op(ops))
+	paint.FillShape(ops, p.c.memberColor(k.text), clip.UniformRRect(r, gtx.Dp(6)).Op(ops))
 	outer := r.Inset(-g)
 	if k.on {
-		paint.FillShape(ops, p.col.title, clip.Stroke{Path: clip.UniformRRect(outer, gtx.Dp(6)).Path(ops), Width: float32(gtx.Dp(2))}.Op())
+		paint.FillShape(ops, p.col.title, clip.Stroke{Path: clip.UniformRRect(outer, gtx.Dp(8)).Path(ops), Width: float32(gtx.Dp(2))}.Op())
 	}
 	p.hit(ctlColor, outer, k.id, k.arg, false)
 	return outer.Max
@@ -166,18 +194,34 @@ func (p *page) colorChip(k ctrl) image.Point {
 
 func (p *page) toggle(k ctrl) image.Point {
 	gtx, ops := p.gtx, p.gtx.Ops
-	w, h, d, in := gtx.Dp(38), gtx.Dp(22), gtx.Dp(16), gtx.Dp(3)
+	w, h, d, in := gtx.Dp(40), gtx.Dp(24), gtx.Dp(18), gtx.Dp(3)
 	r := image.Rect(0, 0, w, h)
 	white := color.NRGBA{R: 0xf2, G: 0xf3, B: 0xf7, A: 0xff}
-	track, knob, x, arg := p.col.line2, white, in, 1
+	track, x, arg := p.k().toggleOff, in, 1
 	if k.on {
 		track, x, arg = p.col.accent, w-in-d, 0
 	}
 	paint.FillShape(ops, track, clip.UniformRRect(r, h/2).Op(ops))
 	y := (h - d) / 2
-	paint.FillShape(ops, knob, clip.Ellipse(image.Rect(x, y, x+d, y+d)).Op(ops))
+	knob := image.Rect(x, y, x+d, y+d) // Task 7 glides this.
+	paint.FillShape(ops, white, clip.Ellipse(knob).Op(ops))
 	p.hit(ctlToggle, r, k.id, arg, false)
 	return r.Size()
+}
+
+const (
+	segOuterDp, segInnerDp = 11, 8
+	segPadDp, segCellDp    = 3, 28
+)
+
+// segment fills a segmented control's trough and its selected cell; Task 7
+// glides the cell.
+func (p *page) segment(outer, on image.Rectangle) {
+	gtx, ops := p.gtx, p.gtx.Ops
+	paint.FillShape(ops, p.k().track, clip.UniformRRect(outer, gtx.Dp(segOuterDp)).Op(ops))
+	if !on.Empty() {
+		paint.FillShape(ops, p.k().sel, clip.UniformRRect(on, gtx.Dp(segInnerDp)).Op(ops))
+	}
 }
 
 func (p *page) segmented(k ctrl) image.Point {
@@ -185,32 +229,42 @@ func (p *page) segmented(k ctrl) image.Point {
 		return p.cursorChips(k)
 	}
 	gtx, ops := p.gtx, p.gtx.Ops
-	padX, in, h := gtx.Dp(12), gtx.Dp(3), gtx.Dp(32)
+	padX, in, h := gtx.Dp(12), gtx.Dp(segPadDp), gtx.Dp(segCellDp)
 	type opt struct {
 		call op.CallOp
 		size image.Point
 		r    image.Rectangle
 	}
 	opts := make([]opt, 0, len(k.options))
-	x := in
+	widest := gtx.Dp(64)
 	for i, o := range k.options {
-		fg, w := p.col.muted, font.Medium
+		fg := p.k().segOff
 		if i == k.selected {
-			fg = p.col.title
+			fg = p.k().segOn
 		}
-		call, size := p.textW(o, 12, fg, w)
-		r := image.Rect(x, in, x+size.X+2*padX, h-in)
-		opts = append(opts, opt{call, size, r})
-		x = r.Max.X + gtx.Dp(2)
+		call, size := p.textW(o, 12, fg, font.Medium)
+		opts = append(opts, opt{call: call, size: size})
+		widest = max(widest, size.X+2*padX)
 	}
-	outer := image.Rect(0, 0, x-gtx.Dp(2)+in, h)
-	paint.FillShape(ops, p.col.nav, clip.UniformRRect(outer, gtx.Dp(9)).Op(ops))
-	stroke(ops, outer, gtx.Dp(9), p.col.line2)
-	if k.selected >= 0 && k.selected < len(opts) {
-		paint.FillShape(ops, mix(p.col.raised, p.col.title, 0.08), clip.UniformRRect(opts[k.selected].r, gtx.Dp(6)).Op(ops))
+	// Cells are of one width, unless the row is too narrow for that.
+	even := p.room == 0 || widest*len(opts)+2*in <= p.room
+	x := in
+	var on image.Rectangle
+	for i := range opts {
+		w := widest
+		if !even {
+			w = opts[i].size.X + 2*padX
+		}
+		opts[i].r = image.Rect(x, in, x+w, in+h)
+		if i == k.selected {
+			on = opts[i].r
+		}
+		x += w
 	}
+	outer := image.Rect(0, 0, x+in, h+2*in)
+	p.segment(outer, on)
 	for i, o := range opts {
-		place(ops, o.call, image.Pt(o.r.Min.X+padX, o.r.Min.Y+(o.r.Dy()-o.size.Y)/2))
+		place(ops, o.call, o.r.Min.Add(o.r.Size().Sub(o.size).Div(2)))
 		p.hit(ctlSegmented, o.r, k.id, i, false)
 	}
 	return outer.Size()
@@ -218,53 +272,59 @@ func (p *page) segmented(k ctrl) image.Point {
 
 func (p *page) stepper(k ctrl) image.Point {
 	gtx, ops := p.gtx, p.gtx.Ops
-	cell, h := gtx.Dp(32), gtx.Dp(32)
-	vc, vs := p.mono(strconv.Itoa(k.value), 12.5, p.col.title)
-	valW := vs.X + gtx.Dp(22)
-	outer := image.Rect(0, 0, 2*cell+valW, h)
-	paint.FillShape(ops, p.col.nav, clip.UniformRRect(outer, gtx.Dp(9)).Op(ops))
-	stroke(ops, outer, gtx.Dp(9), p.col.line2)
-	place(ops, vc, image.Pt(cell+(valW-vs.X)/2, (h-vs.Y)/2))
+	cell := gtx.Dp(34)
+	vc, vs := p.mono(strconv.Itoa(k.value), 12.5, p.k().fieldInk)
+	valW := max(gtx.Dp(30), vs.X+gtx.Dp(8))
+	outer := image.Rect(0, 0, 2*cell+valW, cell)
+	paint.FillShape(ops, p.k().track, clip.UniformRRect(outer, gtx.Dp(segOuterDp)).Op(ops))
+	place(ops, vc, image.Pt(cell+(valW-vs.X)/2, (cell-vs.Y)/2))
 	ends := []struct {
-		glyph string
-		r     image.Rectangle
-		to    int
-		dead  bool
+		icon string
+		r    image.Rectangle
+		to   int
+		dead bool
 	}{
-		{"−", image.Rect(0, 0, cell, h), k.value - 1, k.value <= k.min},
-		{"+", image.Rect(cell+valW, 0, outer.Max.X, h), k.value + 1, k.value >= k.max},
+		{"minus", image.Rect(0, 0, cell, cell), k.value - 1, k.value <= k.min},
+		{"plus", image.Rect(cell+valW, 0, outer.Max.X, cell), k.value + 1, k.value >= k.max},
 	}
 	for _, e := range ends {
-		fg := p.col.fg
+		fg := p.k().fieldInk
 		if e.dead {
-			fg = p.col.dim
+			fg = mix(p.k().track, p.k().segOff, 0.5)
 		}
-		call, size := p.textW(e.glyph, 15, fg, font.Medium)
-		place(ops, call, e.r.Min.Add(image.Pt((cell-size.X)/2, (h-size.Y)/2)))
+		p.c.icon(gtx, e.icon, centred(e.r, gtx.Dp(14)), fg)
 		p.hit(ctlStepper, e.r, k.id, e.to, e.dead)
 	}
 	return outer.Size()
 }
 
-// swatch draws a theme as a card: a small terminal in its own colors, then
-// its name and a radio dot; the theme in use gets the accent ring.
+// swatch draws a theme as a card: a small terminal in its own colors, then its
+// name; the theme in use gets the accent ring.
 func (p *page) swatch(k ctrl, w int) image.Point {
 	gtx, ops, t, col := p.gtx, p.gtx.Ops, k.theme, p.col
-	pad := gtx.Dp(8)
-	shotH := gtx.Dp(62)
-	shot := image.Rect(pad, pad, w-pad, pad+shotH)
-	paint.FillShape(ops, t.Term.BG, clip.UniformRRect(shot, gtx.Dp(6)).Op(ops))
+	pad := gtx.Dp(6)
+	shot := image.Rect(pad, pad, w-pad, pad+gtx.Dp(50))
+	nc, ns := p.textW(t.Name, 12.5, col.title, font.SemiBold)
+	nameY := shot.Max.Y + gtx.Dp(6)
+	r := image.Rect(0, 0, w, nameY+ns.Y+gtx.Dp(8))
+	rad := gtx.Dp(12)
+	ring, width := col.line2, max(gtx.Dp(1), 1)
+	if k.current {
+		ring, width = col.accent, gtx.Dp(2)
+	}
+	paint.FillShape(ops, ring, clip.UniformRRect(r, rad).Op(ops))
+	paint.FillShape(ops, col.bg, clip.UniformRRect(r.Inset(width), rad-width).Op(ops))
+	paint.FillShape(ops, t.Term.BG, clip.UniformRRect(shot, gtx.Dp(8)).Op(ops))
 	lines := [][]any{
 		{t.UI.Accent, "~/todo-api ", t.Term.ANSI[2], "main"},
 		{t.Term.FG, "> make"},
-		{t.Term.FG, "ok api 0.21s"},
 		{t.Term.ANSI[3], "warn ", t.Term.FG, "1 left"},
 	}
 	ly := shot.Min.Y + gtx.Dp(6)
 	for _, l := range lines {
 		x, h := shot.Min.X+gtx.Dp(7), 0
 		for i := 0; i+1 < len(l); i += 2 {
-			call, sz := p.c.label(gtx, l[i+1].(string), 8, l[i].(color.NRGBA))
+			call, sz := p.c.labelMono(gtx, l[i+1].(string), 8, l[i].(color.NRGBA))
 			if x+sz.X <= shot.Max.X-gtx.Dp(4) {
 				place(ops, call, image.Pt(x, ly))
 			}
@@ -273,22 +333,7 @@ func (p *page) swatch(k ctrl, w int) image.Point {
 		}
 		ly += h
 	}
-	nc, ns := p.textW(t.Name, 12.5, col.title, font.SemiBold)
-	nameY := shot.Max.Y + gtx.Dp(8)
-	place(ops, nc, image.Pt(pad+gtx.Dp(2), nameY))
-	d := gtx.Dp(14)
-	dot := image.Rect(w-pad-d, nameY+(ns.Y-d)/2, w-pad, nameY+(ns.Y-d)/2+d)
-	r := image.Rect(0, 0, w, nameY+ns.Y+pad+gtx.Dp(2))
-	if k.current {
-		paint.FillShape(ops, col.accent, clip.Ellipse(dot).Op(ops))
-		in := dot.Inset(gtx.Dp(4))
-		paint.FillShape(ops, color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}, clip.Ellipse(in).Op(ops))
-		paint.FillShape(ops, tint(col.accent, 0x30), clip.Stroke{Path: clip.UniformRRect(r.Inset(-gtx.Dp(2)), gtx.Dp(12)).Path(ops), Width: float32(gtx.Dp(3))}.Op())
-		stroke(ops, r, gtx.Dp(10), col.accent)
-	} else {
-		paint.FillShape(ops, col.line2, clip.Stroke{Path: clip.Ellipse(dot).Path(ops), Width: float32(max(gtx.Dp(1), 1)) * 1.5}.Op())
-		stroke(ops, r, gtx.Dp(10), col.line2)
-	}
+	place(ops, nc, image.Pt(pad+gtx.Dp(4), nameY))
 	p.hit(ctlSwatch, r, k.id, k.arg, false)
 	return r.Size()
 }
@@ -344,28 +389,29 @@ func (p *page) textField(k ctrl) image.Point {
 	if w <= 0 {
 		w = fieldWidth
 	}
-	pad, h, radius := gtx.Dp(8), gtx.Dp(26), gtx.Dp(6)
+	pad, h, radius := gtx.Dp(10), gtx.Dp(btnHeightDp), gtx.Dp(btnRadius10)
 	box := image.Rect(0, 0, gtx.Dp(unit.Dp(w)), h)
-	paint.FillShape(ops, col.nav, clip.UniformRRect(box, radius).Op(ops))
-	border := col.line
 	if s.editing == k.id {
-		border = col.accent
+		ring := gtx.Dp(2)
+		paint.FillShape(ops, col.accent, clip.UniformRRect(box, radius).Op(ops))
+		paint.FillShape(ops, p.k().track, clip.UniformRRect(box.Inset(ring), radius-ring).Op(ops))
+	} else {
+		paint.FillShape(ops, p.k().track, clip.UniformRRect(box, radius).Op(ops))
 	}
-	stroke(ops, box, radius, border)
 
 	if p.fieldH == 0 {
-		_, line := p.c.label(gtx, "Ag", 12, col.fg)
+		_, line := p.c.label(gtx, "Ag", 12, p.k().fieldInk)
 		p.fieldH = line.Y
 	}
 	at := image.Pt(pad, (h-p.fieldH)/2)
 	if f.ed.Len() == 0 && k.placeholder != "" {
-		call, _ := p.text(k.placeholder, 12, col.dim)
+		call, _ := p.text(k.placeholder, 12, p.k().placeholder)
 		place(ops, call, at)
 	}
 	eg := gtx
 	eg.Constraints = layout.Exact(image.Pt(max(box.Dx()-2*pad, 1), p.fieldH))
 	fg := op.Record(ops)
-	paint.ColorOp{Color: col.fg}.Add(ops)
+	paint.ColorOp{Color: p.k().fieldInk}.Add(ops)
 	fgc := fg.Stop()
 	sel := op.Record(ops)
 	paint.ColorOp{Color: tint(col.accent, 0x55)}.Add(ops)
@@ -385,7 +431,7 @@ func (p *page) textField(k ctrl) image.Point {
 	if k.err != "" {
 		y := h + gtx.Dp(3)
 		for _, line := range p.wrap(k.err, 11, box.Dx()) {
-			call, es := p.text(line, 11, col.err)
+			call, es := p.text(line, 11, p.k().err)
 			place(ops, call, image.Pt(0, y))
 			y += es.Y
 		}
@@ -494,29 +540,30 @@ func (win *window) fieldKey(gtx layout.Context, f *textField, e key.Event) bool 
 	return false
 }
 
-// cursorChips draws a segmented choice of cursor shapes as chips, each an "a"
-// with the shape after it; the chosen one gets the accent ring.
+// cursorChips draws a segmented choice of cursor shapes, each cell an "a" with
+// the shape after it.
 func (p *page) cursorChips(k ctrl) image.Point {
 	gtx, ops, col := p.gtx, p.gtx.Ops, p.col
-	w, h, gap := gtx.Dp(46), gtx.Dp(34), gtx.Dp(8)
-	x := 0
+	w, h, in := gtx.Dp(46), gtx.Dp(segCellDp), gtx.Dp(segPadDp)
+	cell := func(i int) image.Rectangle { return image.Rect(in+i*w, in, in+(i+1)*w, in+h) }
+	outer := image.Rect(0, 0, 2*in+len(k.options)*w, h+2*in)
+	var on image.Rectangle
+	if k.selected >= 0 && k.selected < len(k.options) {
+		on = cell(k.selected)
+	}
+	p.segment(outer, on)
 	for i, o := range k.options {
-		r := image.Rect(x, 0, x+w, h)
-		radius := gtx.Dp(8)
-		paint.FillShape(ops, col.nav, clip.UniformRRect(r, radius).Op(ops))
+		r := cell(i)
+		fg := p.k().segOff
 		if i == k.selected {
-			paint.FillShape(ops, tint(col.accent, 0x30), clip.Stroke{Path: clip.UniformRRect(r.Inset(-gtx.Dp(2)), radius+gtx.Dp(2)).Path(ops), Width: float32(gtx.Dp(3))}.Op())
-			stroke(ops, r, radius, col.accent)
-		} else {
-			stroke(ops, r, radius, col.line2)
+			fg = p.k().segOn
 		}
-		ac, as := p.mono("a", 12, col.title)
+		ac, as := p.mono("a", 12, fg)
 		p.st.texts = append(p.st.texts, o)
 		cw, ch := gtx.Dp(7), gtx.Dp(14)
-		total := as.X + gtx.Dp(1) + cw
-		ax := r.Min.X + (w-total)/2
-		place(ops, ac, image.Pt(ax, (h-as.Y)/2))
-		cx, cy := ax+as.X+gtx.Dp(1), (h-ch)/2
+		ax := r.Min.X + (w-(as.X+gtx.Dp(1)+cw))/2
+		place(ops, ac, image.Pt(ax, r.Min.Y+(h-as.Y)/2))
+		cx, cy := ax+as.X+gtx.Dp(1), r.Min.Y+(h-ch)/2
 		cur := image.Rect(cx, cy, cx+cw, cy+ch)
 		switch i {
 		case 1:
@@ -526,7 +573,6 @@ func (p *page) cursorChips(k ctrl) image.Point {
 		}
 		paint.FillShape(ops, col.accent, clip.Rect(cur).Op())
 		p.hit(ctlSegmented, r, k.id, i, false)
-		x += w + gap
 	}
-	return image.Pt(x-gap, h)
+	return outer.Size()
 }

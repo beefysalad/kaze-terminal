@@ -11,6 +11,8 @@ import (
 	"gioui.org/unit"
 )
 
+const setSheetRadiusDp = 20
+
 // sheetRect uses window coordinates, including a nonzero content origin.
 func sheetRect(window image.Rectangle, metrics unit.Metric) image.Rectangle {
 	if window.Dx() < metrics.Dp(900) || window.Dy() < metrics.Dp(680) {
@@ -35,17 +37,13 @@ func (win *window) drawSettingsSheet(gtx layout.Context, bounds image.Rectangle)
 	area.Pop()
 	radius := 0
 	if r != bounds {
-		radius = gtx.Dp(12)
-		// Layered translucent edges soften the shadow, offset below the sheet.
-		for spread := 8; spread > 0; spread-- {
-			shadow := r.Add(image.Pt(0, gtx.Dp(4))).Inset(-gtx.Dp(unit.Dp(spread)))
-			paint.FillShape(ops, color.NRGBA{A: 5}, clip.UniformRRect(shadow, radius+gtx.Dp(unit.Dp(spread))).Op(ops))
-		}
+		radius = gtx.Dp(setSheetRadiusDp)
+		win.ui.softShadow(gtx, r, radius)
 	}
 	cl := clip.UniformRRect(r, radius).Push(ops)
 	win.drawSettings(gtx, r)
 	cl.Pop()
 	if radius > 0 {
-		stroke(ops, r, radius, win.ui.pageColors().line)
+		stroke(ops, r, radius, win.set.inkFor(win.ui).col.line)
 	}
 }

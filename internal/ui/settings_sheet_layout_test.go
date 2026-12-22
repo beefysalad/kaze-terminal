@@ -177,7 +177,7 @@ func TestSheetUpdateHeroDoesNotOverlap(t *testing.T) {
 					t.Errorf("hero text %v overlaps buttons %v or exceeds %v", g.text, g.buttons, win.set.pane)
 				}
 				for _, c := range win.set.controls {
-					if c.rect.Min.X < win.set.pane.Min.X+36 || c.rect.Max.X > win.set.pane.Max.X-36 {
+					if c.rect.Min.X < win.set.pane.Min.X+28 || c.rect.Max.X > win.set.pane.Max.X-28 {
 						t.Errorf("update control %s exceeds pane: %v", c.id, c.rect)
 					}
 				}
@@ -218,7 +218,7 @@ func TestSheetWorkspaceEditorKeepsFocus(t *testing.T) {
 		}
 		for range 32 {
 			for _, c := range win.set.controls {
-				if c.rect.Min.X < win.set.pane.Min.X+36 || c.rect.Max.X > win.set.pane.Max.X-36 {
+				if c.rect.Min.X < win.set.pane.Min.X+28 || c.rect.Max.X > win.set.pane.Max.X-28 {
 					t.Fatalf("workspace control %s %v outside %v", c.id, c.rect, win.set.pane)
 				}
 			}
@@ -278,7 +278,7 @@ func TestSheetSavedWorkspaceFits(t *testing.T) {
 			t.Errorf("saved workspace name is unreadable at %v", size)
 		}
 		for _, c := range f.win.set.controls {
-			if c.rect.Min.X < f.win.set.pane.Min.X+36 || c.rect.Max.X > f.win.set.pane.Max.X-36 {
+			if c.rect.Min.X < f.win.set.pane.Min.X+28 || c.rect.Max.X > f.win.set.pane.Max.X-28 {
 				t.Errorf("saved workspace %s %v exceeds content %v", c.id, c.rect, f.win.set.pane)
 			}
 		}

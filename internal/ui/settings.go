@@ -57,6 +57,8 @@ type settingsState struct {
 	updateHero updHeroGeom
 	about      aboutGeom       // the About page's layout this frame, for tests
 	footMark   image.Rectangle // where the sidebar footer drew the K, for tests
+	closeBtn   image.Rectangle // the sheet's close button; empty when not shown
+	inks       inkCache        // the sheet's colours for the theme last drawn
 	keyRows    []keyRowGeom    // the Shortcuts page's rows this frame, for tests
 	keyStrip   keyStripGeom    // its message strip this frame, for tests
 	// memberFolderX is where each list member's folder starts, so tests can check the columns.
@@ -383,6 +385,10 @@ func (win *window) settingsPointer(e pointer.Event) {
 		win.closeSettings()
 		return
 	}
+	if p.In(win.set.closeBtn) {
+		win.closeSettings()
+		return
+	}
 	for i, n := range win.set.nav {
 		if p.In(n.rect) {
 			win.set.navFocus, win.set.navIndex = true, i
@@ -521,7 +527,9 @@ func (win *window) drawSettings(gtx layout.Context, r image.Rectangle) {
 	s.controls, s.nav, s.texts, s.cards = s.controls[:0], s.nav[:0], s.texts[:0], s.cards[:0]
 	s.memberFolderX = s.memberFolderX[:0]
 	s.keyRows, s.keyStrip = s.keyRows[:0], keyStripGeom{}
-	p := &page{gtx: gtx, c: win.ui, win: win, st: s, col: win.ui.pageColors()}
+	s.closeBtn = image.Rectangle{}
+	ink := s.inkFor(win.ui)
+	p := &page{gtx: gtx, c: win.ui, win: win, st: s, col: ink.col, ink: ink}
 	ops := gtx.Ops
 	cl := clip.Rect(r).Push(ops)
 	defer cl.Pop()
@@ -531,25 +539,29 @@ func (win *window) drawSettings(gtx layout.Context, r image.Rectangle) {
 	area.Pop()
 
 	secs := win.sections()
-	navW := min(gtx.Dp(220), r.Dx())
+	navW := min(gtx.Dp(setMenuDp), r.Dx())
 	if r.Dx() < gtx.Dp(480) {
 		navW = r.Dx() / 3
 	}
 	p.nav(image.Rect(r.Min.X, r.Min.Y, r.Min.X+navW, r.Max.Y), secs)
 	// The content is a column up to 760 dp wide, centered in what the menu leaves.
 	content := image.Rect(r.Min.X+navW, r.Min.Y, r.Max.X, r.Max.Y)
-	pad := gtx.Dp(36)
+	pad := gtx.Dp(28)
 	if r.Dx() < gtx.Dp(480) {
 		pad = min(pad, content.Dx()/12)
 	}
 	colW := max(min(content.Dx()-2*pad, gtx.Dp(760)), 0)
 	x := content.Min.X + (content.Dx()-colW)/2
-	pane := image.Rect(x, r.Min.Y+gtx.Dp(30), x+colW, r.Max.Y)
+	pane := image.Rect(x, r.Min.Y+gtx.Dp(22), x+colW, r.Max.Y)
 	s.pane = image.Rect(content.Min.X, pane.Min.Y, content.Max.X, content.Max.Y)
 	if pane.Dx() > 0 && s.section < len(secs) {
 		from := len(s.controls)
 		rec := op.Record(ops)
 		bottom := p.pane(pane, secs[s.section], win)
+		var closeBtn image.Rectangle
+		if !s.sheet.Empty() {
+			closeBtn = p.closeButton(pane)
+		}
 		call := rec.Stop()
 		s.scrollMax = max(0, bottom+gtx.Dp(16)-pane.Max.Y)
 		s.scroll = min(max(s.scroll, 0), s.scrollMax)
@@ -564,6 +576,7 @@ func (win *window) drawSettings(gtx layout.Context, r image.Rectangle) {
 		}
 		s.scrollFocus = s.focus
 		s.shift(from, len(s.controls), image.Pt(0, -s.scroll))
+		s.closeBtn = closeBtn.Sub(image.Pt(0, s.scroll)).Intersect(s.pane)
 		win.pruneFields()
 		paneClip := clip.Rect(s.pane).Push(ops)
 		off := op.Offset(image.Pt(0, -s.scroll)).Push(ops)
@@ -574,6 +587,7 @@ func (win *window) drawSettings(gtx layout.Context, r image.Rectangle) {
 			if d := dlg(win); d != nil {
 				// Only the dialog's buttons answer while it is open.
 				s.controls, s.nav = s.controls[:0], s.nav[:0]
+				s.closeBtn = image.Rectangle{}
 				if s.editing != "" {
 					win.editField("")
 				}
@@ -615,6 +629,8 @@ func truncateMiddle(s string, max int) string {
 func (p *page) dialog(r image.Rectangle, d *dialogBox) {
 	gtx, ops, col := p.gtx, p.gtx.Ops, p.col
 	paint.FillShape(ops, tint(col.nav, 0xc0), clip.Rect(r).Op())
+	p.onPop = true
+	defer func() { p.onPop = false }()
 	pad, gap := gtx.Dp(20), gtx.Dp(8)
 	w := min(gtx.Dp(640), r.Dx()-gtx.Dp(32))
 	if w <= 2*pad {
@@ -638,7 +654,8 @@ func (p *page) dialog(r image.Rectangle, d *dialogBox) {
 	}
 	codeAt := len(body)
 	for _, l := range d.code {
-		add(truncateMiddle(l, 110), 11, col.muted)
+		call, sz := p.mono(truncateMiddle(l, 110), 11, col.muted)
+		body = append(body, line{call, sz})
 	}
 	var btns []line
 	var from []int
@@ -667,8 +684,9 @@ func (p *page) dialog(r image.Rectangle, d *dialogBox) {
 	// Not image.Rect: it swaps corners when min > max, which put the box at the origin.
 	at := image.Pt(r.Min.X+(r.Dx()-w)/2, r.Min.Y+(r.Dy()-h)/2)
 	box := image.Rectangle{Min: at, Max: at.Add(image.Pt(w, h))}
-	paint.FillShape(ops, col.bg, clip.UniformRRect(box, gtx.Dp(10)).Op(ops))
-	stroke(ops, box, gtx.Dp(10), col.line)
+	rad := gtx.Dp(popRadiusDp)
+	p.c.softShadow(gtx, box, rad)
+	outlined(gtx, box, rad, p.c.th.ToastBG, p.c.bars.line)
 
 	// Buttons first, so a long change never pushes them off the box.
 	x, by := box.Max.X-pad-bw, box.Max.Y-pad-bh
@@ -702,6 +720,9 @@ type page struct {
 	st     *settingsState
 	col    pageColors
 	fieldH int // a text field's line height, measured once a frame
+	ink    *setInk
+	onPop  bool // drawing on a popover (a confirm dialog)
+	room   int  // the width a row has for its controls; 0 when unknown
 }
 
 func (p *page) text(s string, size unit.Sp, col color.NRGBA) (op.CallOp, image.Point) {
@@ -712,10 +733,15 @@ func (p *page) text(s string, size unit.Sp, col color.NRGBA) (op.CallOp, image.P
 // wrap breaks copy at spaces, splitting long paths at rune boundaries.
 // Each iteration consumes at least one rune, even below a single glyph's width.
 func (p *page) wrap(s string, size unit.Sp, w int) []string {
+	return p.wrapAt(s, size, w, font.Normal)
+}
+
+// wrapAt is wrap for copy drawn at weight.
+func (p *page) wrapAt(s string, size unit.Sp, w int, weight font.Weight) []string {
 	var lines []string
 	cur := ""
 	for _, word := range strings.Fields(s) {
-		if _, sz := p.c.labelW(p.gtx, word, size, p.col.dim, font.Normal); sz.X > w && w > 0 {
+		if _, sz := p.c.labelW(p.gtx, word, size, p.col.dim, weight); sz.X > w && w > 0 {
 			if cur != "" {
 				lines = append(lines, cur)
 				cur = ""
@@ -725,7 +751,7 @@ func (p *page) wrap(s string, size unit.Sp, w int) []string {
 				lo, hi := 1, len(runes)
 				for lo < hi {
 					mid := (lo + hi + 1) / 2
-					_, sz := p.c.labelW(p.gtx, string(runes[:mid]), size, p.col.dim, font.Normal)
+					_, sz := p.c.labelW(p.gtx, string(runes[:mid]), size, p.col.dim, weight)
 					if sz.X <= w {
 						lo = mid
 					} else {
@@ -746,7 +772,7 @@ func (p *page) wrap(s string, size unit.Sp, w int) []string {
 		if cur != "" {
 			try = cur + " " + word
 		}
-		if _, sz := p.c.labelW(p.gtx, try, size, p.col.dim, font.Normal); sz.X > w && cur != "" {
+		if _, sz := p.c.labelW(p.gtx, try, size, p.col.dim, weight); sz.X > w && cur != "" {
 			lines = append(lines, cur)
 			try = word
 		}
@@ -758,19 +784,22 @@ func (p *page) wrap(s string, size unit.Sp, w int) []string {
 	return lines
 }
 
-// nav draws the menu: the page's title, the sections with their icons under
-// their group headings, and the version and update state at the bottom.
+// setMenuDp is the menu's width.
+const setMenuDp = 212
+
+// nav draws the menu on the shell shade: the page's title, the sections with
+// their icons under their group headings, and the version and update state at
+// the bottom. The selected page is a neutral fill with an accent icon.
 func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 	gtx, ops, col := p.gtx, p.gtx.Ops, p.col
 	paint.FillShape(ops, col.nav, clip.Rect(r).Op())
-	paint.FillShape(ops, col.line, clip.Rect(image.Rect(r.Max.X-1, r.Min.Y, r.Max.X, r.Max.Y)).Op())
-	pad, inner := gtx.Dp(12), gtx.Dp(10)
+	pad, inner := gtx.Dp(10), gtx.Dp(12)
 	x0, x1 := r.Min.X+pad, r.Max.X-pad
 	y := r.Min.Y + gtx.Dp(20)
 	call, size := p.textW("Settings", 18, col.title, font.SemiBold)
 	place(ops, call, image.Pt(x0+inner, y))
-	y += size.Y + gtx.Dp(2)
-	call, size = p.text("Saved to config.toml", 11, col.dim)
+	y += size.Y + gtx.Dp(1)
+	call, size = p.text("Saved to config.toml", 11.5, col.muted)
 	place(ops, call, image.Pt(x0+inner, y))
 	y += size.Y + gtx.Dp(14)
 	group := ""
@@ -780,16 +809,16 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 		}
 		if sec.group != group {
 			group = sec.group
-			y += gtx.Dp(12)
-			call, size := p.textW(strings.ToUpper(group), 10, col.dim, font.SemiBold)
-			place(ops, call, image.Pt(x0+inner, y))
-			y += size.Y + gtx.Dp(6)
+			call, size := p.textW(group, 11, col.muted, font.SemiBold)
+			place(ops, call, image.Pt(x0+inner, y+gtx.Dp(12)))
+			y += max(gtx.Dp(32), gtx.Dp(12)+size.Y)
 		}
-		item := image.Rect(x0, y, x1, y+gtx.Dp(34))
+		item := image.Rect(x0, y, x1, y+gtx.Dp(38))
+		rad := gtx.Dp(10)
 		fg, ic := col.muted, col.muted
 		if i == p.st.section {
-			paint.FillShape(ops, tint(col.accent, 0x2e), clip.UniformRRect(item, gtx.Dp(8)).Op(ops))
-			stroke(ops, item, gtx.Dp(8), tint(col.accent, 0x55))
+			// Task 7 glides this fill.
+			paint.FillShape(ops, p.k().sel, clip.UniformRRect(item, rad).Op(ops))
 			fg, ic = col.title, col.accent
 		}
 		mid := item.Min.Y + item.Dy()/2
@@ -799,15 +828,16 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 		place(ops, call, image.Pt(x0+inner+is+gtx.Dp(11), mid-size.Y/2))
 		if sec.badge != nil {
 			if b := sec.badge(p.win); b != "" {
-				bc, bs := p.textW(b, 10, col.bg, font.SemiBold)
+				ink := p.k().primary
+				bc, bs := p.textW(b, 10, ink.text, font.SemiBold)
 				h := bs.Y + gtx.Dp(2)
 				box := image.Rect(x1-inner-bs.X-gtx.Dp(12), mid-h/2, x1-inner, mid-h/2+h)
-				paint.FillShape(ops, col.accent, clip.UniformRRect(box, h/2).Op(ops))
+				paint.FillShape(ops, ink.fill, clip.UniformRRect(box, h/2).Op(ops))
 				place(ops, bc, image.Pt(box.Min.X+gtx.Dp(6), mid-bs.Y/2))
 			}
 		}
 		if p.st.navFocus && p.st.navIndex == len(p.st.nav) {
-			stroke(ops, item.Inset(-gtx.Dp(2)), gtx.Dp(9), col.accent)
+			stroke(ops, item.Inset(-gtx.Dp(2)), rad+gtx.Dp(2), col.accent)
 		}
 		p.st.nav = append(p.st.nav, navHit{rect: item, section: i})
 		y = item.Max.Y + gtx.Dp(2)
@@ -819,12 +849,10 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 	var sc op.CallOp
 	var ss image.Point
 	if state != "" {
-		sc, ss = p.text(state, 11, col.dim)
+		sc, ss = p.text(state, 11, col.muted)
 	}
-	blockH := gtx.Dp(12) + max(gtx.Dp(22), vs.Y+ss.Y)
-	top := max(r.Max.Y-gtx.Dp(14)-blockH, y+gtx.Dp(14))
-	paint.FillShape(ops, col.line, clip.Rect(image.Rect(x0, top, x1, top+1)).Op())
-	y = top + gtx.Dp(12)
+	blockH := max(gtx.Dp(22), vs.Y+ss.Y)
+	y = max(r.Max.Y-gtx.Dp(14)-blockH, y+gtx.Dp(14))
 	tx := x0 + inner
 	// The approved K, drawn from the lockup's vector mark like the title bar's.
 	mark := gtx.Dp(22)
@@ -841,6 +869,29 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 	if state != "" {
 		place(ops, sc, image.Pt(tx, y+vs.Y))
 	}
+}
+
+// closeDp is the close button's side; the heading keeps that much room for it.
+const closeDp = 32
+
+// closeButton draws the sheet's close button at the top right of the pane r.
+// It is for the pointer only: the keyboard closes the sheet with Escape, and
+// the focus order stays as it was.
+func (p *page) closeButton(r image.Rectangle) image.Rectangle {
+	gtx := p.gtx
+	s := gtx.Dp(closeDp)
+	b := image.Rect(r.Max.X-s, r.Min.Y-gtx.Dp(4), r.Max.X, r.Min.Y-gtx.Dp(4)+s)
+	b = b.Add(image.Pt(0, gtx.Dp(4)))
+	p.c.icon(gtx, "close", b.Inset(gtx.Dp(7)), p.col.muted)
+	return b
+}
+
+// closeRoom is the width the heading leaves for the close button.
+func (p *page) closeRoom() int {
+	if p.st.sheet.Empty() {
+		return 0
+	}
+	return p.gtx.Dp(closeDp + 8)
 }
 
 // pane draws the shown section: title, hint and its rows.
@@ -878,27 +929,27 @@ func (p *page) textBlock(text string, size unit.Sp, col color.NRGBA, weight font
 func (p *page) heading(r image.Rectangle, title, hint string) int {
 	gtx, ops, col := p.gtx, p.gtx.Ops, p.col
 	y := r.Min.Y
-	call, size := p.textW(title, 24, col.title, font.SemiBold)
+	call, size := p.textW(title, 18, col.title, font.SemiBold)
 	place(ops, call, image.Pt(r.Min.X, y))
-	y += size.Y + gtx.Dp(2)
+	y += size.Y + gtx.Dp(1)
 	if hint != "" {
-		call, size = p.textBlock(hint, 13, col.muted, font.Normal, r.Dx())
+		call, size = p.textBlock(hint, 13, col.muted, font.Normal, r.Dx()-p.closeRoom())
 		place(ops, call, image.Pt(r.Min.X, y))
 		y += size.Y
 	}
-	return y + gtx.Dp(22)
+	return y + gtx.Dp(18)
 }
 
 // headerActions draws buttons at the right of a section's heading.
 func (p *page) headerActions(r image.Rectangle, cs []ctrl, contentY int) int {
 	gtx, ops := p.gtx, p.gtx.Ops
-	x := r.Max.X
+	x := r.Max.X - p.closeRoom()
 	stacked := r.Dx() < gtx.Dp(480)
 	height := 0
 	for i := len(cs) - 1; i >= 0; i-- {
 		call, size, from := p.ctrl(cs[i], 0)
 		x -= size.X
-		at := image.Pt(x, r.Min.Y+gtx.Dp(8))
+		at := image.Pt(x, r.Min.Y)
 		if stacked {
 			at = image.Pt(r.Min.X, contentY)
 			height = max(height, size.Y)
@@ -920,7 +971,7 @@ func (p *page) rows(r image.Rectangle, y int, rows []settingRow) int {
 	for i := 0; i < len(rows); {
 		if rows[i].heading != "" {
 			if drawn {
-				y += p.gtx.Dp(26)
+				y += p.gtx.Dp(18)
 			}
 			y = p.sectionLabel(r, y, rows[i].heading)
 			i++
@@ -994,7 +1045,9 @@ func (p *page) row(r image.Rectangle, y int, row settingRow) int {
 			}
 			k.width = min(width, max(int(float32(r.Max.X-lx)/scale), 1))
 		}
+		p.room = r.Max.X - lx
 		call, size, from := p.ctrl(k, 0)
+		p.room = 0
 		cs = append(cs, laid{call, size, from, len(p.st.controls)})
 		if w > 0 {
 			w += gap
@@ -1032,13 +1085,13 @@ func (p *page) row(r image.Rectangle, y int, row settingRow) int {
 		labelW = max(labelW, e.size.X)
 	}
 	stacked := wrapControls || labelW+gap+w > r.Dx()
-	rowH := max(max(labelH, h, tsz.Y)+gtx.Dp(28), gtx.Dp(58))
+	rowH := max(max(labelH, h, tsz.Y)+gtx.Dp(22), gtx.Dp(rowDp))
 	if stacked {
-		rowH = labelH + gap + h + gtx.Dp(28)
+		rowH = labelH + gap + h + gtx.Dp(22)
 	}
 	ty := y + (rowH-labelH)/2
 	if stacked {
-		ty = y + gtx.Dp(14)
+		ty = y + gtx.Dp(11)
 	}
 	if row.icon != "" {
 		place(ops, tc, image.Pt(r.Min.X-tsz.X-gtx.Dp(14), y+(rowH-tsz.Y)/2))
@@ -1055,7 +1108,7 @@ func (p *page) row(r image.Rectangle, y int, row settingRow) int {
 	x := r.Max.X - w
 	cy := y + (rowH-h)/2
 	if stacked {
-		x, cy = r.Min.X, y+gtx.Dp(14)+labelH+gap
+		x, cy = r.Min.X, y+gtx.Dp(11)+labelH+gap
 	}
 	for _, c := range cs {
 		at := image.Pt(x, cy+(h-c.size.Y)/2)
@@ -1072,6 +1125,9 @@ func (p *page) row(r image.Rectangle, y int, row settingRow) int {
 	}
 	return y + rowH
 }
+
+// rowDp is a settings row's least height.
+const rowDp = 60
 
 // blockRow draws a small heading and its controls side by side across the pane.
 func (p *page) blockRow(r image.Rectangle, y int, row settingRow) int {
@@ -1105,7 +1161,7 @@ func (p *page) blockRow(r image.Rectangle, y int, row settingRow) int {
 		place(ops, c, at)
 		h = max(h, size.Y)
 	}
-	return y + h + gtx.Dp(10)
+	return y + h + gtx.Dp(5)
 }
 
 // blockPerRow is how many controls a block row puts side by side before it
@@ -1113,5 +1169,5 @@ func (p *page) blockRow(r image.Rectangle, y int, row settingRow) int {
 // in a row so none gets narrower than swatchMinW.
 const (
 	blockPerRow = 5
-	swatchMinW  = unit.Dp(104)
+	swatchMinW  = unit.Dp(108)
 )

@@ -62,7 +62,7 @@ func TestAppearanceRows(t *testing.T) {
 		"Theme", "Midnight", "Sumi", "Tide", "Washi", "Sakura", "Matcha", "Kōyō", "Hai", "Fuji", "Kiri",
 		"Font size", "14",
 		"Line spacing", "Tight", "Normal", "Roomy",
-		"CURSOR", "Shape", "Block", "Bar", "Underline",
+		"Cursor", "Shape", "Block", "Bar", "Underline",
 		"Blinking cursor", "Off keeps idle CPU at zero",
 	} {
 		if !slices.Contains(win.set.texts, want) {

@@ -113,11 +113,11 @@ func drawCommands(p *page, r image.Rectangle, win *window) int {
 	if win.set.keysErr != "" {
 		hint = win.set.keysErr
 	}
-	lines := p.wrap(hint, 13, max(r.Dx(), 1)) // under the title, clear of the search field
+	lines := p.wrap(hint, 13, max(r.Dx()-p.closeRoom(), 1)) // under the title, clear of the search field
 	y := p.heading(r, sec.title, lines[0])
 	for _, l := range lines[1:] {
 		call, size := p.text(l, 13, col.muted)
-		place(ops, call, image.Pt(r.Min.X, y-gtx.Dp(22)))
+		place(ops, call, image.Pt(r.Min.X, y-gtx.Dp(18)))
 		y += size.Y
 	}
 	y = p.headerActions(r, []ctrl{{kind: ctlText, id: "cmd_filter", val: win.set.cmdFilter, placeholder: "Search shortcuts", width: 220,
@@ -174,7 +174,7 @@ func drawCommands(p *page, r image.Rectangle, win *window) int {
 			continue
 		}
 		if shown {
-			y += gtx.Dp(26)
+			y += gtx.Dp(18)
 		}
 		y = p.sectionLabel(r, y, titles[gi])
 		y = p.shortcutCard(r, y, keep)
@@ -189,18 +189,18 @@ func drawCommands(p *page, r image.Rectangle, win *window) int {
 		y = p.resetAllLink(r, y+gtx.Dp(6))
 	}
 
-	y += gtx.Dp(26)
+	y += gtx.Dp(18)
 	y = p.sectionLabel(r, y, "Command line")
 	rec := op.Record(ops)
 	top := y
-	pad := gtx.Dp(18)
+	pad := gtx.Dp(setCardPadDp)
 	for i, l := range commandLines {
 		if i > 0 {
-			paint.FillShape(ops, col.line, clip.Rect(image.Rect(r.Min.X, y, r.Max.X, y+1)).Op())
+			p.rule(r.Min.X+pad, r.Max.X-pad, y)
 		}
 		ec, es := p.mono(l.Example, 12.5, col.title)
 		dc, ds := p.text(l.Desc, 12, col.muted)
-		h := max(es.Y+ds.Y+gtx.Dp(26), gtx.Dp(58))
+		h := max(es.Y+ds.Y+gtx.Dp(24), gtx.Dp(rowDp))
 		ty := y + (h-es.Y-ds.Y)/2
 		place(ops, ec, image.Pt(r.Min.X+pad, ty))
 		place(ops, dc, image.Pt(r.Min.X+pad, ty+es.Y+gtx.Dp(2)))
@@ -214,9 +214,8 @@ func drawCommands(p *page, r image.Rectangle, win *window) int {
 	}
 	call := rec.Stop()
 	card := image.Rect(r.Min.X, top, r.Max.X, y)
-	paint.FillShape(ops, col.card, clip.UniformRRect(card, gtx.Dp(12)).Op(ops))
+	p.cardFill(card)
 	call.Add(ops)
-	stroke(ops, card, gtx.Dp(12), col.line)
 	p.st.cards = append(p.st.cards, card)
 	return y + gtx.Dp(16)
 }

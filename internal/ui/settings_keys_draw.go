@@ -44,7 +44,7 @@ const stripFill, stripLine = 0x1a, 0x59
 const recRowFill = 0x14
 
 func (c *chrome) shortcutInk() shortcutInk {
-	col := c.pageColors()
+	col := settingsInkFor(c.th, c.surf).col
 	card := col.card
 	on := render.Readable
 	k := shortcutInk{card: card, capFace: col.raised, capEdge: col.line2, btnFocusLine: col.line, btnFocusBG: c.th.CapHover}
@@ -72,7 +72,7 @@ func (c *chrome) shortcutInk() shortcutInk {
 	k.btnBG, k.btnLine = col.raised, col.line2
 	k.btnText = on(col.title, col.raised)
 	k.strongBG = col.accent
-	k.strongText = on(col.nav, col.accent)
+	k.strongText = onFill(col.accent)
 	return k
 }
 
@@ -125,15 +125,15 @@ type keyStripGeom struct {
 // it, the "changed" tag, the keys button and the reset slot; a row's message
 // strip sits under it.
 func (p *page) shortcutCard(r image.Rectangle, y int, rows []shortcutRow) int {
-	gtx, ops, col := p.gtx, p.gtx.Ops, p.col
+	gtx, ops := p.gtx, p.gtx.Ops
 	ink := p.c.shortcutInk()
 	rec := op.Record(ops)
 	top := y
-	padL, padR, gap := gtx.Dp(16), gtx.Dp(10), gtx.Dp(12)
+	padL, padR, gap := gtx.Dp(setCardPadDp), gtx.Dp(setCardPadDp), gtx.Dp(12)
 	rs := gtx.Dp(28)
 	for i, row := range rows {
 		if i > 0 {
-			paint.FillShape(ops, col.line, clip.Rect(image.Rect(r.Min.X, y, r.Max.X, y+1)).Op())
+			p.rule(r.Min.X+padL, r.Max.X-padR, y)
 		}
 		editable := row.idx >= 0
 		editing := editable && p.st.keysErr == ""
@@ -167,8 +167,8 @@ func (p *page) shortcutCard(r image.Rectangle, y int, rows []shortcutRow) int {
 		var lcs []op.CallOp
 		var lss []image.Point
 		labelH, lastW := 0, 0
-		for _, l := range p.wrap(row.label, 13, max(room-tagW, 1)) {
-			c, s := p.text(l, 13, labelInk)
+		for _, l := range p.wrapAt(row.label, 13, max(room-tagW, 1), font.SemiBold) {
+			c, s := p.textW(l, 13, labelInk, font.SemiBold)
 			lcs, lss = append(lcs, c), append(lss, s)
 			labelH, lastW = labelH+s.Y, s.X
 		}
@@ -177,7 +177,7 @@ func (p *page) shortcutCard(r image.Rectangle, y int, rows []shortcutRow) int {
 		if editable {
 			nc, ns = p.mono(row.config, 11.5, actionInk)
 		}
-		h := max(labelH+ns.Y+gtx.Dp(12), gtx.Dp(44), ks.Y+gtx.Dp(8))
+		h := max(labelH+ns.Y+gtx.Dp(14), gtx.Dp(rowDp), ks.Y+gtx.Dp(8))
 		if stacked {
 			h = gtx.Dp(24) + labelH + ns.Y + gtx.Dp(8) + ks.Y
 		}
@@ -190,10 +190,10 @@ func (p *page) shortcutCard(r image.Rectangle, y int, rows []shortcutRow) int {
 			}
 			var top, bottom int
 			if i == 0 {
-				top = gtx.Dp(12)
+				top = gtx.Dp(setCardRadiusDp)
 			}
 			if i == len(rows)-1 {
-				bottom = gtx.Dp(12)
+				bottom = gtx.Dp(setCardRadiusDp)
 			}
 			paint.FillShape(ops, ink.recRow, clip.RRect{Rect: g.tint, NW: top, NE: top, SW: bottom, SE: bottom}.Op(ops))
 		}
@@ -238,9 +238,8 @@ func (p *page) shortcutCard(r image.Rectangle, y int, rows []shortcutRow) int {
 	}
 	call := rec.Stop()
 	card := image.Rect(r.Min.X, top, r.Max.X, y)
-	paint.FillShape(ops, ink.card, clip.UniformRRect(card, gtx.Dp(12)).Op(ops))
+	p.cardFill(card)
 	call.Add(ops)
-	stroke(ops, card, gtx.Dp(12), col.line)
 	p.st.cards = append(p.st.cards, card)
 	return y
 }
@@ -289,7 +288,7 @@ func (p *page) keysButton(row shortcutRow, ink shortcutInk, editing bool) (op.Ca
 		}
 	}
 	box := image.Rect(0, 0, max(w+2*padX, gtx.Dp(150)), h+2*padY)
-	radius := gtx.Dp(8)
+	radius := gtx.Dp(btnRadius10)
 	switch {
 	case recording:
 		paint.FillShape(ops, ink.recBG, clip.UniformRRect(box, radius).Op(ops))
@@ -327,8 +326,8 @@ func capsOf(keys string) []string {
 func (p *page) resetButton(slot image.Rectangle, idx int, ink shortcutInk) {
 	gtx := p.gtx
 	if len(p.st.controls) == p.st.focus {
-		paint.FillShape(gtx.Ops, ink.btnFocusBG, clip.UniformRRect(slot, gtx.Dp(7)).Op(gtx.Ops))
-		stroke(gtx.Ops, slot, gtx.Dp(7), ink.btnFocusLine)
+		paint.FillShape(gtx.Ops, ink.btnFocusBG, clip.UniformRRect(slot, gtx.Dp(8)).Op(gtx.Ops))
+		stroke(gtx.Ops, slot, gtx.Dp(8), ink.btnFocusLine)
 	}
 	in := (slot.Dx() - gtx.Dp(16)) / 2
 	p.c.icon(gtx, "reset", slot.Inset(in), ink.resetIcon)
@@ -348,7 +347,7 @@ func (p *page) oblique(s string, size unit.Sp, col color.NRGBA) (op.CallOp, imag
 	return m.Stop(), sz
 }
 
-// keyCap draws one key as a small cap at the origin, a thicker edge at its bottom.
+// keyCap draws one key as a small raised cap at the origin, a faint edge round it.
 func (p *page) keyCap(k string, ink shortcutInk) (op.CallOp, image.Point) {
 	gtx := p.gtx
 	rec := op.Record(gtx.Ops)
@@ -357,11 +356,8 @@ func (p *page) keyCap(k string, ink shortcutInk) (op.CallOp, image.Point) {
 	w := max(ts.X+gtx.Dp(14), gtx.Dp(26))
 	box := image.Rect(0, 0, w, h)
 	radius := gtx.Dp(6)
-	paint.FillShape(gtx.Ops, ink.capEdge, clip.UniformRRect(box, radius).Op(gtx.Ops))
-	face := image.Rect(0, 0, w, h-gtx.Dp(2))
-	paint.FillShape(gtx.Ops, ink.capFace, clip.UniformRRect(face, radius).Op(gtx.Ops))
-	stroke(gtx.Ops, box, radius, ink.capEdge)
-	place(gtx.Ops, tc, image.Pt((w-ts.X)/2, (face.Dy()-ts.Y)/2))
+	outlined(gtx, box, radius, ink.capFace, ink.capEdge)
+	place(gtx.Ops, tc, image.Pt((w-ts.X)/2, (h-ts.Y)/2))
 	return rec.Stop(), box.Size()
 }
 
@@ -412,7 +408,7 @@ func (p *page) keyStrip(r image.Rectangle, y int, m keyMessage, idx int, ink sho
 		h = th + gap + bh
 	}
 	box.Max.Y = y + h + 2*padY
-	radius := gtx.Dp(9)
+	radius := gtx.Dp(btnRadius10)
 	paint.FillShape(ops, sk.bg, clip.UniformRRect(box, radius).Op(ops))
 	stroke(ops, box, radius, sk.line)
 	ty := y + padY + (h-th)/2
@@ -508,14 +504,12 @@ func (p *page) stripButton(text string, strong bool, ink shortcutInk) (op.CallOp
 	}
 	m := op.Record(gtx.Ops)
 	tc, ts := p.textW(text, 12.5, fg, font.SemiBold)
-	box := image.Rect(0, 0, ts.X+2*gtx.Dp(11), ts.Y+2*gtx.Dp(5))
-	radius := gtx.Dp(7)
+	box := image.Rect(0, 0, ts.X+2*gtx.Dp(14), gtx.Dp(btnHeightDp))
+	fill := ink.btnBG
 	if strong {
-		paint.FillShape(gtx.Ops, ink.strongBG, clip.UniformRRect(box, radius).Op(gtx.Ops))
-	} else {
-		paint.FillShape(gtx.Ops, ink.btnBG, clip.UniformRRect(box, radius).Op(gtx.Ops))
-		stroke(gtx.Ops, box, radius, ink.btnLine)
+		fill = ink.strongBG
 	}
-	place(gtx.Ops, tc, image.Pt(gtx.Dp(11), gtx.Dp(5)))
+	paint.FillShape(gtx.Ops, fill, clip.UniformRRect(box, gtx.Dp(btnRadius10)).Op(gtx.Ops))
+	place(gtx.Ops, tc, image.Pt(gtx.Dp(14), (box.Dy()-ts.Y)/2))
 	return m.Stop(), box.Size()
 }

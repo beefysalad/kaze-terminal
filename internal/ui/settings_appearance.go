@@ -31,6 +31,7 @@ func appearanceRows(win *window) []settingRow {
 		swatches = append(swatches, ctrl{kind: ctlSwatch, id: "theme", theme: t, current: t.Key == cur, arg: i})
 	}
 	return []settingRow{
+		{heading: "Theme"},
 		{label: "Theme", hint: "Sets the terminal colors and kaze's own chrome.", block: true, ctrls: swatches},
 		{preview: true},
 		{heading: "Text"},

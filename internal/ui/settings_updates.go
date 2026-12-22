@@ -140,8 +140,7 @@ func drawUpdates(p *page, r image.Rectangle, win *window) int {
 	// The icon tile.
 	tile := gtx.Dp(64)
 	tb := image.Rect(r.Min.X+pad, y, r.Min.X+pad+tile, y+tile)
-	paint.FillShape(ops, tint(col.accent, 0x24), clip.UniformRRect(tb, gtx.Dp(18)).Op(ops))
-	stroke(ops, tb, gtx.Dp(18), tint(col.accent, 0x60))
+	paint.FillShape(ops, mix(col.card, col.accent, 0.16), clip.UniformRRect(tb, gtx.Dp(setCardRadiusDp)).Op(ops))
 	is := gtx.Dp(26)
 	p.c.icon(gtx, h.icon, image.Rect(tb.Min.X+(tile-is)/2, tb.Min.Y+(tile-is)/2, tb.Min.X+(tile-is)/2+is, tb.Min.Y+(tile-is)/2+is), col.title)
 
@@ -186,7 +185,7 @@ func drawUpdates(p *page, r image.Rectangle, win *window) int {
 	bottom := max(tb.Max.Y, ty+textH)
 	if h.progress >= 0 {
 		bar := image.Rect(tx, ty+textH+gtx.Dp(10), tx+room, ty+textH+gtx.Dp(16))
-		paint.FillShape(ops, col.line, clip.UniformRRect(bar, bar.Dy()/2).Op(ops))
+		paint.FillShape(ops, p.k().sel, clip.UniformRRect(bar, bar.Dy()/2).Op(ops))
 		done := bar
 		done.Max.X = bar.Min.X + bar.Dx()*max(0, min(h.progress, 100))/100
 		if done.Dx() > 0 {
@@ -235,11 +234,10 @@ func drawUpdates(p *page, r image.Rectangle, win *window) int {
 	}
 	call := rec.Stop()
 	card := image.Rect(r.Min.X, top, r.Max.X, y)
-	paint.FillShape(ops, col.card, clip.UniformRRect(card, gtx.Dp(12)).Op(ops))
+	p.cardFill(card)
 	call.Add(ops)
-	stroke(ops, card, gtx.Dp(12), col.line)
 	p.st.cards = append(p.st.cards, card)
-	y += gtx.Dp(26)
+	y += gtx.Dp(18)
 
 	where := win.upd.exe
 	can, tone := "Can update in place", "ok"
@@ -308,10 +306,9 @@ func (p *page) updateConfirm(r image.Rectangle, question string) image.Rectangle
 	confirm, us, uf := p.ctrl(ctrl{kind: ctlButton, id: "upd_confirm", text: "Update now", strong: true}, 0)
 	gap := gtx.Dp(8)
 	l := p.layoutUpdateConfirm(r, question, image.Pt(cs.X+gap+us.X, max(cs.Y, us.Y)))
-	paint.FillShape(ops, tint(p.col.needs, 0x14), clip.UniformRRect(l.strip, gtx.Dp(10)).Op(ops))
-	stroke(ops, l.strip, gtx.Dp(10), tint(p.col.needs, 0x50))
+	paint.FillShape(ops, p.k().strip.fill, clip.UniformRRect(l.strip, gtx.Dp(12)).Op(ops))
 	for i, line := range l.lines {
-		call, _ := p.text(line, 13, p.col.title)
+		call, _ := p.text(line, 13, p.k().strip.text)
 		place(ops, call, l.text.Min.Add(image.Pt(0, i*l.lineH)))
 	}
 	at := l.buttons.Min.Add(image.Pt(0, (l.buttons.Dy()-cs.Y)/2))
