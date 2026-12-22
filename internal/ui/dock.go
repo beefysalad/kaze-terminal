@@ -90,6 +90,7 @@ type dockState struct {
 	keys                         bool                // the panel has the keyboard
 	tag, handle, head, row, body int                 // event tags
 	hover                        int                 // the tab under the pointer, while hovering
+	hoverClose                   bool                // the pointer is on that tab's close button
 	hovering                     bool                // the pointer is over a tab
 	redraws                      int                 // frames hover changes asked for; tests count them
 	drag                         dockDrag
@@ -109,7 +110,7 @@ type dockState struct {
 	cols, rows int             // the member's PTY size
 	top        image.Rectangle // the terminal's part of the area while a panel shows
 	refocus    bool            // the member with the keyboard was just drawn: focus it once its filters are up
-	focusLine  image.Rectangle // the accent line over the terminal with the keyboard, while a member tab shows
+	focusCard  image.Rectangle // the pane ringed for the keyboard, while a member tab shows
 }
 
 // dockSplit divides term into the terminal (top) and the panel below it.

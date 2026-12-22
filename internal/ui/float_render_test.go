@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"gioui.org/io/input"
+	"gioui.org/io/pointer"
 
 	"github.com/beefysalad/kaze-terminal/internal/config"
 	"github.com/beefysalad/kaze-terminal/internal/subagents"
@@ -109,6 +110,22 @@ func TestFloatRenders(t *testing.T) {
 			sizedFrame(t, win, r, size.X, size.Y)
 			sizedFrame(t, win, r, size.X, size.Y)
 			sideShot(t, win, r, size, filepath.Join(dir, key+"-"+state+".png"))
+		}
+	}
+	for _, key := range []string{"midnight", "washi", "kiri", "hai"} {
+		for _, state := range []string{"focus-member", "focus-main"} {
+			win, r, a := softDock(t, key, "running")
+			m := openMember(t, win, "api")
+			win.mgr.SetActive(a.ID)
+			twoFrames(t, win, r)
+			win.dockMember(m.ID, false)
+			win.dockFocusMember(state == "focus-member")
+			sizedFrame(t, win, r, softSize.X, softSize.Y)
+			x := win.dock.hits.tabs[len(win.dock.hits.tabs)-1].close
+			r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at(centre(x))})
+			sizedFrame(t, win, r, softSize.X, softSize.Y)
+			sizedFrame(t, win, r, softSize.X, softSize.Y)
+			sideShot(t, win, r, softSize, filepath.Join(dir, key+"-"+state+".png"))
 		}
 	}
 }

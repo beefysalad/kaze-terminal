@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"gioui.org/io/input"
+	"gioui.org/io/pointer"
 
 	"github.com/beefysalad/kaze-terminal/internal/theme"
 )
@@ -122,6 +123,31 @@ func TestSoftEmptyViewButtonIsTheMainAction(t *testing.T) {
 		}
 		if pxNear(img, b.Min.Add(image.Pt(2, 2)), win.ui.bars.primary.fill, 60) {
 			t.Errorf("%s: no rounded corner: %v", key, img.RGBAAt(b.Min.X+2, b.Min.Y+2))
+		}
+	}
+}
+
+// A dock tab's close button has the strip's hover fill.
+func TestSoftDockCloseHover(t *testing.T) {
+	for _, key := range []string{"midnight", "washi"} {
+		win, r, _ := softDock(t, key, "running")
+		tab := win.dock.hits.tabs[0]
+		move := func(p image.Point) {
+			r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at(p)})
+			sizedFrame(t, win, r, softSize.X, softSize.Y)
+		}
+		p := image.Pt(tab.close.Min.X+2, tab.close.Min.Y+tab.close.Dy()/2)
+		move(centre(tab.rect))
+		off := shot(t, win, r, softSize).RGBAAt(p.X, p.Y)
+		before := win.dock.redraws
+		move(centre(tab.close))
+		if win.dock.redraws != before+1 {
+			t.Errorf("%s: %d redraws moving onto the close button", key, win.dock.redraws-before)
+		}
+		want := mix(win.ui.surf.Lift, win.ui.th.ActiveFG, 0.10) // the shown tab's fill, lifted
+		img := shot(t, win, r, softSize)
+		if !pxNear(img, p, want, 2) {
+			t.Errorf("%s: close button %v, want %v (was %v)", key, img.RGBAAt(p.X, p.Y), want, off)
 		}
 	}
 }

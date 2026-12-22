@@ -204,18 +204,51 @@ func TestSoftDockCodeBlocksAreRounded(t *testing.T) {
 	}
 }
 
-// The keyboard focus mark stays, short of the sheet's edges so it is not read
-// as a divider.
-func TestSoftDockFocusMarkIsInset(t *testing.T) {
-	win, r, a := softDock(t, "midnight", "running")
-	m := openMember(t, win, "api")
-	win.mgr.SetActive(a.ID)
-	twoFrames(t, win, r)
-	win.dockMember(m.ID, false)
-	twoFrames(t, win, r)
-	l, p := win.dock.focusLine, win.dock.hits.panel
-	if l.Dy() != 2 || l.Min.X != p.Min.X+termPadXDp || l.Max.X != p.Max.X-termPadXDp {
-		t.Fatalf("session %d: mark %v in panel %v", a.ID, l, p)
+// The keyboard's pane is ringed in the accent, following its card's corners,
+// in every theme, and clear of the terminal's cells.
+func TestSoftDockFocusOutline(t *testing.T) {
+	for _, th := range theme.All() {
+		for _, member := range []bool{true, false} {
+			win, r, a := softDock(t, th.Key, "running")
+			m := openMember(t, win, "api")
+			win.mgr.SetActive(a.ID)
+			twoFrames(t, win, r)
+			win.dockMember(m.ID, false)
+			win.dockFocusMember(member)
+			sizedFrame(t, win, r, softSize.X, softSize.Y)
+			sizedFrame(t, win, r, softSize.X, softSize.Y)
+			img := shot(t, win, r, softSize)
+			f, sheet, ring := win.dock.focusCard, win.ui.surf.Sheet, win.ui.inks.focus
+			if f.Empty() || win.dockMemberKeys() != member {
+				t.Fatalf("%s %v: outline %v, keys %v", th.Key, member, f, win.dockMemberKeys())
+			}
+			if got := contrast(ring, sheet); got < 3 {
+				t.Errorf("%s: outline %.2f:1 on the sheet", th.Key, got)
+			}
+			mid := f.Min.Y + f.Dy()/2
+			for name, p := range map[string]image.Point{
+				"left":   {f.Min.X, mid},
+				"right":  {f.Max.X - 1, mid},
+				"top":    {f.Min.X + f.Dx()/4, f.Min.Y},
+				"bottom": {f.Min.X + f.Dx()/4, f.Max.Y - 1},
+			} {
+				if !pxNear(img, p, ring, 24) {
+					t.Errorf("%s %v: no outline at the %s %v: %v, want %v", th.Key, member, name, p, img.RGBAAt(p.X, p.Y), ring)
+				}
+			}
+			for _, p := range []image.Point{f.Min.Add(image.Pt(1, 1)), {f.Max.X - 2, f.Max.Y - 2}} {
+				if pxNear(img, p, ring, 24) {
+					t.Errorf("%s %v: square corner at %v", th.Key, member, p)
+				}
+			}
+			grid := win.gridRect
+			if member {
+				grid = dockMemberGrid(win.dock.lastRect, pageContext(1, 1).Dp, pageContext(1, 1).Dp(8))
+			}
+			if !grid.In(f.Inset(2)) {
+				t.Errorf("%s %v: the outline %v reaches the cells %v", th.Key, member, f, grid)
+			}
+		}
 	}
 }
 

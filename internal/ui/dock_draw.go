@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"gioui.org/f32"
 	"image"
 	"image/color"
 	"strings"
@@ -368,7 +369,16 @@ func (win *window) drawDockTabs(gtx layout.Context, d *dockDeck, r image.Rectang
 		place(ops, call, image.Pt(tx, mid-sz.Y/2))
 		win.dock.texts = append(win.dock.texts, l.name)
 		if on || hover {
-			c.icon(gtx, "close", hit.close.Inset(dp(3)), col.muted)
+			x := col.muted
+			if hover && win.dock.hoverClose { // as the strip's close button
+				under := c.surf.Hover
+				if on {
+					under = c.surf.Lift
+				}
+				paint.FillShape(ops, mix(under, c.th.ActiveFG, 0.10), clip.UniformRRect(hit.close, dp(7)).Op(ops))
+				x = col.text
+			}
+			c.icon(gtx, "close", hit.close.Inset(dp(3)), x)
 		}
 		h.tabs = append(h.tabs, hit)
 	}
@@ -546,9 +556,9 @@ func (win *window) drawDockActivity(gtx layout.Context, s *dockSession, a *subag
 }
 
 // drawShownDock draws the shown session's panel in the rect dockFit laid out.
-func (win *window) drawShownDock(gtx layout.Context) {
+func (win *window) drawShownDock(gtx layout.Context, sheet image.Rectangle) {
 	owner := win.dockOwner()
-	win.dock.focusLine = image.Rectangle{}
+	win.dock.focusCard = image.Rectangle{}
 	if !win.dockShown(owner) || win.dock.lastRect.Empty() {
 		win.dock.hits = dockHits{tabs: win.dock.hits.tabs[:0], links: win.dock.hits.links[:0], steps: win.dock.hits.steps[:0]}
 		return
@@ -557,16 +567,44 @@ func (win *window) drawShownDock(gtx layout.Context) {
 	if win.shownMember() == 0 {
 		return
 	}
-	// Two terminals show: an accent line tops the one with the keyboard.
-	over := win.dock.top
+	// Two terminals show: an accent outline rings the one with the keyboard,
+	// inside its card's edge and short of the cells' padding.
+	rad, inner := sheetRadius(sheet, gtx.Dp), gtx.Dp(dockCornerDp)
+	handle := win.dock.hits.handle
+	card := image.Rect(sheet.Min.X, sheet.Min.Y, sheet.Max.X, handle.Min.Y)
+	top, bottom := rad, inner
 	if win.dockMemberKeys() {
-		over = win.dock.hits.body
+		card = image.Rect(sheet.Min.X, handle.Max.Y, sheet.Max.X, sheet.Max.Y)
+		top, bottom = inner, rad
 	}
-	// Short of the sheet's sides, so it reads as a mark and not as a divider.
-	x := gtx.Dp(termPadXDp)
-	l := image.Rect(over.Min.X+x, over.Min.Y, over.Max.X-x, over.Min.Y+gtx.Dp(2))
-	paint.FillShape(gtx.Ops, win.ui.th.Accent, clip.UniformRRect(l, gtx.Dp(1)).Op(gtx.Ops))
-	win.dock.focusLine = l
+	if card.Empty() {
+		return
+	}
+	outlineCard(gtx, card, top, bottom, 1.5*gtx.Metric.PxPerDp, win.ui.inks.focus)
+	win.dock.focusCard = card
+}
+
+// outlineCard strokes a line width pixels wide just inside card, whose top and
+// bottom corners have radii top and bottom.
+func outlineCard(gtx layout.Context, card image.Rectangle, top, bottom int, width float32, col color.NRGBA) {
+	h := width / 2
+	lo := f32.Pt(float32(card.Min.X)+h, float32(card.Min.Y)+h)
+	hi := f32.Pt(float32(card.Max.X)-h, float32(card.Max.Y)-h)
+	nw, sw := max(float32(top)-h, 0), max(float32(bottom)-h, 0)
+	const k = 0.5523 // a quarter circle's control length
+	var p clip.Path
+	p.Begin(gtx.Ops)
+	p.MoveTo(f32.Pt(lo.X+nw, lo.Y))
+	p.LineTo(f32.Pt(hi.X-nw, lo.Y))
+	p.CubeTo(f32.Pt(hi.X-nw+nw*k, lo.Y), f32.Pt(hi.X, lo.Y+nw-nw*k), f32.Pt(hi.X, lo.Y+nw))
+	p.LineTo(f32.Pt(hi.X, hi.Y-sw))
+	p.CubeTo(f32.Pt(hi.X, hi.Y-sw+sw*k), f32.Pt(hi.X-sw+sw*k, hi.Y), f32.Pt(hi.X-sw, hi.Y))
+	p.LineTo(f32.Pt(lo.X+sw, hi.Y))
+	p.CubeTo(f32.Pt(lo.X+sw-sw*k, hi.Y), f32.Pt(lo.X, hi.Y-sw+sw*k), f32.Pt(lo.X, hi.Y-sw))
+	p.LineTo(f32.Pt(lo.X, lo.Y+nw))
+	p.CubeTo(f32.Pt(lo.X, lo.Y+nw-nw*k), f32.Pt(lo.X+nw-nw*k, lo.Y), f32.Pt(lo.X+nw, lo.Y))
+	p.Close()
+	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: p.End(), Width: width}.Op())
 }
 
 // dockTaskMinDp is the task text's width below which an agent's model gives way.

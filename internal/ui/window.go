@@ -963,7 +963,7 @@ func (win *window) frame(gtx layout.Context) error {
 		} else {
 			win.wsr.hits = win.wsr.hits[:0]
 		}
-		win.drawShownDock(gtx)
+		win.drawShownDock(gtx, sheet)
 		win.drawFind(gtx, win.findPane(termRect)) // over its pane, so it takes the clicks it covers
 	}
 	sheetClip.Pop()
