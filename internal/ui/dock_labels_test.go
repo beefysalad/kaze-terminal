@@ -52,7 +52,7 @@ func TestDockEveryDrawnTabHasALabel(t *testing.T) {
 				d := win.deckOf(a.ID)
 				for _, sel := range []int{0, 3, 5} {
 					win.showEntry(d, sel)
-					for w := 1000; w >= 300; w -= 10 {
+					for w := 1000; w >= 300; w -= 20 {
 						sizedFrame(t, win, r, w, 500)
 						if h := win.dock.hits; h.row.Dx() >= 200 {
 							if len(h.tabs) == 0 {

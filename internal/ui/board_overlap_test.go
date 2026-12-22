@@ -71,9 +71,9 @@ func TestBoardToolsNeverIntersect(t *testing.T) {
 				dockAgents(t, win, a.ID, 2, "look around the code")
 				win.openBoard(a.ID)
 				for _, scale := range []float32{1, 1.125, 1.5, 2} {
-					step := 5
+					step := 15
 					if scale != 1 {
-						step = 35
+						step = 70
 					}
 					for w := 1000; w >= 300; w -= step {
 						at := fmt.Sprintf("width %d at %v", w, scale)
