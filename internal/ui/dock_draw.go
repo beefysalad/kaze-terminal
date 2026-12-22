@@ -33,10 +33,14 @@ const (
 	dockTabsDp   = 32 // the tab row
 	dockSubDp    = 26 // an agent tab's sub-header
 	dockTabMinDp = 72 // a tab's usual least width; names are cut below it
-	// A crowded row goes under dockTabMinDp, down to the floor, which still
-	// holds the close button; dockTabBareDp is a lone tab's last resort.
-	dockTabFloorDp = 44
+	// A crowded row goes under dockTabMinDp. A tab without a close button
+	// stops at the floor, which still shows a dot and a few characters; the
+	// selected one at dockTabOnMinDp, which also holds its close button.
+	// dockTabBareDp is a lone tab's last resort.
+	dockTabFloorDp = 56
+	dockTabOnMinDp = 80
 	dockTabBareDp  = 28
+	dockTabTextDp  = 30  // the least name a close button may leave a tab
 	dockTabMaxDp   = 200 // a tab's most width
 )
 
@@ -68,10 +72,11 @@ type dockLink struct {
 	url string
 }
 
-// dockTabHit is one tab drawn in the tab row: its entry index, the tab and its ×.
+// dockTabHit is one tab drawn in the tab row: its entry index, the tab, its ×
+// and where its text was painted.
 type dockTabHit struct {
-	i           int
-	rect, close image.Rectangle
+	i                  int
+	rect, close, label image.Rectangle
 }
 
 // dockHits is where the panel's parts were drawn last frame, in window px.
@@ -304,8 +309,8 @@ func (win *window) drawDockTabs(gtx layout.Context, d *dockDeck, r image.Rectang
 	}
 
 	// Widths: each tab's content clamped to [min, max]; when the row is too
-	// short they all shrink alike, down to the floor, and names are cut. Past
-	// that only the selected tab and the neighbours that fit are drawn.
+	// short they all shrink alike, down to their floors, and names are cut.
+	// Past that only the selected tab and the neighbours that fit are drawn.
 	n := len(d.entries)
 	if n == 0 {
 		return
@@ -314,19 +319,29 @@ func (win *window) drawDockTabs(gtx layout.Context, d *dockDeck, r image.Rectang
 	room := right - dp(6) - left
 	pad := dp(10) + dp(7) + dp(18) + dp(5) // left pad, gap, close, right pad
 	var labels [dockMaxTabs + 1]dockTabLabel
-	var widths [dockMaxTabs + 1]int
+	var widths, texts [dockMaxTabs + 1]int // texts: each label's whole width
 	n = min(n, len(labels))
 	sum := gap * (n - 1)
 	for i := range n {
 		l := win.dockTabLabel(&d.entries[i])
+		// A tab never goes unnamed: a text the font cannot draw gives way to
+		// a plain word.
+		if l.member && c.fit(l.name) == "" {
+			l.name = "workspace"
+		}
+		if !l.member && c.fit(l.kind) == "" {
+			l.kind = "agent"
+		}
 		labels[i] = l
 		w := pad
 		if l.member {
 			_, sz := c.label(gtx, l.name, 12, rest.text)
+			texts[i] = sz.X
 			w += dp(7) + dp(7) + sz.X
 		} else {
 			_, ks := c.label(gtx, l.kind, 11, rest.kind)
 			_, ns := c.label(gtx, l.name, 12, rest.text)
+			texts[i] = ks.X
 			w += ks.X + dp(7) + ns.X
 		}
 		widths[i] = min(max(w, dp(dockTabMinDp)), dp(dockTabMaxDp))
@@ -334,13 +349,23 @@ func (win *window) drawDockTabs(gtx layout.Context, d *dockDeck, r image.Rectang
 	}
 	first, last := 0, n
 	if sum > room {
-		fit := min(max((room+gap)/(dp(dockTabFloorDp)+gap), 1), n)
+		floor, onFloor := dp(dockTabFloorDp), dp(dockTabOnMinDp)
+		fit := min(max(1+(room-onFloor)/(floor+gap), 1), n)
 		// As many before the selected tab as fit with it, then those after.
 		first = min(max(d.on-fit+1, 0), n-fit)
 		last = first + fit
 		share := (room - gap*(fit-1)) / fit
+		onShare := share
+		if share < onFloor && fit > 1 {
+			onShare = onFloor
+			share = (room - onFloor - gap*(fit-1)) / (fit - 1)
+		}
 		for i := range n {
-			widths[i] = min(widths[i], share)
+			if i == d.on {
+				widths[i] = min(widths[i], onShare)
+			} else {
+				widths[i] = min(widths[i], share)
+			}
 		}
 	}
 	x := left
@@ -363,26 +388,39 @@ func (win *window) drawDockTabs(gtx layout.Context, d *dockDeck, r image.Rectang
 		}
 		hit := dockTabHit{i: i, rect: tab}
 		closeAt := image.Rect(tab.Max.X-dp(5)-dp(18), mid-dp(9), tab.Max.X-dp(5), mid+dp(9))
-		// A shrunk tab is mostly close button: only the selected one gets it,
-		// so a click on any other shows it.
-		closes := on || w >= dp(dockTabMinDp)
+		l := labels[i]
+		dot := 0
+		if l.member {
+			dot = dp(7) + dp(7)
+		}
+		// Only the selected tab keeps its close button at the cost of its
+		// name: any other without room for both gives the name the space, so
+		// a click anywhere on it shows it.
+		closes := on || (w >= dp(dockTabMinDp) && w-pad-dot >= min(texts[i], dp(dockTabTextDp)))
+		edge := tab.Max.X - dp(6) // where the text ends
 		if closes {
 			hit.close = closeAt
+			edge = closeAt.Min.X - dp(7)
 		}
 		tx := tab.Min.X + dp(10)
-		l := labels[i]
+		text := func(s string, size unit.Sp, col color.NRGBA) {
+			call, sz := c.fitTab(gtx, s, size, max(edge-tx, 0), col)
+			if sz.X == 0 {
+				return
+			}
+			place(ops, call, image.Pt(tx, mid-sz.Y/2))
+			hit.label = hit.label.Union(image.Rect(tx, mid-sz.Y/2, tx+sz.X, mid-sz.Y/2+sz.Y))
+			tx += sz.X + dp(7)
+		}
 		if l.member {
 			dd := dp(7)
 			paint.FillShape(ops, c.memberDot(l), clip.Ellipse(image.Rect(tx, mid-dd/2, tx+dd, mid-dd/2+dd)).Op(ops))
 			tx += dd + dp(7)
 		} else {
-			call, sz := c.fitSide(gtx, l.kind, 11, max(closeAt.Min.X-dp(7)-tx, 0), col.kind)
-			place(ops, call, image.Pt(tx, mid-sz.Y/2))
-			tx += sz.X + dp(7)
+			text(l.kind, 11, col.kind)
 			win.dock.texts = append(win.dock.texts, l.kind)
 		}
-		call, sz := c.fitSide(gtx, l.name, 12, max(closeAt.Min.X-dp(7)-tx, 0), fg)
-		place(ops, call, image.Pt(tx, mid-sz.Y/2))
+		text(l.name, 12, fg)
 		win.dock.texts = append(win.dock.texts, l.name)
 		if closes && (on || hover) {
 			x := col.muted
@@ -626,6 +664,16 @@ func outlineCard(gtx layout.Context, card image.Rectangle, top, bottom int, widt
 	p.CubeTo(f32.Pt(lo.X, lo.Y+nw-nw*k), f32.Pt(lo.X+nw-nw*k, lo.Y), f32.Pt(lo.X+nw, lo.Y))
 	p.Close()
 	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: p.End(), Width: width}.Op())
+}
+
+// fitTab is fitSide for a tab's text, which must not vanish while room holds
+// a letter and the ellipsis: fitSide's estimate gives up before that.
+func (c *chrome) fitTab(gtx layout.Context, s string, size unit.Sp, room int, col color.NRGBA) (op.CallOp, image.Point) {
+	call, sz := c.fitSide(gtx, s, size, room, col)
+	if sz.X == 0 && s != "" {
+		return c.fitSideW(gtx, cutRunes(c.fit(s), maxSideText), size, room, col, font.Normal)
+	}
+	return call, sz
 }
 
 // dockTaskMinDp is the task text's width below which an agent's model gives way.

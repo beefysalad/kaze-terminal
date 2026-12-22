@@ -127,3 +127,15 @@ func TestMouseRowStaysInTheShellsGridAboveThePanel(t *testing.T) {
 		waitSent(t, pty, fmt.Sprintf("\x1b[<0;1;%dM\x1b[<0;1;%dm", row, row))
 	}
 }
+
+// rigFrame runs one frame of a w x h window at scale 1 and returns its ops.
+func rigFrame(t *testing.T, win *window, r *input.Router, w, h int) (*op.Ops, image.Point) {
+	t.Helper()
+	gtx := pageContext(w, h)
+	gtx.Source, gtx.Now = r.Source(), time.Unix(1000, 0)
+	if err := win.frame(gtx); err != nil {
+		t.Fatal(err)
+	}
+	r.Frame(gtx.Ops)
+	return gtx.Ops, image.Pt(w, h)
+}

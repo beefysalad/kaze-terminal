@@ -39,7 +39,7 @@ func TestDockSelectedTabStaysAtEveryWidth(t *testing.T) {
 							t.Fatalf("width %d: tab %v close %v, row %v, Hide %v", w, found.rect, found.close, h.row, h.hide)
 						}
 						// Every tab is there while each can have its least width.
-						if room := h.hide.Min.X - 12 - h.row.Min.X; room >= dockMaxTabs*48 && len(h.tabs) != dockMaxTabs {
+						if room := h.hide.Min.X - 12 - h.row.Min.X; room >= dockTabOnMinDp+(dockMaxTabs-1)*(dockTabFloorDp+4) && len(h.tabs) != dockMaxTabs {
 							t.Fatalf("width %d: %d tabs in %d px", w, len(h.tabs), room)
 						}
 					}
