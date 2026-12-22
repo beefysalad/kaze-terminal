@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"gioui.org/io/input"
+	key_ "gioui.org/io/key"
 	"gioui.org/io/pointer"
 
 	"github.com/beefysalad/kaze-terminal/internal/config"
@@ -126,6 +127,38 @@ func TestFloatRenders(t *testing.T) {
 			sizedFrame(t, win, r, softSize.X, softSize.Y)
 			sizedFrame(t, win, r, softSize.X, softSize.Y)
 			sideShot(t, win, r, softSize, filepath.Join(dir, key+"-"+state+".png"))
+		}
+	}
+	for _, key := range []string{"midnight", "washi"} {
+		th := softTheme(t, key)
+		for _, c := range []struct {
+			name, text  string
+			downs, w, h int
+		}{{"scrolled", "/", 14, 1000, 700}, {"short", "", 0, 520, 360}, {"short-scrolled", "/", 14, 520, 360}} {
+			win, r := palRenderWindow(t, th)
+			if c.text != "" {
+				palTypeAtCaret(t, win, r, c.text)
+			}
+			sizedFrame(t, win, r, c.w, c.h)
+			for range c.downs {
+				r.Queue(key_.Event{Name: key_.NameDownArrow, State: key_.Press})
+				sizedFrame(t, win, r, c.w, c.h)
+			}
+			sizedFrame(t, win, r, c.w, c.h)
+			sideShot(t, win, r, image.Pt(c.w, c.h), filepath.Join(dir, key+"-palette-"+c.name+".png"))
+		}
+		win, r := cardScene(t, key, "stack")
+		for range 3 {
+			sizedFrame(t, win, r, 640, 360)
+		}
+		sideShot(t, win, r, image.Pt(640, 360), filepath.Join(dir, key+"-cards-short.png"))
+		for _, state := range []string{"session", "none"} {
+			win, st, r, a, _, m1, _ := memberWindow(t)
+			win.applyTheme(th)
+			findScene(t, win, st, r, a, m1, state)
+			sizedFrame(t, win, r, 520, 360)
+			sizedFrame(t, win, r, 520, 360)
+			sideShot(t, win, r, image.Pt(520, 360), filepath.Join(dir, key+"-find-short-"+state+".png"))
 		}
 	}
 }
