@@ -43,7 +43,8 @@ func (win *window) drawDockMember(gtx layout.Context, m tabs.TabID, body image.R
 	}
 	win.dock.rendFor = m
 	rend.SetFocused(win.focused && !win.set.shown && win.dockMemberKeys())
-	grid := dockMemberGrid(win.dock.lastRect, gtx.Dp, gtx.Dp(8))
+	win.dock.grid = dockMemberGrid(win.dock.lastRect, gtx.Dp) // also a tab shown after dockFit ran
+	grid := win.dock.grid
 	sel := win.checkSel(t)
 	g := clip.Rect(grid.Intersect(body)).Push(ops)
 	off := op.Offset(grid.Min).Push(ops)

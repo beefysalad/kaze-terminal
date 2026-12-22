@@ -241,7 +241,7 @@ func TestStripBandHoldsThirtySixDpTabs(t *testing.T) {
 // The docked member's terminal keeps the same 14 dp sides, clear of the corners.
 func TestMemberGridClearsTheCorners(t *testing.T) {
 	panel := image.Rect(268, 300, 990, 664)
-	got := dockMemberGrid(panel, dpAt(1), 8)
+	got := dockMemberGrid(panel, dpAt(1))
 	if got.Min.X != panel.Min.X+14 || got.Max.X != panel.Max.X-14 || got.Max.Y != panel.Max.Y-4 {
 		t.Fatalf("member grid %v", got)
 	}

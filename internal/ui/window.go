@@ -1253,7 +1253,10 @@ type termView struct {
 
 // mainView is the shown session's terminal: termTag, the main grid, the shared size.
 func (win *window) mainView(t *tabs.Tab) termView {
-	cols, rows := win.mgr.Size()
+	// The session's own grid: a docked panel makes it smaller than the shared one.
+	t.Session.Lock()
+	cols, rows := t.Session.Screen().Size()
+	t.Session.Unlock()
 	grid := win.gridRect
 	if grid.Empty() {
 		grid = image.Rectangle{Min: win.gridMin, Max: win.gridMin}

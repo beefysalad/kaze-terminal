@@ -243,7 +243,7 @@ func TestSoftDockFocusOutline(t *testing.T) {
 			}
 			grid := win.gridRect
 			if member {
-				grid = dockMemberGrid(win.dock.lastRect, pageContext(1, 1).Dp, pageContext(1, 1).Dp(8))
+				grid = dockMemberGrid(win.dock.lastRect, pageContext(1, 1).Dp)
 			}
 			if !grid.In(f.Inset(2)) {
 				t.Errorf("%s %v: the outline %v reaches the cells %v", th.Key, member, f, grid)

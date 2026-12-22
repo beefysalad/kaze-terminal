@@ -308,11 +308,12 @@ func (win *window) shownMember() tabs.TabID {
 }
 
 // dockMemberGrid is where a member's terminal is drawn in panel: below the
-// handle and the tab row, inset by the terminal's pad.
-func dockMemberGrid(panel image.Rectangle, dp func(v unit.Dp) int, pad int) image.Rectangle {
+// handle and the tab row, inset as the main grid is (termGrid), so its
+// sideways pad keeps the cells clear of the sheet's corners. It is the one grid
+// for painting, the mouse and the PTY's size.
+func dockMemberGrid(panel image.Rectangle, dp func(v unit.Dp) int) image.Rectangle {
 	top := min(panel.Min.Y+dp(dockHandleDp)+dp(dockTabsDp), panel.Max.Y)
-	x := dp(termPadXDp) // as the main grid, clear of the sheet's corners
-	return image.Rect(panel.Min.X+x, top+pad/2, panel.Max.X-x, panel.Max.Y-pad/2)
+	return termGrid(image.Rect(panel.Min.X, top, panel.Max.X, panel.Max.Y), dp)
 }
 
 // closeDockTab is a tab's ×: entry i leaves session's panel (a member keeps
@@ -415,7 +416,7 @@ func (win *window) dockFit(gtx layout.Context, term image.Rectangle, cw, ch, pad
 		}
 	}
 	if !panel.Empty() && win.shownMember() != 0 {
-		win.dock.grid = dockMemberGrid(panel, gtx.Dp, pad)
+		win.dock.grid = dockMemberGrid(panel, gtx.Dp)
 	}
 	if panel.Empty() || win.dock.drag.on {
 		return top
