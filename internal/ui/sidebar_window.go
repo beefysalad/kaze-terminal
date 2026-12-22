@@ -13,6 +13,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/widget"
 
 	kinput "github.com/beefysalad/kaze-terminal/internal/input"
@@ -54,6 +55,8 @@ type sideUI struct {
 	renaming      tabs.TabID      // 0 when no row is being renamed
 	renFrom       string          // the text the rename started with
 	renKeys       []event.Filter  // the rename editor's own keys, built once
+	spaceFill     glider          // the selected space's fill
+	rowFill       glider          // the selected agent row's fill, or the rail's tile
 }
 
 // isMember reports whether t belongs to an open workspace run; members are not sessions.
@@ -235,6 +238,7 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 			static := s.st
 			static.ed = nil
 			static.static = true
+			static.under = true // drawn below the retained lines, so the fill can glide
 			h := win.layoutSide(cg, m, static, r.Size())
 			call := rec.Stop()
 			if s.reveal {
@@ -254,6 +258,7 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 			s.cache.drawValid = true
 			s.cache.draws++
 		}
+		win.sideFills(sg, s.hits)
 		s.cache.call.Add(ops)
 		win.drawSideEditors(sg)
 		h := s.hits
@@ -265,6 +270,48 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 	area := clip.Rect{Max: r.Size()}.Push(ops)
 	event.Op(ops, &s.tag)
 	area.Pop()
+}
+
+// sideFills paints what lies under the retained sidebar: its background and the
+// selected space's and agent row's (or tile's) fills, which glide between lines
+// that have not moved.
+func (win *window) sideFills(gtx layout.Context, h sideHits) {
+	s, c, ops := &win.side, win.ui, gtx.Ops
+	size := gtx.Constraints.Max
+	paint.FillShape(ops, c.sideTheme().Chrome, clip.Rect{Max: size}.Op())
+	var base sigHash
+	base.rect(image.Rectangle{Min: s.at, Max: s.at.Add(size)})
+	base.rect(h.list)
+	base.add(int(s.mode), s.st.scroll)
+	if s.st.right {
+		base.add(1)
+	}
+	base.str(s.st.filter)
+	spaces := base
+	for _, l := range h.spaces {
+		spaces.str(l.key)
+		spaces.rect(l.rect)
+	}
+	rows := base
+	for _, l := range h.rows {
+		rows.add(int(l.id))
+		rows.rect(l.rect)
+	}
+	cl := clip.Rect(h.list.Intersect(image.Rectangle{Max: size})).Push(ops)
+	defer cl.Pop()
+	for _, f := range [...]struct {
+		g   *glider
+		sel sideSel
+		sig sigHash
+	}{{&s.spaceFill, h.selSpace, spaces}, {&s.rowFill, h.selRow, rows}} {
+		to := f.sel.rect
+		if !to.Overlaps(h.list) {
+			to = image.Rectangle{}
+		}
+		if at := win.motion.glide(f.g, to, f.sel.key, f.sig); !at.Empty() {
+			paint.FillShape(ops, c.surf.Side, clip.UniformRRect(at, gtx.Dp(sideRadius)).Op(ops))
+		}
+	}
 }
 
 // layoutSide lays out this frame's mode: the full sidebar or the rail.

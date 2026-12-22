@@ -66,6 +66,7 @@ type stripState struct {
 	key      stripDrawKey
 	keyOK    bool
 	draws    uint64
+	fill     glider // the active tab's fill
 }
 
 // spaceIndex is the index in spaces of the space holding id, or -1.
@@ -328,6 +329,9 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 	}
 	ops := gtx.Ops
 	off := op.Offset(r.Min).Push(ops)
+	// The sheet, then the active tab's fill on its way, then the retained tabs.
+	paint.FillShape(ops, win.ui.surf.Sheet, clip.Rect{Max: r.Size()}.Op())
+	win.stripFill(gtx, r, active)
 	s.call.Add(ops)
 	if win.side.renaming != 0 && !s.rename.Empty() {
 		// The editor is live over the retained strip, like the sidebar's filter field.
@@ -343,11 +347,12 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 }
 
 const (
-	stripTitleSp = 12.5
-	stripLogoDp  = 14
-	renameGapDp  = 6 // the field's edge to its text
-	renameHighDp = 26
-	renameRingDp = 2 // the focus ring
+	stripTitleSp  = 12.5
+	stripRadiusDp = 10
+	stripLogoDp   = 14
+	renameGapDp   = 6 // the field's edge to its text
+	renameHighDp  = 26
+	renameRingDp  = 2 // the focus ring
 )
 
 // stripSpacing is a tab's left padding and the space between its parts; a
@@ -381,14 +386,40 @@ func renameRect(gtx layout.Context, size image.Point, t stripTab, worker bool) i
 	return image.Rect(x, y, max(right, x), y+h)
 }
 
-// layoutStrip draws the strip's tabs and + in strip-local coordinates.
+// stripFill paints the active tab's fill, gliding between tabs that have not moved.
+func (win *window) stripFill(gtx layout.Context, r image.Rectangle, active tabs.TabID) {
+	s := &win.strip
+	metrics := newStripMetrics(gtx.Metric.PxPerDp)
+	view := image.Rect(0, 0, s.lay.ViewW, r.Dy())
+	var to image.Rectangle
+	var sig sigHash
+	sig.rect(r)
+	sig.rect(view)
+	sig.str(s.spaceKey)
+	for _, t := range s.lay.Tabs {
+		sig.add(int(t.ID))
+		sig.rect(t.Rect)
+		if t.ID == active && t.Rect.Overlaps(view) {
+			to = stripBody(metrics, t.Rect)
+		}
+	}
+	at := win.motion.glide(&s.fill, to, uint64(active), sig)
+	if at.Empty() {
+		return
+	}
+	cl := clip.Rect(view).Push(gtx.Ops)
+	paint.FillShape(gtx.Ops, win.ui.surf.Lift, clip.UniformRRect(at, gtx.Dp(stripRadiusDp)).Op(gtx.Ops))
+	cl.Pop()
+}
+
+// layoutStrip draws the strip's tabs and + in strip-local coordinates, on
+// nothing: the sheet and the active tab's fill are the caller's.
 func (c *chrome) layoutStrip(gtx layout.Context, m sideModel, lay tabStripLayout, active tabs.TabID, hover stripHitKind, hoverID tabs.TabID, renaming tabs.TabID) {
 	ops, th := gtx.Ops, c.th
 	size := gtx.Constraints.Max
-	paint.FillShape(ops, c.surf.Sheet, clip.Rect(image.Rectangle{Max: size}).Op())
 
 	metrics := newStripMetrics(gtx.Metric.PxPerDp)
-	rad := gtx.Dp(10)
+	rad := gtx.Dp(stripRadiusDp)
 	logoPx, slot := gtx.Dp(stripLogoDp), gtx.Dp(14)
 	cl := clip.Rect(image.Rect(0, 0, lay.ViewW, size.Y)).Push(ops)
 	for _, t := range lay.Tabs {
@@ -408,7 +439,7 @@ func (c *chrome) layoutStrip(gtx layout.Context, m sideModel, lay tabStripLayout
 			under, ink = c.surf.Hover, c.inks.hover
 			fg = ink.text
 		}
-		if on || hot {
+		if hot && !on {
 			paint.FillShape(ops, under, clip.UniformRRect(body, rad).Op(ops))
 		}
 		row, _ := rowByID(m, t.ID)

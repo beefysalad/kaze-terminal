@@ -238,7 +238,8 @@ type window struct {
 	wsr wsRunner
 	// launches are new sessions waiting for their prompt to type `claude`; UI goroutine only.
 	launches map[tabs.TabID]*wsMember
-	palette  paletteUI // the palette; UI goroutine only
+	palette  paletteUI  // the palette; UI goroutine only
+	motion   motionGate // this frame's say on transitions; UI goroutine only
 	// skillCache keeps parsed skill files between palette opens; only the scan goroutine uses it.
 	skillCache *skills.Cache
 	skillsFn   func(skills.Sources) []skills.Skill // nil reads through skillCache; tests fake it
@@ -738,6 +739,7 @@ func (win *window) frame(gtx layout.Context) error {
 	}
 	win.updatePresence()
 	win.beginStatusFrame()
+	win.beginMotion(gtx)
 	pad := 2 * gtx.Dp(termPadYDp) // the grid's padding above and below, together
 	px := gtx.Metric.PxPerSp * win.opt.Config.FontSize
 	if win.rend == nil || win.rendStale || px != win.rendPx {
@@ -1008,6 +1010,7 @@ func (win *window) frame(gtx layout.Context) error {
 	win.drawPalette(gtx) // last: it sits over everything, toasts included
 
 	win.drawTour(gtx)
+	win.motion.end(gtx)
 	if win.wantFocus {
 		gtx.Execute(key.FocusCmd{Tag: win.focusTarget()})
 		win.wantFocus = false

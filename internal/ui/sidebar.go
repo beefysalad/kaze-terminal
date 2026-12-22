@@ -67,6 +67,7 @@ type sideState struct {
 	docked        tabs.TabID      // the member tab the shown panel draws, highlighted like shown
 	right         bool            // the sidebar sits at the window's right edge: its divider and accent mirror
 	tipRoom       int             // px of window beside the rail on the terminal's side, for its tooltip; 0 for no limit
+	under         bool            // the background and the selected space's and row's fills are the caller's
 }
 
 // sideBtn is one of the SPACES header's icon buttons.
@@ -121,6 +122,15 @@ type sideHits struct {
 	tipCall                 op.CallOp       // the rail's tooltip, drawn over the terminal by drawSideTip
 	scrollMax               int
 	noMatches               bool // the filter hides every session
+	// The selected space line and agent row (or rail tile), whole, when they
+	// show in the list: where their fills go.
+	selSpace, selRow sideSel
+}
+
+// sideSel is a selected line: what it is and where.
+type sideSel struct {
+	key  uint64
+	rect image.Rectangle
 }
 
 // fitSide draws s at size within room px, cut with a trailing "…" when it is longer.
@@ -178,6 +188,15 @@ func (c *chrome) rowFill(gtx layout.Context, r image.Rectangle, selected, hovere
 	}
 	paint.FillShape(gtx.Ops, col, clip.UniformRRect(r, gtx.Dp(sideRadius)).Op(gtx.Ops))
 	return col
+}
+
+// selFill is rowFill for a space, agent row or tile; under leaves the selected
+// one's paint to the caller, which glides it, and keeps hover off it.
+func (c *chrome) selFill(gtx layout.Context, r image.Rectangle, selected, hovered, under bool) color.NRGBA {
+	if selected && under {
+		return c.surf.Side
+	}
+	return c.rowFill(gtx, r, selected, hovered)
 }
 
 // sideMark draws a row's state mark in the square slot: the running ring, an

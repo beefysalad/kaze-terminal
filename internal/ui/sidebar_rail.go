@@ -113,7 +113,9 @@ type railTipFor struct {
 func (c *chrome) layoutRail(gtx layout.Context, m sideModel, st sideState, size image.Point) sideHits {
 	ops, th, ink := gtx.Ops, c.sideTheme(), c.sideInk()
 	var h sideHits
-	paint.FillShape(ops, th.Chrome, clip.Rect{Max: size}.Op())
+	if !st.under {
+		paint.FillShape(ops, th.Chrome, clip.Rect{Max: size}.Op())
+	}
 	root := clip.Rect{Max: size}.Push(ops)
 
 	pad, gap, tile := gtx.Dp(railPad), gtx.Dp(railGap), gtx.Dp(railTile)
@@ -174,7 +176,12 @@ func (c *chrome) layoutRail(gtx layout.Context, m sideModel, st sideState, size 
 				}
 				// A shown doc or agent panel keeps its session's tile highlighted.
 				on := row.ID == st.shown && !st.settingsOn || row.ID != 0 && row.ID == st.docked
-				under := c.rowFill(gtx, r, on, st.hover != 0 && row.ID == st.hover)
+				shown := row.ID == st.shown && !st.settingsOn
+				if shown {
+					h.selRow = sideSel{uint64(row.ID), r}
+				}
+				// Only the shown session's tile glides; a docked one's fill stays.
+				under := c.selFill(gtx, r, on, st.hover != 0 && row.ID == st.hover, st.under && shown)
 				fg := th.Folder
 				if on {
 					fg = th.ActiveFG

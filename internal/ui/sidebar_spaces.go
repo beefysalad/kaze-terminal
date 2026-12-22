@@ -11,6 +11,8 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+
+	"github.com/beefysalad/kaze-terminal/internal/tabs"
 )
 
 // badgeInk is the dark letter on a space's coloured badge, the same in every theme.
@@ -23,7 +25,9 @@ var badgeInk = color.NRGBA{R: 0x0b, G: 0x0d, B: 0x12, A: 0xff}
 func (c *chrome) layoutSidebar(gtx layout.Context, m sideModel, st sideState, size image.Point) sideHits {
 	ops, th := gtx.Ops, c.sideTheme()
 	var h sideHits
-	paint.FillShape(ops, th.Chrome, clip.Rect{Max: size}.Op())
+	if !st.under {
+		paint.FillShape(ops, th.Chrome, clip.Rect{Max: size}.Op())
+	}
 	x0, x1 := sideX(gtx, size.X, st.right)
 	root := clip.Rect{Max: size}.Push(ops)
 	defer root.Pop()
@@ -234,7 +238,12 @@ func (c *chrome) spaceLine(gtx layout.Context, h *sideHits, s spaceEntry, st sid
 	if on {
 		fg = th.ActiveFG
 	}
-	c.rowFill(gtx, rect, on, st.hoverSpace == s.Key)
+	c.selFill(gtx, rect, on, st.hoverSpace == s.Key, st.under)
+	if on {
+		var key sigHash
+		key.str(s.Key)
+		h.selSpace = sideSel{uint64(key), rect}
+	}
 	mid := rect.Min.Y + rect.Dy()/2
 	badge := image.Rect(bx, mid-side/2, bx+side, mid-side/2+side)
 	paint.FillShape(ops, s.Color, clip.UniformRRect(badge, gtx.Dp(7)).Op(ops))
@@ -329,6 +338,9 @@ func (c *chrome) agentsSection(gtx layout.Context, h *sideHits, rows []agentRow,
 		}
 		lastWorker := i+1 == len(rows) || !rows[i+1].Worker || rows[i+1].Parent != r.Parent
 		c.agentLine(gtx, r, st, rect, lastWorker)
+		if c.rowShown(r.ID, st) {
+			h.selRow = sideSel{uint64(r.ID), rect}
+		}
 		if r.TrayTotal > 0 {
 			fold := image.Rect(rect.Min.X, rect.Min.Y, rect.Min.X+gtx.Dp(8), rect.Max.Y)
 			icon := "down"
@@ -346,8 +358,8 @@ func (c *chrome) agentsSection(gtx layout.Context, h *sideHits, rows []agentRow,
 // agentLine draws one agent row in rect: logo, space name, subtitle, age, state mark.
 func (c *chrome) agentLine(gtx layout.Context, r agentRow, st sideState, rect image.Rectangle, lastWorker bool) {
 	ops, th := gtx.Ops, c.sideTheme()
-	on := r.ID == st.shown && !st.settingsOn && st.doc == 0
-	under := c.rowFill(gtx, rect, on, r.ID == st.hover)
+	on := c.rowShown(r.ID, st)
+	under := c.selFill(gtx, rect, on, r.ID == st.hover, st.under)
 	fg := th.Folder
 	if on {
 		fg = th.ActiveFG
@@ -402,6 +414,11 @@ func (c *chrome) agentLine(gtx layout.Context, r agentRow, st sideState, rect im
 		call, sz := c.fitSide(gtx, r.Subtitle, 12, room, th.Muted)
 		place(ops, call, image.Pt(x, mid-sz.Y/2))
 	}
+}
+
+// rowShown reports whether the agent row of tab id is the selected one.
+func (c *chrome) rowShown(id tabs.TabID, st sideState) bool {
+	return id == st.shown && !st.settingsOn && st.doc == 0
 }
 
 func workerAttention(r agentRow) bool { return r.Worker && r.Mark == markNeeds }
