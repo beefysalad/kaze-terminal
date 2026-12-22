@@ -300,7 +300,8 @@ func (win *window) drawActMode(gtx layout.Context, s *dockSession, a *subagents.
 	win.segment(gtx, &win.dock.modeFill, seg, on, every, h.modeRead, h.modeEvery)
 	put(rCall, rSize, h.modeRead.Min.X+(h.modeRead.Dx()-rSize.X)/2, "Readable")
 	put(eCall, eSize, h.modeEvery.Min.X+(h.modeEvery.Dx()-eSize.X)/2, "Every step")
-	return image.Rect(inner.Min.X, h.mode.Max.Y+dp(4), inner.Max.X, inner.Max.Y)
+	// Not image.Rect, which would swap the ends of a body with nothing left.
+	return image.Rectangle{Min: image.Pt(inner.Min.X, min(h.mode.Max.Y+dp(4), inner.Max.Y)), Max: inner.Max}
 }
 
 // readItemHeight is an item's height this frame: notes from their cached

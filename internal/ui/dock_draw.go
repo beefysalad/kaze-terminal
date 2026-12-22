@@ -556,7 +556,7 @@ func (win *window) drawDockAgent(gtx layout.Context, s *dockSession, a *subagent
 		y = h.prompt.Max.Y
 		if s.promptOpen {
 			l := win.mdLayout(gtx, &s.cache, &s.cache.prompt, prompt, inner.Dx()-dp(10))
-			view := image.Rect(inner.Min.X+dp(10), y, inner.Max.X, min(y+l.height, r.Max.Y))
+			view := image.Rect(inner.Min.X+dp(10), min(y, r.Max.Y), inner.Max.X, min(y+l.height, r.Max.Y))
 			paint.FillShape(ops, c.surf.Lift, clip.UniformRRect(image.Rect(inner.Min.X, y, inner.Min.X+dp(2), view.Max.Y), dp(1)).Op(ops))
 			win.drawPanelMarkdown(gtx, l, view, view.Min, 0, h, &win.dock.texts)
 			y = view.Max.Y + dp(6)
@@ -565,7 +565,9 @@ func (win *window) drawDockAgent(gtx layout.Context, s *dockSession, a *subagent
 
 	// Body.
 	h.body = image.Rect(r.Min.X, min(y, r.Max.Y), r.Max.X, r.Max.Y)
-	inner = image.Rect(inner.Min.X, h.body.Min.Y+dp(6), inner.Max.X, h.body.Max.Y-dp(6))
+	// Negative when the body is under 12 dp: image.Rect would swap its ends
+	// and draw outside the body.
+	inner = image.Rectangle{Min: image.Pt(inner.Min.X, h.body.Min.Y+dp(6)), Max: image.Pt(inner.Max.X, h.body.Max.Y-dp(6))}
 	if inner.Dx() > 0 && inner.Dy() > 0 {
 		if s.tab == dockReport {
 			win.drawDockReport(gtx, s, a, inner, bc, h, &win.dock.texts)

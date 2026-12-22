@@ -58,7 +58,7 @@ func (win *window) drawDoc(gtx layout.Context, d *docView, r image.Rectangle) {
 	y += gtx.Dp(8)
 	l := win.layoutDoc(gtx, d, width)
 	d.scroll = min(max(d.scroll, 0), max(0, l.height-(r.Max.Y-y)))
-	view := image.Rect(x, y, x+width, r.Max.Y)
+	view := image.Rect(x, min(y, r.Max.Y), x+width, r.Max.Y)
 	win.docs.hits.view = view
 	win.docs.hits.scrollMax = max(0, l.height-view.Dy())
 	if d.anchor != "" {

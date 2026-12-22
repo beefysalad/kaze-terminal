@@ -36,16 +36,18 @@ func wsDraw(p *page, r image.Rectangle, win *window) int {
 
 	listW, gap := gtx.Dp(200), gtx.Dp(20)
 	two := r.Dx() >= gtx.Dp(560)
-	list := image.Rect(r.Min.X, y, r.Max.X, r.Max.Y)
+	// The panes start at y even when that is past the page's end, where
+	// image.Rect would swap them.
+	list := image.Rectangle{Min: image.Pt(r.Min.X, y), Max: r.Max}
 	if two {
 		list.Max.X = r.Min.X + listW
 	}
 	listEnd := p.wsTabList(list, d, ed.errs, win)
 	top := y
-	detail := image.Rect(list.Max.X+gap, y, r.Max.X, r.Max.Y)
+	detail := image.Rectangle{Min: image.Pt(list.Max.X+gap, y), Max: r.Max}
 	if !two {
 		top = listEnd + gtx.Dp(12)
-		detail = image.Rect(r.Min.X, top, r.Max.X, r.Max.Y)
+		detail = image.Rectangle{Min: image.Pt(r.Min.X, top), Max: r.Max}
 	}
 	detail.Min.Y = top
 	// Fixed-width text editors share their row with Choose/remove buttons.
