@@ -110,7 +110,7 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 		labSz, cntSz image.Point
 	}
 	var segs [4]segDraw
-	w := dp(2)
+	text := 0 // the four names and counts, unpadded
 	for i, name := range boardSegments {
 		seg := c.inks.track
 		lc := seg.muted
@@ -126,13 +126,25 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 		s := &segs[i]
 		s.lab, s.labSz = c.labelW(gtx, name, 12, lc, font.Medium)
 		s.cnt, s.cntSz = c.label(gtx, strconv.Itoa(v.counts[i]), 11, cc)
-		w += s.labSz.X + dp(6) + s.cntSz.X + 2*dp(10) + dp(2)
+		text += s.labSz.X + s.cntSz.X
 	}
-	box.Max.X = sx + w
+	// In a narrow sheet the cells' padding gives way, then the gap before each
+	// count, then the header's own margins.
+	pad, tie := dp(10), dp(6)
+	width := func() int { return text + 4*(2*pad+tie) + 5*dp(2) }
+	if over := width() - (x1 - x0); over > 0 {
+		pad = max(dp(3), pad-(over+7)/8)
+	}
+	if width() > x1-x0 {
+		tie = dp(3)
+	}
+	w := width()
+	sx = max(r.Min.X+dp(4), min(x0, r.Max.X-dp(4)-w))
+	box = image.Rect(sx, y, sx+w, y+fh)
 	var on image.Rectangle
 	x := box.Min.X + dp(2)
 	for i := range segs {
-		sw := segs[i].labSz.X + dp(6) + segs[i].cntSz.X + 2*dp(10)
+		sw := segs[i].labSz.X + tie + segs[i].cntSz.X + 2*pad
 		b.seg[i] = image.Rect(x, box.Min.Y+dp(2), x+sw, box.Max.Y-dp(2))
 		if boardFilter(i) == b.filter {
 			on = b.seg[i]
@@ -144,8 +156,8 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 		s := &segs[i]
 		sr := b.seg[i]
 		mid := sr.Min.Y + sr.Dy()/2
-		place(ops, s.lab, image.Pt(sr.Min.X+dp(10), mid-s.labSz.Y/2))
-		place(ops, s.cnt, image.Pt(sr.Min.X+dp(10)+s.labSz.X+dp(6), mid-s.cntSz.Y/2))
+		place(ops, s.lab, image.Pt(sr.Min.X+pad, mid-s.labSz.Y/2))
+		place(ops, s.cnt, image.Pt(sr.Min.X+pad+s.labSz.X+tie, mid-s.cntSz.Y/2))
 	}
 	end := x1
 	if b.tab != 0 {

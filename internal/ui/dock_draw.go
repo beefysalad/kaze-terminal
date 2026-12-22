@@ -30,10 +30,14 @@ const (
 	dockPromptDp = 24
 	dockRowDp    = 20
 	dockPadDp    = 12
-	dockTabsDp   = 32  // the tab row
-	dockSubDp    = 26  // an agent tab's sub-header
-	dockTabMinDp = 72  // a tab's least width; names are cut below it
-	dockTabMaxDp = 200 // a tab's most width
+	dockTabsDp   = 32 // the tab row
+	dockSubDp    = 26 // an agent tab's sub-header
+	dockTabMinDp = 72 // a tab's usual least width; names are cut below it
+	// A crowded row goes under dockTabMinDp, down to the floor, which still
+	// holds the close button; dockTabBareDp is a lone tab's last resort.
+	dockTabFloorDp = 44
+	dockTabBareDp  = 28
+	dockTabMaxDp   = 200 // a tab's most width
 )
 
 // mdMarks drops inline markdown marks from a one-line preview.
@@ -300,7 +304,8 @@ func (win *window) drawDockTabs(gtx layout.Context, d *dockDeck, r image.Rectang
 	}
 
 	// Widths: each tab's content clamped to [min, max]; when the row is too
-	// short they all shrink alike, down to the least, and names are cut.
+	// short they all shrink alike, down to the floor, and names are cut. Past
+	// that only the selected tab and the neighbours that fit are drawn.
 	n := len(d.entries)
 	if n == 0 {
 		return
@@ -327,17 +332,22 @@ func (win *window) drawDockTabs(gtx layout.Context, d *dockDeck, r image.Rectang
 		widths[i] = min(max(w, dp(dockTabMinDp)), dp(dockTabMaxDp))
 		sum += widths[i]
 	}
+	first, last := 0, n
 	if sum > room {
-		share := max((room-gap*(n-1))/n, dp(dockTabMinDp))
+		fit := min(max((room+gap)/(dp(dockTabFloorDp)+gap), 1), n)
+		// As many before the selected tab as fit with it, then those after.
+		first = min(max(d.on-fit+1, 0), n-fit)
+		last = first + fit
+		share := (room - gap*(fit-1)) / fit
 		for i := range n {
 			widths[i] = min(widths[i], share)
 		}
 	}
 	x := left
-	for i := range n {
+	for i := first; i < last; i++ {
 		w := widths[i]
-		if x+w > right-dp(6) {
-			break // no room left: the rest are not drawn
+		if w < dp(dockTabBareDp) || x+w > right-dp(6) {
+			break // no room beside the buttons
 		}
 		tab := image.Rect(x, mid-dp(13), x+w, mid+dp(13))
 		x += w + gap
@@ -352,7 +362,13 @@ func (win *window) drawDockTabs(gtx layout.Context, d *dockDeck, r image.Rectang
 			paint.FillShape(ops, c.surf.Hover, clip.UniformRRect(tab, dp(9)).Op(ops))
 		}
 		hit := dockTabHit{i: i, rect: tab}
-		hit.close = image.Rect(tab.Max.X-dp(5)-dp(18), mid-dp(9), tab.Max.X-dp(5), mid+dp(9))
+		closeAt := image.Rect(tab.Max.X-dp(5)-dp(18), mid-dp(9), tab.Max.X-dp(5), mid+dp(9))
+		// A shrunk tab is mostly close button: only the selected one gets it,
+		// so a click on any other shows it.
+		closes := on || w >= dp(dockTabMinDp)
+		if closes {
+			hit.close = closeAt
+		}
 		tx := tab.Min.X + dp(10)
 		l := labels[i]
 		if l.member {
@@ -360,15 +376,15 @@ func (win *window) drawDockTabs(gtx layout.Context, d *dockDeck, r image.Rectang
 			paint.FillShape(ops, c.memberDot(l), clip.Ellipse(image.Rect(tx, mid-dd/2, tx+dd, mid-dd/2+dd)).Op(ops))
 			tx += dd + dp(7)
 		} else {
-			call, sz := c.fitSide(gtx, l.kind, 11, max(hit.close.Min.X-dp(7)-tx, 0), col.kind)
+			call, sz := c.fitSide(gtx, l.kind, 11, max(closeAt.Min.X-dp(7)-tx, 0), col.kind)
 			place(ops, call, image.Pt(tx, mid-sz.Y/2))
 			tx += sz.X + dp(7)
 			win.dock.texts = append(win.dock.texts, l.kind)
 		}
-		call, sz := c.fitSide(gtx, l.name, 12, max(hit.close.Min.X-dp(7)-tx, 0), fg)
+		call, sz := c.fitSide(gtx, l.name, 12, max(closeAt.Min.X-dp(7)-tx, 0), fg)
 		place(ops, call, image.Pt(tx, mid-sz.Y/2))
 		win.dock.texts = append(win.dock.texts, l.name)
-		if on || hover {
+		if closes && (on || hover) {
 			x := col.muted
 			if hover && win.dock.hoverClose { // as the strip's close button
 				under := c.surf.Hover
@@ -449,6 +465,9 @@ func (win *window) drawDockAgent(gtx layout.Context, s *dockSession, a *subagent
 	if model != "" {
 		mCall, mSize = c.labelW(gtx, model, 11, hc.text, font.Normal)
 	}
+	if x+dp(8)+eSize.X+dp(12)+segW > right {
+		el, eCall, eSize = "", op.CallOp{}, image.Point{} // the switch matters more
+	}
 	room := max(right-dp(12)-segW-dp(12)-eSize.X-dp(8)-x, 0)
 	if model != "" {
 		if room-mSize.X-dp(12) >= dp(dockTaskMinDp) {
@@ -459,7 +478,9 @@ func (win *window) drawDockAgent(gtx layout.Context, s *dockSession, a *subagent
 	}
 	tCall, tSize := c.fitSide(gtx, a.Task, 11, room, hc.text)
 	x = text(tCall, tSize, x, a.Task) + dp(8)
-	x = text(eCall, eSize, x, el) + dp(12)
+	if el != "" {
+		x = text(eCall, eSize, x, el) + dp(12)
+	}
 	if model != "" {
 		x = text(mCall, mSize, x, model) + dp(12)
 	}
