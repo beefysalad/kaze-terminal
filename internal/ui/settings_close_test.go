@@ -68,18 +68,16 @@ func TestSettingsNoContentUnderTheCloseButton(t *testing.T) {
 				}
 				win.set.scroll = s
 				img := frameShot(t, win, size, 1)
-				for y := home.Min.Y; y < home.Max.Y; y++ {
-					for x := home.Min.X; x < home.Max.X; x++ {
-						// The cross's edges antialias differently from frame to frame on
-						// some renderers; everything else in the button is flat.
-						tol := flatNoise
-						if !flatPixel(first.RGBAAt(x, y), first.RGBAAt(home.Min.X+2, home.Min.Y+2)) {
-							tol = renderNoise
-						}
-						if !nearPixel(img.RGBAAt(x, y), first.RGBAAt(x, y), tol) {
-							t.Fatalf("%v %s scrolled %d: the button changed at %d,%d", size, sec.title, s, x, y)
-						}
+				// The cross's edges antialias differently from frame to frame on
+				// some renderers; everything else in the button is flat.
+				noise := func(p image.Point) int {
+					if !flatPixel(first.RGBAAt(p.X, p.Y), first.RGBAAt(home.Min.X+2, home.Min.Y+2)) {
+						return renderNoise
 					}
+					return flatNoise
+				}
+				if n, at := diffPixels(first, img, home, noise); n != 0 {
+					t.Fatalf("%v %s scrolled %d: the button changed, %d pixels, first %v", size, sec.title, s, n, at)
 				}
 				if s < 36 {
 					continue

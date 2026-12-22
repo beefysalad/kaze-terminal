@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"testing"
 	"time"
 
@@ -97,6 +99,15 @@ const renderNoise = 6
 // probe of one must not allow all of renderNoise.
 const flatNoise = 2
 
+// A software renderer (Windows CI) can also round one antialiased pixel further
+// apart than renderNoise. Up to maxStrays such pixels, none touching another
+// and none more than strayNoise off, are noise too. Anything missing or moved
+// changes pixels that touch.
+const (
+	strayNoise = 48
+	maxStrays  = 3
+)
+
 // samePixel is whether two rendered pixels differ by no more than renderNoise:
 // for text and curves.
 func samePixel(p, q color.RGBA) bool { return nearPixel(p, q, renderNoise) }
@@ -109,40 +120,115 @@ func nearPixel(p, q color.RGBA, tol int) bool {
 	return near(p.R, q.R) && near(p.G, q.G) && near(p.B, q.B)
 }
 
-// changedPixels counts the pixels of r that are not samePixel, and gives the first.
-func changedPixels(a, b *image.RGBA, r image.Rectangle) (int, image.Point) {
-	n, first := 0, image.Point{}
+// pixelDiff is where two renders first differ, and what each had there.
+type pixelDiff struct {
+	image.Point
+	a, b color.RGBA
+}
+
+func (d pixelDiff) String() string { return fmt.Sprintf("%v: %v against %v", d.Point, d.a, d.b) }
+
+// changedPixels counts the pixels of r that differ between two renders, and
+// gives the first: 0 when only noise sets them apart.
+func changedPixels(a, b *image.RGBA, r image.Rectangle) (int, pixelDiff) {
+	return diffPixels(a, b, r, func(image.Point) int { return renderNoise })
+}
+
+// diffPixels is changedPixels with the noise allowed at each pixel.
+func diffPixels(a, b *image.RGBA, r image.Rectangle, noise func(image.Point) int) (int, pixelDiff) {
+	var off []image.Point // the first few pixels beyond their noise
+	n, far := 0, false
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		for x := r.Min.X; x < r.Max.X; x++ {
-			if !samePixel(a.RGBAAt(x, y), b.RGBAAt(x, y)) {
-				if n == 0 {
-					first = image.Pt(x, y)
-				}
-				n++
+			p := image.Pt(x, y)
+			if nearPixel(a.RGBAAt(x, y), b.RGBAAt(x, y), noise(p)) {
+				continue
+			}
+			n++
+			far = far || !nearPixel(a.RGBAAt(x, y), b.RGBAAt(x, y), strayNoise)
+			if len(off) <= maxStrays {
+				off = append(off, p)
 			}
 		}
 	}
-	return n, first
+	if n == 0 {
+		return 0, pixelDiff{}
+	}
+	stray := !far && n <= maxStrays
+	for i := 0; stray && i < len(off); i++ {
+		for _, q := range off[i+1:] {
+			d := q.Sub(off[i])
+			stray = stray && (max(d.X, -d.X) > 1 || max(d.Y, -d.Y) > 1)
+		}
+	}
+	if stray {
+		return 0, pixelDiff{}
+	}
+	p := off[0]
+	return n, pixelDiff{p, a.RGBAAt(p.X, p.Y), b.RGBAAt(p.X, p.Y)}
 }
 
 // samePixels is changedPixels above the status bar, whose readings change by
 // themselves. A crop is compared with changedPixels, which keeps all of it.
-func samePixels(a, b *image.RGBA) (int, image.Point) {
+func samePixels(a, b *image.RGBA) (int, pixelDiff) {
 	r := a.Rect
 	r.Max.Y -= statusDp
 	return changedPixels(a, b, r)
 }
 
 func TestSamePixelsAllowsOnlyRenderNoise(t *testing.T) {
-	a := image.NewRGBA(image.Rect(0, 0, 4, statusDp+4))
-	b := image.NewRGBA(a.Rect)
-	b.Pix[b.PixOffset(1, 1)] = 5
-	if n, _ := samePixels(a, b); n != 0 {
-		t.Errorf("5 levels counted as a difference")
+	const w, h = 40, 40
+	ground, ink := color.RGBA{10, 10, 14, 255}, color.RGBA{230, 230, 236, 255}
+	// scene has a flat ground, a label of blocky glyphs, a 1 px line and a
+	// filled cell; the cases change a copy of it.
+	scene := func(dx int, label, line bool, fill int) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, w, statusDp+h))
+		draw.Draw(img, img.Rect, image.NewUniform(ground), image.Point{}, draw.Src)
+		for x := 4; label && x < 28; x += 6 {
+			draw.Draw(img, image.Rect(x+dx, 4, x+dx+3, 12), image.NewUniform(ink), image.Point{}, draw.Src)
+		}
+		if line {
+			draw.Draw(img, image.Rect(2, 16, 38, 17), image.NewUniform(color.RGBA{40, 40, 48, 255}), image.Point{}, draw.Src)
+		}
+		draw.Draw(img, image.Rect(fill, 22, fill+12, 34), image.NewUniform(color.RGBA{34, 34, 42, 255}), image.Point{}, draw.Src)
+		return img
 	}
-	b.Pix[b.PixOffset(2, 2)] = 7
-	if n, at := samePixels(a, b); n != 1 || at != image.Pt(2, 2) {
-		t.Errorf("7 levels: %d pixels, first %v", n, at)
+	base := scene(0, true, true, 4)
+	// with is base with the pixels at pts off by by levels.
+	with := func(by uint8, pts ...image.Point) *image.RGBA {
+		img := scene(0, true, true, 4)
+		for _, p := range pts {
+			img.Pix[img.PixOffset(p.X, p.Y)] += by
+		}
+		return img
+	}
+	a, b, c := image.Pt(1, 1), image.Pt(20, 2), image.Pt(30, 30)
+	for _, tc := range []struct {
+		name string
+		got  *image.RGBA
+		want int // pixels counted as differing
+	}{
+		{"nothing", with(0), 0},
+		{"noise everywhere", with(renderNoise, a, a.Add(image.Pt(1, 0)), b, c), 0},
+		{"one stray", with(strayNoise, a), 0},
+		{"a few strays apart", with(strayNoise, a, b, c), 0},
+		{"a stray too far off", with(strayNoise+1, a), 1},
+		{"too many strays", with(strayNoise, a, b, c, image.Pt(10, 36)), 4},
+		{"two touching", with(20, a, a.Add(image.Pt(1, 0))), 2},
+		{"two touching at a corner", with(20, a, a.Add(image.Pt(1, 1))), 2},
+		{"a missing label", scene(0, false, true, 4), 96},
+		{"a shifted label", scene(1, true, true, 4), 64},
+		{"a missing 1 px line", scene(0, true, false, 4), 36},
+		{"a moved fill", scene(0, true, true, 5), 24},
+	} {
+		n, at := samePixels(base, tc.got)
+		if n != tc.want {
+			t.Errorf("%s: %d pixels differ, want %d (first %v)", tc.name, n, tc.want, at)
+		}
+	}
+	_, at := samePixels(base, with(200, a))
+	if got, want := fmt.Sprint(at), "(1,1): {10 10 14 255} against {210 10 14 255}"; got != want {
+		t.Errorf("the message is %q, want %q", got, want)
 	}
 }
 
