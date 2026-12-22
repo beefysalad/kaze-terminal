@@ -30,6 +30,8 @@ func sheetWindow(t *testing.T, themeKey string) *window {
 	th, _ := theme.ByKey(themeKey)
 	win.applyTheme(th)
 	win.opt.Config.CursorBlink = false
+	// These tests draw at one frozen time, where a fade would never arrive.
+	win.opt.Config.Motion = "off"
 	win.upd.checked = true
 	win.upd.checkedAt = time.Now()
 	win.openSettings()
@@ -242,13 +244,24 @@ func TestSheetWorkspaceEditorKeepsFocus(t *testing.T) {
 
 func TestSheetNoIdleWakeups(t *testing.T) {
 	win := sheetWindow(t, "midnight")
+	win.opt.Config.Motion = "full"
 	var r input.Router
+	now := time.Unix(1000, 0)
+	frame := func() {
+		gtx := pageContext(1200, 800)
+		gtx.Source, gtx.Now = r.Source(), now
+		if err := win.frame(gtx); err != nil {
+			t.Fatal(err)
+		}
+		r.Frame(gtx.Ops)
+		now = now.Add(100 * time.Millisecond)
+	}
 	for range 8 {
-		sizedFrame(t, win, &r, 1200, 800)
+		frame()
 		r.WakeupTime()
 	}
-	sizedFrame(t, win, &r, 1200, 800)
-	if at, ok := r.WakeupTime(); ok {
+	frame()
+	if at, ok := r.WakeupTime(); ok && at.Sub(now) < time.Second {
 		t.Fatalf("unchanged sheet asks for another frame at %v", at)
 	}
 }

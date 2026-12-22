@@ -263,6 +263,7 @@ func TestFillsSnapAfterAnAbsentSelection(t *testing.T) {
 		t.Error("a fill shows behind settings")
 	}
 	m.win.selectTab(p.b)
+	m.win.set.fade = fader{} // the sheet fading out is not what moves here
 	m.frame(t, 10*ms)
 	m.snapped(t, "back from settings")
 

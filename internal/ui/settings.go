@@ -67,6 +67,7 @@ type settingsState struct {
 	build    string            // the build line, read when the page opens
 	sections []settingsSection // nil means defaultSections; tests swap in their own
 
+	fade     fader               // the sheet and its dim arriving and leaving
 	menuFill glider              // the selected menu item's fill
 	fills    map[animKey]*glider // each switch's knob and segmented cell
 

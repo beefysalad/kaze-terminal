@@ -1000,8 +1000,8 @@ func (win *window) frame(gtx layout.Context) error {
 	}
 	win.drawUsageCard(gtx) // over the terminal and toasts; takes no input
 	win.drawResourceCard(gtx)
+	win.drawSettingsSheet(gtx, image.Rectangle{Max: size}) // every frame, so it can fade out
 	if win.set.shown {
-		win.drawSettingsSheet(gtx, image.Rectangle{Max: size})
 		win.wsr.hits = win.wsr.hits[:0]
 	}
 	if at, ok := win.statusWake(gtx.Now); ok {
