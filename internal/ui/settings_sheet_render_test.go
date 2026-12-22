@@ -88,7 +88,7 @@ func TestSettingsSheetRenders(t *testing.T) {
 						}
 						return uint8(math.Round(v * 255))
 					}
-					want := win.ui.th.Chrome
+					want := win.ui.surf.Shell
 					want.R, want.G, want.B = dim(want.R), dim(want.G), dim(want.B)
 					got := img.RGBAAt(20, 500)
 					distance := func(a, b uint8) int {
@@ -101,7 +101,7 @@ func TestSettingsSheetRenders(t *testing.T) {
 						t.Fatalf("%s backdrop pixel %v, want %v", key, got, want)
 					}
 					corner := img.RGBAAt(win.set.sheet.Min.X, win.set.sheet.Min.Y)
-					bg := win.ui.pageColors().bg
+					bg := win.ui.surf.Sheet
 					if distance(corner.R, bg.R)+distance(corner.G, bg.G)+distance(corner.B, bg.B) < 5 {
 						t.Fatal("sheet corner is opaque and square")
 					}
