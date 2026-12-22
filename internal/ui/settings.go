@@ -67,6 +67,9 @@ type settingsState struct {
 	build    string            // the build line, read when the page opens
 	sections []settingsSection // nil means defaultSections; tests swap in their own
 
+	menuFill glider              // the selected menu item's fill
+	fills    map[animKey]*glider // each switch's knob and segmented cell
+
 	fields  map[string]*textField // text field editors by control id, kept across frames
 	editing string                // the field that has the keyboard; "" when the page has it
 }
@@ -802,6 +805,10 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 	call, size = p.text("Saved to config.toml", 11.5, col.muted)
 	place(ops, call, image.Pt(x0+inner, y))
 	y += size.Y + gtx.Dp(14)
+	// The items are recorded, so the selected fill can be painted under them
+	// all while it is on its way between two.
+	var sel image.Rectangle
+	items := op.Record(ops)
 	group := ""
 	for i, sec := range secs {
 		if sec.later {
@@ -817,8 +824,7 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 		rad := gtx.Dp(10)
 		fg, ic := col.muted, col.muted
 		if i == p.st.section {
-			// Task 7 glides this fill.
-			paint.FillShape(ops, p.k().sel, clip.UniformRRect(item, rad).Op(ops))
+			sel = item
 			fg, ic = col.title, col.accent
 		}
 		mid := item.Min.Y + item.Dy()/2
@@ -842,6 +848,14 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 		p.st.nav = append(p.st.nav, navHit{rect: item, section: i})
 		y = item.Max.Y + gtx.Dp(2)
 	}
+	drawn := items.Stop()
+	var sig sigHash
+	sig.rect(r)
+	sig.add(len(p.st.nav))
+	if at := p.win.motion.glide(&p.st.menuFill, sel, uint64(p.st.section), sig); !at.Empty() {
+		paint.FillShape(ops, p.k().sel, clip.UniformRRect(at, gtx.Dp(10)).Op(ops))
+	}
+	drawn.Add(ops)
 
 	// Version block, kept at the bottom unless the menu needs the room.
 	vc, vs := p.textW("kaze "+version.Number, 12.5, col.title, font.SemiBold)

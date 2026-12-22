@@ -14,6 +14,8 @@ const pageFontMin, pageFontMax = 8, 32
 var (
 	spacings     = []string{"tight", "normal", "roomy"}
 	cursorStyles = []string{"block", "bar", "underline"}
+
+	motionChoices = []string{"full", "off"}
 )
 
 func appearanceSection() settingsSection {
@@ -51,6 +53,10 @@ func appearanceRows(win *window) []settingRow {
 		{label: "Blinking cursor", hint: "Off keeps idle CPU at zero", ctrls: []ctrl{{kind: ctlToggle, id: "blink", on: c.CursorBlink}}},
 		{heading: "Sidebar"},
 		{label: "Animated status", hint: "Spin and pulse the working mark. Off keeps idle CPU at zero", ctrls: []ctrl{{kind: ctlToggle, id: "animate", on: c.AnimateStatus}}},
+		{label: "Motion", hint: "Off makes every change instant.", ctrls: []ctrl{{
+			kind: ctlSegmented, id: "motion", options: []string{"Full", "Off"},
+			selected: choiceIndex(motionChoices, c.Motion, 0),
+		}}},
 		{label: "Side", hint: "Which edge of the window the sidebar sits on.", ctrls: []ctrl{{
 			kind: ctlSegmented, id: "sideside", options: []string{"Left", "Right"},
 			selected: choiceIndex([]string{"left", "right"}, c.SidebarSide, 0),
@@ -100,6 +106,10 @@ func appearanceAct(win *window, id string, arg int) {
 		win.setBlink(arg == 1)
 	case "animate":
 		win.setAnimateStatus(arg == 1)
+	case "motion":
+		if arg >= 0 && arg < len(motionChoices) {
+			win.setMotion(motionChoices[arg])
+		}
 	case "sideside":
 		if arg == 0 || arg == 1 {
 			win.setSideRight(arg == 1)
@@ -152,6 +162,16 @@ func (win *window) setBlink(on bool) {
 func (win *window) setAnimateStatus(on bool) {
 	win.opt.Config.AnimateStatus = on // each frame reads it through beginStatusFrame
 	win.saveSetting("animate_status", on)
+}
+
+// setMotion applies at once: the gate was opened at the top of this frame, so
+// turning motion off has to close it for the rest of it too.
+func (win *window) setMotion(v string) {
+	win.opt.Config.Motion = v
+	if v == "off" {
+		win.motion.on = false
+	}
+	win.saveSetting("motion", v)
 }
 
 // saveSetting writes one key; a failure shows in the status bar and the live change stays.

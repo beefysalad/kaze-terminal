@@ -197,13 +197,21 @@ func (p *page) toggle(k ctrl) image.Point {
 	w, h, d, in := gtx.Dp(40), gtx.Dp(24), gtx.Dp(18), gtx.Dp(3)
 	r := image.Rect(0, 0, w, h)
 	white := color.NRGBA{R: 0xf2, G: 0xf3, B: 0xf7, A: 0xff}
-	track, x, arg := p.k().toggleOff, in, 1
+	x, choice, arg := in, 0, 1
 	if k.on {
-		track, x, arg = p.col.accent, w-in-d, 0
+		x, choice, arg = w-in-d, 1, 0
+	}
+	y := (h - d) / 2
+	knob := p.glideFill(k, r, image.Rect(x, y, x+d, y+d), choice)
+	// The track changes colour as the knob crosses it.
+	track, off := p.col.accent, p.k().toggleOff
+	switch at := knob.Min.X; {
+	case at <= in:
+		track = off
+	case at < w-in-d:
+		track = mix(off, track, float32(at-in)/float32(w-in-d-in))
 	}
 	paint.FillShape(ops, track, clip.UniformRRect(r, h/2).Op(ops))
-	y := (h - d) / 2
-	knob := image.Rect(x, y, x+d, y+d) // Task 7 glides this.
 	paint.FillShape(ops, white, clip.Ellipse(knob).Op(ops))
 	p.hit(ctlToggle, r, k.id, arg, false)
 	return r.Size()
@@ -214,10 +222,11 @@ const (
 	segPadDp, segCellDp    = 3, 28
 )
 
-// segment fills a segmented control's trough and its selected cell; Task 7
-// glides the cell.
-func (p *page) segment(outer, on image.Rectangle) {
+// segment fills a segmented control's trough and its selected cell, which
+// glides to on when the choice changes.
+func (p *page) segment(k ctrl, outer, on image.Rectangle) {
 	gtx, ops := p.gtx, p.gtx.Ops
+	on = p.glideFill(k, outer, on, k.selected)
 	paint.FillShape(ops, p.k().track, clip.UniformRRect(outer, gtx.Dp(segOuterDp)).Op(ops))
 	if !on.Empty() {
 		paint.FillShape(ops, p.k().sel, clip.UniformRRect(on, gtx.Dp(segInnerDp)).Op(ops))
@@ -262,7 +271,7 @@ func (p *page) segmented(k ctrl) image.Point {
 		x += w
 	}
 	outer := image.Rect(0, 0, x+in, h+2*in)
-	p.segment(outer, on)
+	p.segment(k, outer, on)
 	for i, o := range opts {
 		place(ops, o.call, o.r.Min.Add(o.r.Size().Sub(o.size).Div(2)))
 		p.hit(ctlSegmented, o.r, k.id, i, false)
@@ -551,7 +560,7 @@ func (p *page) cursorChips(k ctrl) image.Point {
 	if k.selected >= 0 && k.selected < len(k.options) {
 		on = cell(k.selected)
 	}
-	p.segment(outer, on)
+	p.segment(k, outer, on)
 	for i, o := range k.options {
 		r := cell(i)
 		fg := p.k().segOff
