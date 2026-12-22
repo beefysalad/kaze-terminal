@@ -82,8 +82,8 @@ func (win *window) findPane(term image.Rectangle) image.Rectangle {
 	return term
 }
 
-// drawFind draws the bar at the top right of pane while it is open (mockup
-// .find): search icon, field, count, a space, Aa, previous, next, close.
+// drawFind draws the bar at the top right of pane, under a pending decision,
+// while it is open (mockup .find): search icon, field, count, a space, Aa, previous, next, close.
 // A narrow pane shrinks the field to 96 dp, then drops the count, then keeps
 // only the field and × (Ruling 21).
 func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
@@ -124,11 +124,17 @@ func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
 		fieldW = max(w-padL-gap-btn-padR, 0)
 	}
 	top := pane.Min.Y + dp(8)
-	if b := win.wsr.rect; !f.member && !b.Empty() && win.wsr.hitTab == f.tab && b.Overlaps(pane) {
-		top = b.Max.Y + dp(8) // under the workspace banner
-	}
+	barH := dp(40)
 	in := min(dp(18), max((pane.Dx()-w)/2, 0))
-	bar := image.Rect(pane.Max.X-in-w, top, pane.Max.X-in, top+dp(40))
+	if d := win.decision; d.Overlaps(image.Rect(pane.Max.X-in-w, top, pane.Max.X-in, top+barH)) {
+		// A pending decision is never covered, in either pane. Where that
+		// leaves little above the status bar, the gap and then the bar give
+		// way, down to the height of its buttons.
+		floor := gtx.Constraints.Max.Y - dp(statusDp)
+		top = d.Max.Y + min(max(floor-d.Max.Y-barH, dp(2)), dp(8))
+		barH = max(min(barH, floor-top), dp(28))
+	}
+	bar := image.Rect(pane.Max.X-in-w, top, pane.Max.X-in, top+barH)
 	h := findHits{bar: bar}
 	c.floatSurface(gtx, bar, dp(floatRadiusDp))
 	// The bar's own area first, so a press on it never reaches the terminal;
@@ -146,7 +152,8 @@ func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
 		c.icon(gtx, "search", mid(x, iconW), ink.icon)
 		x += iconW + gap
 	}
-	h.field = image.Rect(x, bar.Min.Y+dp(6), x+fieldW, bar.Max.Y-dp(6))
+	inset := max(dp(6)-(dp(40)-barH)/2, 0)
+	h.field = image.Rect(x, bar.Min.Y+inset, x+fieldW, bar.Max.Y-inset)
 	x += fieldW + gap
 	if countW > 0 && !compact {
 		h.count = image.Rect(x, bar.Min.Y, x+countW, bar.Max.Y)

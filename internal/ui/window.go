@@ -235,7 +235,10 @@ type window struct {
 	// and the status bar share it; nil outside drawing, where callers build fresh.
 	frameRuns *[]sideRun
 
-	wsr wsRunner
+	// decision is the pending consent or launch banner and findBar the open
+	// find bar, as drawn this frame: cards and popovers keep clear of them.
+	decision, findBar image.Rectangle
+	wsr               wsRunner
 	// launches are new sessions waiting for their prompt to type `claude`; UI goroutine only.
 	launches map[tabs.TabID]*wsMember
 	palette  paletteUI  // the palette; UI goroutine only
@@ -948,7 +951,8 @@ func (win *window) frame(gtx layout.Context) error {
 	if win.set.shown || win.board.open || win.docs.shown != 0 || active != nil {
 		win.empty.shown = false
 	}
-	cardsFrom := 0 // the highest an alert card may start: under a banner or the find bar
+	// What alert cards and popovers must leave clear this frame.
+	win.decision, win.findBar = image.Rectangle{}, image.Rectangle{}
 	if win.board.open {
 		win.drawBoard(gtx, termRect)
 		win.wsr.hits = win.wsr.hits[:0]
@@ -961,22 +965,22 @@ func (win *window) frame(gtx layout.Context) error {
 	} else {
 		win.rend.SetFocused(win.focused && !win.set.shown && !win.dockMemberKeys())
 		win.drawTerminal(gtx, active, termRect, grid, &sel)
+		win.drawShownDock(gtx, sheet)
+		// A pending decision comes first: painted after the panel, it may cover
+		// the panel's top in a short window and takes the clicks there.
 		if !win.drawWorkerConsent(gtx, active, termRect) {
-			win.drawWsBanner(gtx, active, termRect) // after the terminal, so it takes the clicks it covers
+			win.drawWsBanner(gtx, active, termRect)
 			if len(win.wsr.hits) > 0 {
-				cardsFrom = win.wsr.rect.Max.Y
+				win.decision = win.wsr.rect
 			}
 		} else {
 			win.wsr.hits = win.wsr.hits[:0]
 			if len(win.consent.hits) > 0 {
-				cardsFrom = win.consent.hits[0].rect.Max.Y
+				win.decision = win.consent.hits[0].rect
 			}
 		}
-		win.drawShownDock(gtx, sheet)
 		win.drawFind(gtx, win.findPane(termRect)) // over its pane, so it takes the clicks it covers
-		if bar := win.find.hits.bar; !bar.Empty() && bar.Min.Y < termRect.Min.Y+termRect.Dy()/2 {
-			cardsFrom = max(cardsFrom, bar.Max.Y-gtx.Dp(6)) // a card's own 8 dp gap follows
-		}
+		win.findBar = win.find.hits.bar
 	}
 	sheetClip.Pop()
 	win.syncDockMember()
@@ -1006,7 +1010,6 @@ func (win *window) frame(gtx layout.Context) error {
 		if cards.Dx() < gtx.Dp(cardMinDp+2*cardMarginDp) {
 			cards.Min.X, cards.Max.X = cards.Min.X-gtx.Dp(stripInsetDp), cards.Max.X+gtx.Dp(stripInsetDp)
 		}
-		cards.Min.Y = min(max(cards.Min.Y, cardsFrom), cards.Max.Y)
 		win.drawToasts(gtx, cards)
 	}
 	for _, h := range win.ui.toastHits {

@@ -260,11 +260,47 @@ func (win *window) nextWaitingCaps() []string {
 	return a.caps
 }
 
+// cardRoom is where alert cards may go in area, the terminal's part of the
+// window. A pending decision and the find bar come first, so a card starts
+// under them: above the panel, or, over true, down over the panel's content.
+// A room with no height holds no card.
+func (win *window) cardRoom(gtx layout.Context, area image.Rectangle, over bool) image.Rectangle {
+	dp := gtx.Dp
+	d := win.dockRect()
+	limit := area.Max.Y // where the room ends, before its margin
+	if !d.Empty() {
+		limit = d.Min.Y - dp(8)
+		if over {
+			limit = d.Max.Y
+		}
+	}
+	top := area.Min.Y
+	// A find bar below the room, the docked member's, is not in the way.
+	if b := win.decision; !b.Empty() && b.Min.Y < limit {
+		top = max(top, b.Max.Y)
+	}
+	if b := win.findBar; !b.Empty() && b.Min.Y < limit {
+		top = max(top, b.Max.Y-dp(6)) // the card's own gap follows
+	}
+	bottom := area.Max.Y - dp(cardMarginDp)
+	if area.Max.Y-min(top, area.Max.Y) < dp(cardShortDp) {
+		bottom = area.Max.Y - dp(4) // a short area: the card sits lower
+	}
+	if !d.Empty() && d.Min.Y-dp(8) < bottom {
+		bottom = d.Min.Y - dp(8)
+		if over {
+			bottom = d.Max.Y - dp(4)
+		}
+	}
+	// Not image.Rect, which would turn a room with no height inside out.
+	return image.Rectangle{Min: image.Pt(area.Min.X, top+dp(8)), Max: image.Pt(area.Max.X, bottom)}
+}
+
 // drawToasts draws the alert cards bottom right of area, the terminal's part of
 // the window right of the sidebar: newest nearest the corner, the stack growing
-// up, above the dock panel when it shows. When the room runs out the oldest are
-// left out; in an area too narrow for a card, all of them (the sidebar's marks
-// still show).
+// up, above the dock panel when it shows, inside cardRoom. When the room runs
+// out the oldest are left out; in an area too narrow for a card, all of them
+// (the sidebar's marks still show).
 func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 	c, a := win.ui, &win.alerts
 	c.toastHits, a.texts = c.toastHits[:0], a.texts[:0]
@@ -282,15 +318,9 @@ func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 		a.fx = nil
 		return
 	}
-	bottom := area.Max.Y - margin
-	if area.Dy() < dp(cardShortDp) {
-		bottom = area.Max.Y - dp(4) // a short area: the card sits lower
-	}
-	low, over := bottom, false
-	if d := win.dockRect(); !d.Empty() && d.Min.Y-gap < bottom {
-		bottom, low = d.Min.Y-gap, d.Max.Y-dp(4) // low: at the panel's end
-	}
-	top := area.Min.Y + gap
+	room, over := win.cardRoom(gtx, area, false), false
+	low := win.cardRoom(gtx, area, true)
+	bottom := room.Max.Y
 	ink := win.cardInk()
 	caps := win.nextWaitingCaps()
 	for i := len(a.toasts) - 1; i >= 0 && !over; i-- { // newest first, lowest
@@ -299,15 +329,16 @@ func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 		fx := a.fadeOf(t.Tab, t.Run)
 		hits := len(c.toastHits)
 		draw := func() int {
-			h := win.drawCard(fx.fade.record(gtx), t, image.Rect(area.Max.X-margin-w, top, area.Max.X-margin, bottom), ink, caps, newest)
+			at := image.Rectangle{Min: image.Pt(area.Max.X-margin-w, room.Min.Y), Max: image.Pt(area.Max.X-margin, bottom)}
+			h := win.drawCard(fx.fade.record(gtx), t, at, ink, caps, newest)
 			fx.fade.keep()
 			return h
 		}
 		h := draw()
-		if h == 0 && newest && bottom < low {
+		if h == 0 && newest && bottom < low.Max.Y {
 			// A short window has no room above the panel: the newest
 			// card floats over it rather than not show at all.
-			bottom, over = low, true
+			room, bottom, over = low, low.Max.Y, true
 			h = draw()
 		}
 		if h == 0 {

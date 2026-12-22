@@ -18,6 +18,7 @@ type consentDrawKey struct {
 	rect    image.Rectangle
 	metric  unit.Metric
 	theme   theme.Chrome
+	height  int // the window's, which decides how tightly the banner packs
 }
 
 // The banner shares workspace banner geometry, colors and hit kinds. Its
@@ -34,7 +35,7 @@ func (win *window) drawWorkerConsent(gtx layout.Context, t *tabs.Tab, termRect i
 		return false
 	}
 	s.shown = t.ID
-	key := consentDrawKey{c, termRect, gtx.Metric, win.ui.th}
+	key := consentDrawKey{c, termRect, gtx.Metric, win.ui.th, gtx.Constraints.Max.Y}
 	if key != s.cache {
 		s.drawOps.Reset()
 		cached := gtx
@@ -73,20 +74,27 @@ func (win *window) buildConsentBanner(gtx layout.Context, c *workerConsent, term
 	lines = append(lines, textLine{task, ts})
 	question, qs := chrome.fitLabel(gtx, c.question, room, chrome.bars.popFG)
 	lines = append(lines, textLine{question, qs})
-	y := r.Min.Y + pad
-	for _, l := range lines {
-		y += l.size.Y + gtx.Dp(4)
-	}
 	allow, as := chrome.softButton(gtx, c.allow, chrome.bars.primary)
 	deny, ds := chrome.softButton(gtx, "Deny", chrome.bars.soft)
-	y += gap
+	between := gtx.Dp(4)
+	text := 0
+	for _, l := range lines {
+		text += l.size.Y
+	}
+	// A short window keeps room for a find bar under the banner: a long
+	// title then packs tighter.
+	full := r.Min.Y + 2*pad + text + len(lines)*between + gap + max(as.Y, ds.Y)
+	if full+gtx.Dp(30) > gtx.Constraints.Max.Y-gtx.Dp(statusDp) {
+		pad, between, gap = gtx.Dp(8), gtx.Dp(2), gtx.Dp(4)
+	}
+	y := r.Min.Y + pad + text + len(lines)*between + gap
 	r.Max.Y = y + max(as.Y, ds.Y) + pad
 	chrome.floatSurface(gtx, r, gtx.Dp(floatRadiusDp))
 	textClip := clip.Rect(r.Inset(pad)).Push(ops)
 	ty := r.Min.Y + pad
 	for _, l := range lines {
 		place(ops, l.call, image.Pt(r.Min.X+pad, ty))
-		ty += l.size.Y + gtx.Dp(4)
+		ty += l.size.Y + between
 	}
 	textClip.Pop()
 	s.hits = append(s.hits, bannerHit{r, bannerBody})
