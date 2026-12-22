@@ -261,8 +261,8 @@ func TestSheetNoIdleWakeups(t *testing.T) {
 		r.WakeupTime()
 	}
 	frame()
-	if at, ok := r.WakeupTime(); ok && at.Sub(now) < time.Second {
-		t.Fatalf("unchanged sheet asks for another frame at %v", at)
+	if at, ok := r.WakeupTime(); ok {
+		t.Fatalf("unchanged sheet asks for another frame at %v, %v after the last", at, at.Sub(now.Add(-100*time.Millisecond)))
 	}
 }
 
