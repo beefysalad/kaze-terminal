@@ -174,8 +174,8 @@ row or all of them. The same changes can be made by hand under `[keys]` in `conf
 `none` leaves an action without a shortcut (it is still in the palette). Settings always keeps one,
 so it cannot be set to `none`.
 
-Closing the final session keeps Kaze open. Start again with **New session**, the title bar
-button or your configured shortcut. Settings and Workspaces stay available. Exiting the final
+Closing the final session keeps Kaze open. Start again with the **New session** button, the
+sidebar's + or your configured shortcut. Settings and Workspaces stay available. Exiting the final
 plain shell shows the same empty state; stopped workspace members keep their output.
 Use the window close button or the system Quit command to exit Kaze.
 
@@ -241,9 +241,9 @@ of that pane. In a full-screen program (vim, htop) it searches the program's scr
 
 The sidebar lists spaces, one per project plus a Shell space. The tab strip sits above the terminal.
 
-- **Spaces:** select a space to return to its last used tab. The strip shows only that space's tabs.
-  Its + opens a new tab in the selected space's folder. Double-click a tab to rename it;
-  Enter saves and Esc cancels. Close it with its close button or your usual shortcut.
+- **Spaces:** select a space to return to its last used tab. The strip shows only that space's tabs,
+  and a filled background marks the selected space and tab. The strip's + opens a new tab in the
+  selected space's folder. Double-click a tab to rename it; Enter saves and Esc cancels. Close it with its close button or your usual shortcut.
 - **Agents:** a separate section groups agent sessions as Needs you, Working and Idle.
   Click an agent to jump to its tab. Claude uses the real Claude Code mascot, with a wide body, arms, small eyes and four feet; Codex has its own logo.
 - **Animated status:** Settings > Appearance > Sidebar can spin and pulse the working mark while
@@ -267,7 +267,7 @@ The sidebar lists spaces, one per project plus a Shell space. The tab strip sits
   for those. Below 560 dp of window width a full sidebar shows as the rail, and below 300 dp it
   hides, without saving either.
 - **Title bar:** Kaze draws one title bar on macOS and Windows, with native traffic lights on
-  macOS and caption buttons on Windows. While the sidebar is open, the title bar drops its + and
+  macOS and caption buttons on Windows. While the full sidebar is open, the title bar drops its
   search field; use the sidebar header instead. Agents and Settings stay in the title bar.
   Drag empty space to move the window, or double-click to zoom or maximize.
 
@@ -327,14 +327,14 @@ its line in the sidebar, the server dots in the status bar, or pick it in the pa
 
 - **One panel per session:** each session has its own panel with its own tabs. One tab shows at
   a time; click a tab to switch. Members and subagents share the tab row and the panel's height
-  (drag the line above it, as for subagents).
+  (drag the gap above it, as for subagents).
 - **Up to 6 tabs** per session. A seventh replaces the oldest tab that isn't showing. Long names
   get shorter tabs first, then are cut with "…".
-- **×** on a tab closes it; the member keeps running. **Hide ⌄** (or a second click on the shown
+- A tab's close button closes it; the member keeps running. **Hide** (or a second click on the shown
   tab, or on its line in the sidebar) folds the panel and keeps its tabs.
 - **Expand** makes the member the main view; pick any session to go back.
-- **Keyboard:** opening a member gives it the keyboard, and so does clicking it. A thin accent
-  line marks whichever terminal has the keyboard while a member tab shows. Every key goes to the
+- **Keyboard:** opening a member gives it the keyboard, and so does clicking it. A quiet rounded
+  outline marks whichever terminal has the keyboard while a member tab shows. Every key goes to the
   member, Esc and Ctrl+C included; kaze's own shortcuts still work. Click your session's terminal
   to take the keyboard back.
 - **Size:** the member's shell gets the panel's size while its tab is open, even when the panel
@@ -362,7 +362,7 @@ guess swaps; a name that has settled never moves.
 - **Finding subagents:** look under each agent row in the sidebar for up to 3 subagents.
   Click "+N more, open board" to see the rest, or use the status bar or agents board.
 - **Agent panel:** click a subagent to open it as a tab in the panel docked under the terminal
-  (click it again to hide the panel). Nothing covers the terminal; only that session's terminal gets shorter. Drag the line
+  (click it again to hide the panel). Nothing covers the terminal; only that session's terminal gets shorter. Drag the gap
   between them to any height; Kaze remembers it (`agent_panel_height` in `config.toml`). Under
   the tab row, a line shows the state, type, task and time, an **Activity / Report** switch and,
   once done, **Copy report**; **Open in reader** sits at the right of the tab row. The prompt sits folded in one line; click it to read it all.
@@ -395,25 +395,25 @@ guess swaps; a name that has settled never moves.
   - Each session remembers its open panel: switch away and back and it is still there. A "needs
     you" card's **Open session** opens the waiting subagent's tab.
   - Each subagent you open gets a tab in the panel, next to any workspace members (see Workspace
-    members in the panel). Click a tab to switch, × to close it, **Hide ⌄** to fold the panel and
-    keep its tabs.
+    members in the panel). Click a tab to switch, use its close button to close it, or **Hide** to
+    fold the panel and keep its tabs.
   - The keyboard stays with your session, so Esc still reaches Claude. Click into the panel first;
     then Esc hides it and ↑/↓ move to the previous or next subagent.
   - Cmd+click (Ctrl+click on Windows) a web link or `.md` path in the panel to open it. Missing
     transcripts and Codex helpers show the tool steps without notes.
 - **The board:** every subagent in every session, as a list of session cards with a preview
-  beside it. Open it with the Agents button in the sidebar, the "N agents running" text in the
+  beside it. Open it with the Agents button in the title bar, the "N agents running" text in the
   status bar, "Show agents" in the palette, or Ctrl+Shift+A (Cmd+Shift+A on macOS). Esc or
   "Back to ..." returns you.
   - **Filter and search:** All, Needs you, Running and Done, each with its count. The search
     matches type, task, session title and repo; `/` jumps to it and Esc clears it (Esc on an empty
     search closes the board). Opened from a session's "+N more", the board shows only that
-    session, with a "<session> ×" token to show all again.
+    session, with a token naming that session; close it to show all again.
   - **Cards:** agents waiting on you sit in an amber "Needs you" card on top. Then one card per
-    session, in sidebar order, with its repo and branch, "Go to session ›" and a thin bar that
+    session, in sidebar order, with its repo and branch, "Go to session" and a thin bar that
     splits its agents into waiting, running and done. Each row shows the type, task, time and the
     current step (or the report's first line once done). Finished agents fold into
-    "✓ N finished ›"; "Hide finished" folds them back. A done row's × removes it, and **Clear**
+    "N finished"; "Hide finished" folds them back. A done row's close button removes it, and **Clear**
     removes a session's finished agents.
   - **Preview:** click a row to see that agent on the right: its state, task and session, its
     Activity (readable, as in the panel, with the same Readable | Every step switch) or its report, and **Open in session** (plus **Copy report** and **Open in
@@ -450,7 +450,7 @@ and URL types do nothing. This is a read-only view; closing a row never changes 
 
 The shown doc reloads when its file changes, keeping your scroll position. Reading is
 capped at 2 MB, with a notice for longer files. A removed file keeps its last loaded
-content. Close a row with its ×, middle click, or the session close shortcut
+content. Close a row with its close button, middle click, or the session close shortcut
 (Cmd+W on macOS, Ctrl+Shift+W on Windows). Closing its session closes its docs too.
 Doc rows are not saved or restored after restart, and do not count as terminal tabs.
 
@@ -490,11 +490,13 @@ skills you started show under Recent while kaze runs.
 ## Settings
 
 Open it with the gear button in the title bar or with Ctrl+, (Cmd+, on macOS). Settings opens
-as a floating sheet over the live terminal and dock. Press Esc or click outside to close it and
-return focus to your terminal. In a small window it fills the window. Its menu on the left has:
+as a floating sheet over the live terminal and dock. Press Esc, click outside or use the close
+button at its top right to close it and return focus to your terminal. In a small window it fills
+the window. Its menu on the left has:
 
 - **Appearance:** theme cards (each a small terminal in that theme's colors), a live preview,
-  font size, line spacing, cursor shape and blinking, plus sidebar side and Animated status.
+  font size, line spacing, cursor shape and blinking, plus sidebar side and width, Animated
+  status and Motion.
 - **Workspaces:** saved launch recipes, collapsed rows with their state, plus Start folder, startup and session restoration choices (see Workspaces below).
 - **Agents:** shared alert choices (chimes, taskbar flash and done-toast duration), Claude usage,
   the Discord card (see Discord below), and separate setup checks for Claude Code and Codex.
@@ -511,9 +513,9 @@ stays yours.
 
 | Theme | Look |
 |---|---|
-| Midnight | The original: soft dark blue-black with a violet accent and rounded tabs. The default. |
-| Sumi | Ink-black with warm paper text and a vermilion accent; tabs get an underline. |
-| Tide | Deep navy with a turquoise accent; pill-shaped tabs. |
+| Midnight | The original: soft dark blue-black with a violet accent. The default. |
+| Sumi | Ink-black with warm paper text and a vermilion accent. |
+| Tide | Deep navy with a turquoise accent. |
 | Washi | Light: warm paper background, dark ink text, indigo accent. |
 | Sakura | Dark plum with soft pink accents. |
 | Matcha | Olive-black with a soft green accent. |
@@ -959,7 +961,7 @@ which wins). Click the header to fold it.
   workspace still has an open tab. Click the dots to open the member that is down as a tab, or the first open member
   if none is.
 - Ctrl+Tab and Ctrl+Shift+Tab step through sessions in sidebar order and skip workspace members.
-- Close a member with your close-session shortcut (Ctrl+Shift+W, Cmd+W on macOS), the × that
+- Close a member with your close-session shortcut (Ctrl+Shift+W, Cmd+W on macOS), the close button that
   shows when you hover its line, or a middle click on the line. Only a workspace run makes these lines; you can't drag ordinary sessions into one.
 
 ### How commands are sent
@@ -1097,6 +1099,7 @@ error makes kaze use all defaults.
 | `cursor_style` | `block`, `bar` or `underline` | `block` |
 | `cursor_blink` | Blink the cursor (off keeps idle CPU at zero) | `false` |
 | `animate_status` | Spin and pulse the working mark in the sidebar while an agent runs (off keeps idle CPU at zero; about 30 frames a second only while one is on screen and the window is in front) | `false` |
+| `motion` | Glides and fades in kaze's own interface: `full` or `off` (Settings, Appearance, Motion); terminal text never animates | `full` |
 | `taskbar_flash` | Flash the taskbar button on alerts (Windows) | `true` |
 | `system_notifications` | Show native notifications while Kaze is in the background | `true` |
 | `done_toast` | How long a "done" alert card stays: `3s`, `6s`, `10s` or `until_seen` | `6s` |
@@ -1202,8 +1205,8 @@ every kaze theme, including the light Washi.
 
 ## Folder and branch in the status bar
 
-kaze shows the active tab's folder and git branch (`~\src\kaze  ⎇ main`) on the left of the
-status bar. The shell has to tell kaze where it is with an OSC 7 sequence from its prompt.
+kaze shows the active tab's folder and git branch (such as `~\src\kaze`, then a branch icon and
+`main`) on the left of the status bar. The shell has to tell kaze where it is with an OSC 7 sequence from its prompt.
 The branch is read from `.git/HEAD` (no git process runs) whenever the prompt reports, when you
 switch tabs, and when the kaze window comes back into focus, so a branch that Claude Code
 switched shows up too.
@@ -1241,16 +1244,16 @@ prompt or a question) or has finished its turn.
 - **Where:** at the bottom right, above the status bar, or above the agent panel when it is
   open. The newest card sits nearest the corner. At most 3 show, one per session; in a short
   window the oldest are left out.
-- **What a card shows:** the Claude, Codex or workspace mark with a `!` (needs you) or `✓` (done)
-  badge; a small line with the branch and the session's slash command (`⎇ feature/x · /review-pr`);
+- **What a card shows:** the Claude, Codex or workspace mark with a `!` (needs you) or check mark (done)
+  badge; a small line with a branch icon, the branch and the session's slash command (`feature/x · /review-pr`);
   the session's name as it reads in the sidebar; two lines of text, cut with "…"; and a status
   line: "Needs your permission", "Waiting for your answer" or "Done · ran 6m 40s".
 - **The text:** for "needs you" it is Claude's message. For "done" it is the start of Claude's
   last reply (Codex too), so you can see what it finished without switching.
 - **Open session** (or a click anywhere on the card) switches to that session. Ctrl+Shift+J
   (Cmd+J on macOS) opens the newest card's session; its key caps show on that card.
-- **×** closes a card and keeps the session's dot in the sidebar. "Needs you" cards stay until
-  you visit the session; "done" cards hide after `done_toast`.
+- A card's close button closes it and keeps the session's dot in the sidebar. "Needs you" cards
+  stay until you visit the session; "done" cards hide after `done_toast`.
 - A workspace run's summary uses the same card, with the workspace mark.
 
 When Kaze is in the background or minimized, **System notifications** also shows
