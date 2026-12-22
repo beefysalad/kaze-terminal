@@ -226,6 +226,11 @@ func TestShortWindowSurfaces(t *testing.T) {
 						p.within("find bar", at, c, sheet)
 					}
 				}
+				for _, x := range win.ui.toastHits {
+					if x.rect.Overlaps(win.find.hits.bar) {
+						p.add("find bar under an alert card", "%s: %v and %v", at, win.find.hits.bar, x.rect)
+					}
+				}
 				win.closeFind(false)
 
 				// Alert cards.
@@ -284,6 +289,7 @@ func TestShortWindowOverlays(t *testing.T) {
 				}
 
 				win.tour.open = true
+				win.tour.hooks = []tourHook{{Agent: "Claude Code", State: hookNeedsFix}, {Agent: "Codex", State: hookNeedsFix}}
 				for step, s := range tourSteps() {
 					win.tour.step, win.tour.scroll = step, 0
 					draw()
@@ -366,6 +372,25 @@ func TestShortWindowBanners(t *testing.T) {
 	req.req.CWD = win.opt.Dir
 	win.holdWorkerConsent(req)
 	var r2 input.Router
+	// An alert card from another tab never covers a banner.
+	f.win.liveMgr.Store(f.win.mgr)
+	win.liveMgr.Store(win.mgr)
+	f.win.onNotify(notify.Msg{Tab: int(openIn(t, f.win, osPath("/code/other")).ID), Kind: notify.KindNeeds, Reason: "approve"})
+	f.win.selectTab(f.win.mgr.Tabs()[0].ID)
+	other := openIn(t, win, osPath("/code/other"))
+	win.mgr.SetActive(1)
+	win.onNotify(notify.Msg{Tab: int(other.ID), Kind: notify.KindNeeds, Reason: "approve"})
+	cards := 0
+	clear := func(at string, w *window, banner []bannerHit) {
+		for _, c := range w.ui.toastHits {
+			cards++
+			for _, h := range banner {
+				if c.rect.Overlaps(h.rect) {
+					p.add("a banner under an alert card", "%s: %v and %v", at, h.rect, c.rect)
+				}
+			}
+		}
+	}
 	for _, hgt := range shortHeights {
 		for _, w := range shortWidths {
 			at := fmt.Sprintf("%dx%d", w, hgt)
@@ -378,8 +403,10 @@ func TestShortWindowBanners(t *testing.T) {
 			for _, h := range f.win.wsr.hits {
 				p.within("workspace banner", at, h.rect, all)
 			}
+			clear(at, f.win, f.win.wsr.hits)
 			sizedFrame(t, win, &r2, w, hgt)
 			sizedFrame(t, win, &r2, w, hgt)
+			clear(at, win, win.consent.hits)
 			if len(win.consent.hits) != 3 {
 				p.add("consent banner: not drawn", "%s", at)
 			}
@@ -387,6 +414,9 @@ func TestShortWindowBanners(t *testing.T) {
 				p.within("consent banner", at, h.rect, all)
 			}
 		}
+	}
+	if cards == 0 {
+		t.Fatal("no alert card was drawn beside a banner")
 	}
 	p.report(t)
 }

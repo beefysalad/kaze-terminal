@@ -948,6 +948,7 @@ func (win *window) frame(gtx layout.Context) error {
 	if win.set.shown || win.board.open || win.docs.shown != 0 || active != nil {
 		win.empty.shown = false
 	}
+	cardsFrom := 0 // the highest an alert card may start: under a banner or the find bar
 	if win.board.open {
 		win.drawBoard(gtx, termRect)
 		win.wsr.hits = win.wsr.hits[:0]
@@ -962,11 +963,20 @@ func (win *window) frame(gtx layout.Context) error {
 		win.drawTerminal(gtx, active, termRect, grid, &sel)
 		if !win.drawWorkerConsent(gtx, active, termRect) {
 			win.drawWsBanner(gtx, active, termRect) // after the terminal, so it takes the clicks it covers
+			if len(win.wsr.hits) > 0 {
+				cardsFrom = win.wsr.rect.Max.Y
+			}
 		} else {
 			win.wsr.hits = win.wsr.hits[:0]
+			if len(win.consent.hits) > 0 {
+				cardsFrom = win.consent.hits[0].rect.Max.Y
+			}
 		}
 		win.drawShownDock(gtx, sheet)
 		win.drawFind(gtx, win.findPane(termRect)) // over its pane, so it takes the clicks it covers
+		if bar := win.find.hits.bar; !bar.Empty() && bar.Min.Y < termRect.Min.Y+termRect.Dy()/2 {
+			cardsFrom = max(cardsFrom, bar.Max.Y-gtx.Dp(6)) // a card's own 8 dp gap follows
+		}
 	}
 	sheetClip.Pop()
 	win.syncDockMember()
@@ -996,6 +1006,7 @@ func (win *window) frame(gtx layout.Context) error {
 		if cards.Dx() < gtx.Dp(cardMinDp+2*cardMarginDp) {
 			cards.Min.X, cards.Max.X = cards.Min.X-gtx.Dp(stripInsetDp), cards.Max.X+gtx.Dp(stripInsetDp)
 		}
+		cards.Min.Y = min(max(cards.Min.Y, cardsFrom), cards.Max.Y)
 		win.drawToasts(gtx, cards)
 	}
 	for _, h := range win.ui.toastHits {

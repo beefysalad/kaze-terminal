@@ -149,6 +149,7 @@ const (
 	cardWidthDp  = 380
 	cardMinDp    = 260
 	cardMarginDp = 12
+	cardShortDp  = 200 // under this height the bottom margin closes up
 	cardRadiusDp = 16
 )
 
@@ -282,6 +283,9 @@ func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 		return
 	}
 	bottom := area.Max.Y - margin
+	if area.Dy() < dp(cardShortDp) {
+		bottom = area.Max.Y - dp(4) // a short area: the card sits lower
+	}
 	if d := win.dockRect(); !d.Empty() && d.Min.Y-gap < bottom {
 		bottom = d.Min.Y - gap
 	}
