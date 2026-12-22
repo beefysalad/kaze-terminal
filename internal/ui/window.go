@@ -1251,7 +1251,7 @@ type termView struct {
 	cols, rows int
 }
 
-// mainView is the shown session's terminal: termTag, the main grid, the shared size.
+// mainView is the shown session's terminal: termTag, the main grid, its own size.
 func (win *window) mainView(t *tabs.Tab) termView {
 	// The session's own grid: a docked panel makes it smaller than the shared one.
 	t.Session.Lock()
