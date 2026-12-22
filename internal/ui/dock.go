@@ -18,11 +18,15 @@ import (
 // subagent's Activity and Report, or a workspace member's terminal.
 
 const (
-	dockMinDp    = 120 // the panel's least height
-	dockHideDp   = 40  // below this, a squeezed panel is not drawn at all
-	dockMinRows  = 8   // the terminal keeps at least this many rows
-	dockShareDef = 0.4 // default height: this share of the terminal area
-	dockMaxTabs  = 6   // per session, members and agents together
+	dockMinDp   = 120 // the panel's least height
+	dockHideDp  = 40  // below this, a squeezed panel is not drawn at all
+	dockMinRows = 8   // the terminal keeps at least this many rows
+	// In a short window a panel under dockShortDp shows nothing but its tabs:
+	// the terminal then keeps only dockShortRows.
+	dockShortDp   = 96
+	dockShortRows = 3
+	dockShareDef  = 0.4 // default height: this share of the terminal area
+	dockMaxTabs   = 6   // per session, members and agents together
 )
 
 type dockTab uint8
@@ -404,6 +408,12 @@ func (win *window) dockFit(gtx layout.Context, term image.Rectangle, cw, ch, pad
 	top, panel := term, image.Rectangle{}
 	if win.dockShown(owner) {
 		top, panel = dockSplit(term, win.dockHeight(), gtx.Metric.PxPerDp, ch, pad)
+		// A short window has no room for the panel beside the terminal's 8
+		// rows: the terminal gives rows up, so the panel still shows a line.
+		if h := min(gtx.Dp(dockMinDp), term.Dy()-(dockShortRows*ch+pad)); panel.Dy() < gtx.Dp(dockShortDp) && h >= gtx.Dp(dockShortDp) {
+			top, panel = term, term
+			top.Max.Y, panel.Min.Y = term.Max.Y-h, term.Max.Y-h
+		}
 	}
 	win.dock.lastRect, win.dock.top = panel, top
 	if panel.Empty() {
