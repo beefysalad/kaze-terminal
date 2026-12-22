@@ -167,7 +167,7 @@ func buildSide(in sideInput) sideModel {
 		if loc.repo == "" {
 			row.Detail = row.Folder
 		} else if loc.worktree != "" && !strings.HasSuffix(folderName(loc.worktree), branchSlug(loc.branch)) {
-			row.Detail = "⑂ " + folderName(loc.worktree) + " · " + loc.branch
+			row.Detail = "worktree " + folderName(loc.worktree) + " · " + loc.branch
 		}
 		if row.Worker {
 			name := "t" + strconv.Itoa(int(t.Parent))
@@ -426,7 +426,7 @@ func folderName(dir string) string {
 }
 
 // branchSlug is branch as a folder name: anything but letters, digits, - and _
-// becomes -. A worktree folder ending in it needs no "⑂ folder" line.
+// becomes -. A worktree folder ending in it needs no "worktree folder" line.
 func branchSlug(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {

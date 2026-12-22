@@ -36,7 +36,7 @@ func TestSidebarLinesStayCalm(t *testing.T) {
 
 func TestSidebarRedesignWorktreeDetail(t *testing.T) {
 	for _, tc := range []struct{ top, branch, want string }{
-		{"/code/repo-auth", "feature/auth", "⑂ repo-auth · feature/auth"},
+		{"/code/repo-auth", "feature/auth", "worktree repo-auth · feature/auth"},
 		{"/code/repo-feature-auth", "feature/auth", "auth"},
 	} {
 		in := sideIn([]*tabs.Tab{sideTab(1, "")}, map[tabs.TabID]locEntry{1: {cwd: tc.top + "/src", repo: "key", repoName: "repo", branch: tc.branch, worktree: tc.top}})
