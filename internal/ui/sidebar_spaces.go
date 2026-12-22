@@ -19,7 +19,7 @@ import (
 var badgeInk = color.NRGBA{R: 0x0b, G: 0x0d, B: 0x12, A: 0xff}
 
 // layoutSidebar paints the sidebar into size and returns where its parts are: the
-// SPACES header with its search and + icons, the filter field while it is open, the
+// Spaces header with its search and + icons, the filter field while it is open, the
 // pinned Settings row, the scrolling list of spaces and agents, and the workspaces
 // section pinned to the bottom.
 func (c *chrome) layoutSidebar(gtx layout.Context, m sideModel, st sideState, size image.Point) sideHits {

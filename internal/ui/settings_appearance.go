@@ -53,10 +53,6 @@ func appearanceRows(win *window) []settingRow {
 		{label: "Blinking cursor", hint: "Off keeps idle CPU at zero", ctrls: []ctrl{{kind: ctlToggle, id: "blink", on: c.CursorBlink}}},
 		{heading: "Sidebar"},
 		{label: "Animated status", hint: "Spin and pulse the working mark. Off keeps idle CPU at zero", ctrls: []ctrl{{kind: ctlToggle, id: "animate", on: c.AnimateStatus}}},
-		{label: "Motion", hint: "Off makes every change instant.", ctrls: []ctrl{{
-			kind: ctlSegmented, id: "motion", options: []string{"Full", "Off"},
-			selected: choiceIndex(motionChoices, c.Motion, 0),
-		}}},
 		{label: "Side", hint: "Which edge of the window the sidebar sits on.", ctrls: []ctrl{{
 			kind: ctlSegmented, id: "sideside", options: []string{"Left", "Right"},
 			selected: choiceIndex([]string{"left", "right"}, c.SidebarSide, 0),
@@ -64,6 +60,11 @@ func appearanceRows(win *window) []settingRow {
 		{label: "Width", hint: sidebarWidthHint(win), ctrls: []ctrl{{
 			kind: ctlSegmented, id: "sidemode", options: []string{"Full", "Rail", "Hidden"},
 			selected: int(win.savedSideMode()),
+		}}},
+		{heading: "Motion"},
+		{label: "Motion", hint: "Off makes every change instant.", ctrls: []ctrl{{
+			kind: ctlSegmented, id: "motion", options: []string{"Full", "Off"},
+			selected: choiceIndex(motionChoices, c.Motion, 0),
 		}}},
 	}
 }

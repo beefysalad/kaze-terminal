@@ -858,7 +858,7 @@ func TestShortcutsContrast(t *testing.T) {
 		text("none", k.none, k.card)
 		text("none on a focused button", k.noneFocus, k.btnFocusBG)
 		text("tag", k.tagText, k.tagBG)
-		text("cap", k.capText, k.capFace)
+		text("cap", c.bars.capText, c.bars.raised)
 		text("recording", k.recText, k.recBG)
 		text("label on the recording row", k.recLabel, k.recRow)
 		text("action on the recording row", k.recAction, k.recRow)

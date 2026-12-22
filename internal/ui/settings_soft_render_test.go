@@ -21,9 +21,9 @@ import (
 // Opt-in headless GPU renders of every Settings page and state. No native
 // window and no injected input.
 func TestSettingsSoftRenders(t *testing.T) {
-	dir := os.Getenv("KAZE_SETTINGS_SHOT_DIR")
+	dir := os.Getenv("KAZE_SETTINGS_RENDER_DIR")
 	if dir == "" {
-		t.Skip("set KAZE_SETTINGS_SHOT_DIR for headless visual evidence")
+		t.Skip("set KAZE_SETTINGS_RENDER_DIR for headless visual evidence")
 	}
 	if e := os.MkdirAll(dir, 0o700); e != nil {
 		t.Fatal(e)
@@ -187,7 +187,7 @@ func TestSettingsSoftRenders(t *testing.T) {
 				sc.after(win)
 			}
 			sizedFrame(t, win, &r, size.X, size.Y)
-			img := softSettingsShot(t, win, size.X, size.Y)
+			img := frameShot(t, win, size, 1)
 			f, err := os.Create(filepath.Join(dir, k+"-"+sc.name+".png"))
 			if err != nil {
 				t.Fatal(err)

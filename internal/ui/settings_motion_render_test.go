@@ -15,9 +15,9 @@ import (
 // Opt-in headless renders of Settings' motion, dialogs, editor and pinned close
 // button. No native window and no injected input.
 func TestSettingsMotionRenders(t *testing.T) {
-	dir := os.Getenv("KAZE_SETTINGS_SHOT_DIR")
+	dir := os.Getenv("KAZE_SETTINGS_RENDER_DIR")
 	if dir == "" {
-		t.Skip("set KAZE_SETTINGS_SHOT_DIR for headless visual evidence")
+		t.Skip("set KAZE_SETTINGS_RENDER_DIR for headless visual evidence")
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)

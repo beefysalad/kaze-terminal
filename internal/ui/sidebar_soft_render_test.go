@@ -18,9 +18,9 @@ import (
 // Opt-in headless GPU renders of the sidebar and rail in whole window frames.
 // No native window and no injected input.
 func TestSidebarSoftRenders(t *testing.T) {
-	dir := os.Getenv("KAZE_SIDEBAR_SHOT_DIR")
+	dir := os.Getenv("KAZE_SIDEBAR_RENDER_DIR")
 	if dir == "" {
-		t.Skip("set KAZE_SIDEBAR_SHOT_DIR for headless visual evidence")
+		t.Skip("set KAZE_SIDEBAR_RENDER_DIR for headless visual evidence")
 	}
 	if e := os.MkdirAll(dir, 0o700); e != nil {
 		t.Fatal(e)

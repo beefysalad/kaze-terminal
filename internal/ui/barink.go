@@ -21,7 +21,7 @@ type barInks struct {
 	// On a Pop surface (ToastBG).
 	popFG, popMuted, popNeeds, popHigh color.NRGBA
 	raised, capText                    color.NRGBA // key caps and buttons on Pop, and their text
-	line                               color.NRGBA // the faint outline round caps and popovers
+	line, capLine                      color.NRGBA // the faint outline round popovers, the firmer one round caps
 	primary, soft                      pillInk     // buttons on Pop: the main action and the others
 }
 
@@ -69,7 +69,7 @@ func barInksFor(th theme.Chrome, s surfaces) barInks {
 		badge: onFill(th.Accent), badgeNeeds: onFill(th.Needs),
 		popFG: read(th.ToastFG, pop), popMuted: read(mix(th.Muted, th.ToastFG, 0.2), pop),
 		popNeeds: read(th.Needs, pop), popHigh: read(th.UsageHigh, pop),
-		raised: raised, capText: read(th.ToastFG, raised), line: mix(pop, th.ToastFG, faint),
+		raised: raised, capText: read(th.ToastFG, raised), line: mix(pop, th.ToastFG, faint), capLine: mix(pop, th.ToastFG, 0.18),
 		primary: pillInk{th.Accent, onFill(th.Accent)}, soft: pillInk{raised, read(th.ToastFG, raised)},
 	}
 }

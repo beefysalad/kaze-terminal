@@ -81,7 +81,7 @@ func TestAppearanceRows(t *testing.T) {
 		}
 	}
 	// The rows come in the spec's order.
-	order := []string{"theme", "font", "spacing", "cursor", "blink", "animate", "motion", "sideside", "sidemode"}
+	order := []string{"theme", "font", "spacing", "cursor", "blink", "animate", "sideside", "sidemode", "motion"}
 	var seen []string
 	for _, c := range win.set.controls {
 		if len(seen) == 0 || seen[len(seen)-1] != c.id {

@@ -86,15 +86,20 @@ func (m *motionRig) tabRect(t *testing.T, id tabs.TabID) image.Rectangle {
 	return image.Rectangle{}
 }
 
-// samePixels counts the pixels that differ above the status bar, whose readings
-// change by themselves, and gives the first. One level is the GPU's rounding of
-// the same glyphs from another frame.
+// renderNoise is how far a channel may differ between two renders of the same
+// ops: the headless GPU antialiases text and curves up to 5 levels apart. A
+// fade or glide left part way, or anything moved, is much further off.
+const renderNoise = 6
+
+// samePixels counts the pixels further apart than renderNoise above the status
+// bar, whose readings change by themselves, and gives the first.
 func samePixels(a, b *image.RGBA) (int, image.Point) {
 	n, first := 0, image.Point{}
 	for y := a.Rect.Min.Y; y < a.Rect.Max.Y-statusDp; y++ {
 		for x := a.Rect.Min.X; x < a.Rect.Max.X; x++ {
 			p, q := a.RGBAAt(x, y), b.RGBAAt(x, y)
-			if far := func(u, v uint8) bool { return max(int(u)-int(v), int(v)-int(u)) > 1 }; far(p.R, q.R) || far(p.G, q.G) || far(p.B, q.B) {
+			far := func(u, v uint8) bool { return max(int(u)-int(v), int(v)-int(u)) > renderNoise }
+			if far(p.R, q.R) || far(p.G, q.G) || far(p.B, q.B) {
 				if n == 0 {
 					first = image.Pt(x, y)
 				}
@@ -103,6 +108,19 @@ func samePixels(a, b *image.RGBA) (int, image.Point) {
 		}
 	}
 	return n, first
+}
+
+func TestSamePixelsAllowsOnlyRenderNoise(t *testing.T) {
+	a := image.NewRGBA(image.Rect(0, 0, 4, statusDp+4))
+	b := image.NewRGBA(a.Rect)
+	b.Pix[b.PixOffset(1, 1)] = 5
+	if n, _ := samePixels(a, b); n != 0 {
+		t.Errorf("5 levels counted as a difference")
+	}
+	b.Pix[b.PixOffset(2, 2)] = 7
+	if n, at := samePixels(a, b); n != 1 || at != image.Pt(2, 2) {
+		t.Errorf("7 levels: %d pixels, first %v", n, at)
+	}
 }
 
 func pressEv(p image.Point) pointer.Event {

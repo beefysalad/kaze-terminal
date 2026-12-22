@@ -46,12 +46,12 @@ func (c *chrome) softShadow(gtx layout.Context, box image.Rectangle, rad int) {
 }
 
 // keyCap records a key cap with its top left at the origin: mono text on a
-// raised box with a faint outline.
+// raised box with an outline.
 func (c *chrome) keyCap(gtx layout.Context, key string) (op.CallOp, image.Point) {
 	text, sz := c.labelMono(gtx, key, 11, c.bars.capText)
 	box := image.Rectangle{Max: image.Pt(sz.X+2*gtx.Dp(6), sz.Y+2*gtx.Dp(1))}
 	m := op.Record(gtx.Ops)
-	outlined(gtx, box, gtx.Dp(6), c.bars.raised, c.bars.line)
+	outlined(gtx, box, gtx.Dp(6), c.bars.raised, c.bars.capLine)
 	place(gtx.Ops, text, image.Pt(gtx.Dp(6), gtx.Dp(1)))
 	return m.Stop(), box.Max
 }

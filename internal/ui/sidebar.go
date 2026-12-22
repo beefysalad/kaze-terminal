@@ -65,12 +65,12 @@ type sideState struct {
 	static        bool            // editors are drawn live over the retained chrome
 	runFolded     map[uint64]bool // workspace runs whose header is folded
 	docked        tabs.TabID      // the member tab the shown panel draws, highlighted like shown
-	right         bool            // the sidebar sits at the window's right edge: its divider and accent mirror
+	right         bool            // the sidebar sits at the window's right edge: its insets mirror
 	tipRoom       int             // px of window beside the rail on the terminal's side, for its tooltip; 0 for no limit
 	under         bool            // the background and the selected space's and row's fills are the caller's
 }
 
-// sideBtn is one of the SPACES header's icon buttons.
+// sideBtn is one of the Spaces header's icon buttons.
 type sideBtn uint8
 
 const (
@@ -116,7 +116,7 @@ type sideHits struct {
 	runs                    []sideRunHit
 	settings, settingsClose image.Rectangle
 	filter                  image.Rectangle // the filter field; empty while it is not drawn
-	search, plus            image.Rectangle // the SPACES header's icon buttons
+	search, plus            image.Rectangle // the Spaces header's icon buttons
 	list                    image.Rectangle // the scrollable area, for wheel events
 	tip                     image.Rectangle // the rail's tile tooltip, empty when none shows
 	tipCall                 op.CallOp       // the rail's tooltip, drawn over the terminal by drawSideTip

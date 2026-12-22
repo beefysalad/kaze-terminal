@@ -72,18 +72,18 @@ type inkCache struct {
 	ok   bool
 }
 
-// inkFor is the sheet's colours for c's theme, worked out once per theme.
-func (st *settingsState) inkFor(c *chrome) *setInk {
-	if k := &st.inks; !k.ok || k.th != c.th || k.surf != c.surf {
+// setInk is the sheet's colours for the current theme, worked out once per theme.
+func (c *chrome) setInk() *setInk {
+	if k := &c.setK; !k.ok || k.th != c.th || k.surf != c.surf {
 		*k = inkCache{ink: settingsInkFor(c.th, c.surf), th: c.th, surf: c.surf, ok: true}
 	}
-	return &st.inks.ink
+	return &c.setK.ink
 }
 
 // k is the page's colours; a page made without them works them out itself.
 func (p *page) k() *setInk {
 	if p.ink == nil {
-		p.ink = p.st.inkFor(p.c)
+		p.ink = p.c.setInk()
 	}
 	return p.ink
 }

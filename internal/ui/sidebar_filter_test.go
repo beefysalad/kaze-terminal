@@ -29,7 +29,7 @@ func focusFilter(t *testing.T, win *window, r *input.Router) {
 	t.Helper()
 	target := win.side.hits.filter
 	if target.Empty() {
-		target = win.side.hits.search // the field opens from the SPACES header's search icon
+		target = win.side.hits.search // the field opens from the Spaces header's search icon
 	}
 	sideClick(win, r, target, pointer.ButtonPrimary)
 	sideFrame(t, win, r)

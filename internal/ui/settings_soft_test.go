@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"gioui.org/font"
-	"gioui.org/gpu/headless"
 	"gioui.org/io/input"
 
 	"github.com/beefysalad/kaze-terminal/internal/theme"
@@ -62,17 +61,16 @@ func TestSoftSettingsInkReadsInEveryTheme(t *testing.T) {
 
 func TestSoftSettingsInkIsWorkedOutOncePerTheme(t *testing.T) {
 	c := newChrome()
-	st := &settingsState{}
-	first := st.inkFor(c)
+	first := c.setInk()
 	if first.col.bg != c.surf.Sheet {
 		t.Fatalf("pane %v, want the sheet %v", first.col.bg, c.surf.Sheet)
 	}
-	if n := testing.AllocsPerRun(10, func() { st.inkFor(c) }); n != 0 {
+	if n := testing.AllocsPerRun(10, func() { c.setInk() }); n != 0 {
 		t.Errorf("%v allocations for an unchanged theme", n)
 	}
 	th, _ := theme.ByKey("washi")
 	c.setTheme(th)
-	if got := st.inkFor(c).col.bg; got != c.surf.Sheet {
+	if got := c.setInk().col.bg; got != c.surf.Sheet {
 		t.Errorf("after a theme change: %v, want %v", got, c.surf.Sheet)
 	}
 }
@@ -177,7 +175,7 @@ func TestSoftSettingsLabelsAndSymbols(t *testing.T) {
 			}
 		}
 	})
-	for _, want := range []string{"Theme", "Text", "Cursor", "Sidebar", "Kaze", "Alerts", "Status bar", "Sessions", "Command line"} {
+	for _, want := range []string{"Theme", "Text", "Cursor", "Sidebar", "Motion", "Kaze", "Alerts", "Status bar", "Sessions", "Command line"} {
 		if !seen[want] {
 			t.Errorf("no sentence-case label %q", want)
 		}
@@ -213,33 +211,11 @@ func TestSoftSettingsCloseButtonClearsHeadingActions(t *testing.T) {
 	}
 }
 
-// softShot renders one frame of win headlessly.
-func softSettingsShot(t *testing.T, win *window, w, h int) *image.RGBA {
-	t.Helper()
-	g := pageContext(w, h)
-	if err := win.frame(g); err != nil {
-		t.Fatal(err)
-	}
-	gpu, err := headless.NewWindow(w, h)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer gpu.Release()
-	if err := gpu.Frame(g.Ops); err != nil {
-		t.Fatal(err)
-	}
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	if err := gpu.Screenshot(img); err != nil {
-		t.Fatal(err)
-	}
-	return img
-}
-
 func TestSoftSettingsFillsAndNoOutlines(t *testing.T) {
 	for _, key := range []string{"midnight", "washi"} {
 		win, _ := softSheet(t, key, 0, 1200, 800)
 		win.set.pointerFocus = true
-		img := softSettingsShot(t, win, 1200, 800)
+		img := frameShot(t, win, image.Pt(1200, 800), 1)
 		s, sheet, nav := win.ui.surf, win.set.sheet, win.set.nav[0].rect
 		card := win.set.cards[0].Sub(image.Pt(0, win.set.scroll))
 		for what, p := range map[string]struct {
@@ -339,7 +315,7 @@ func TestSoftSettingsPreviewIsClipped(t *testing.T) {
 	win, r := softSheet(t, "midnight", 0, 560, 640)
 	win.set.scroll = 520
 	sizedFrame(t, win, r, 560, 640)
-	img := softSettingsShot(t, win, 560, 640)
+	img := frameShot(t, win, image.Pt(560, 640), 1)
 	card := win.set.cards[0].Sub(image.Pt(0, win.set.scroll))
 	strip := image.Rect(card.Max.X-12, max(card.Min.Y, 0), card.Max.X-1, card.Max.Y-setCardRadiusDp).Intersect(win.set.pane)
 	if strip.Dy() < 60 {

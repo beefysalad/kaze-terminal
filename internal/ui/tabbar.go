@@ -47,6 +47,7 @@ type chrome struct {
 	inkMag    color.NRGBA       // and its magenta
 	inkSurf   surfaces          // and the shades it was nudged against
 	palK      *palInk           // the palette's colours for th; nil until drawn
+	setK      inkCache          // setInk's colours for th
 	palBadges []image.Rectangle // the palette's badge rects, reused across frames
 	covered   map[rune]bool     // rune -> some face has it
 	loaded    map[string]bool   // system font files already added

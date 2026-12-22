@@ -7,7 +7,7 @@ import (
 	"github.com/beefysalad/kaze-terminal/internal/theme"
 )
 
-// palInk is the palette's colours (docs/design/palette-mockup.html), all from
+// palInk is the palette's colours (docs/design/soft-redesign-mockup.html), all from
 // the theme: filled surfaces, every text nudged by
 // render.Readable to 4.5:1 on each surface it is drawn on.
 type palInk struct {

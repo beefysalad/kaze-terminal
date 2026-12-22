@@ -21,9 +21,9 @@ func TestSettingsMotionRowSavesAndApplies(t *testing.T) {
 	m := motionWindow(t, "midnight")
 	m.win.cfgPath = filepath.Join(t.TempDir(), "config.toml")
 	rows := appearanceRows(m.win)
-	i := slices.IndexFunc(rows, func(r settingRow) bool { return r.label == "Animated status" })
+	i := slices.IndexFunc(rows, func(r settingRow) bool { return r.heading == "Motion" })
 	if i < 0 || i+1 >= len(rows) || rows[i+1].label != "Motion" {
-		t.Fatal("no Motion row after Animated status")
+		t.Fatal("no Motion row under the Motion heading")
 	}
 	row := rows[i+1]
 	if row.hint != "Off makes every change instant." || len(row.ctrls) != 1 {
@@ -223,7 +223,7 @@ func TestSettingsGlideEndsLikeMotionOff(t *testing.T) {
 		k.settle(t)
 		shots = append(shots, k.shot(t))
 	}
-	if n, at := redrawn(shots[0], shots[1]); n != 0 {
+	if n, at := samePixels(shots[0], shots[1]); n != 0 {
 		t.Fatalf("%d pixels differ, first at %v", n, at)
 	}
 }
@@ -291,24 +291,4 @@ func TestSettingsGlideAddsNoAllocations(t *testing.T) {
 	if full, off := count("full"), count("off"); full > off {
 		t.Fatalf("%v allocations on an unchanged frame with motion, %v without", full, off)
 	}
-}
-
-// redrawn is samePixels for text laid over a dim: the headless GPU antialiases
-// the same ops a few levels apart from one render to the next, so only a pixel
-// further off than that counts. A fade or glide left part way is far further.
-func redrawn(a, b *image.RGBA) (int, image.Point) {
-	n, first := 0, image.Point{}
-	for y := a.Rect.Min.Y; y < a.Rect.Max.Y-statusDp; y++ {
-		for x := a.Rect.Min.X; x < a.Rect.Max.X; x++ {
-			p, q := a.RGBAAt(x, y), b.RGBAAt(x, y)
-			d := func(u, v uint8) int { return max(int(u)-int(v), int(v)-int(u)) }
-			if max(d(p.R, q.R), d(p.G, q.G), d(p.B, q.B)) > 8 {
-				if n == 0 {
-					first = image.Pt(x, y)
-				}
-				n++
-			}
-		}
-	}
-	return n, first
 }

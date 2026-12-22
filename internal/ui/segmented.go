@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	segRadiusDp     = 10
+	segRadiusDp     = 11
 	segCellRadiusDp = 8
 )
 
@@ -18,5 +18,7 @@ const (
 // on the others.
 func (c *chrome) segmented(gtx layout.Context, track, on image.Rectangle) {
 	paint.FillShape(gtx.Ops, c.surf.Shell, clip.UniformRRect(track, gtx.Dp(segRadiusDp)).Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, c.surf.Side, clip.UniformRRect(on, gtx.Dp(segCellRadiusDp)).Op(gtx.Ops))
+	if !on.Empty() {
+		paint.FillShape(gtx.Ops, c.surf.Side, clip.UniformRRect(on, gtx.Dp(segCellRadiusDp)).Op(gtx.Ops))
+	}
 }

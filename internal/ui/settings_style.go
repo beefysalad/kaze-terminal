@@ -14,7 +14,7 @@ import (
 	"gioui.org/unit"
 )
 
-// The settings page's look (docs/design/settings-redesign-mockup.html): a menu
+// The settings page's look (docs/design/soft-redesign-mockup.html): a menu
 // with icons, rows in cards under small section labels, status pills.
 
 // mix is a blended t of the way from a to b, for card and raised fills that
@@ -113,14 +113,8 @@ func (p *page) pillInk(kind string) pillInk {
 
 // pill draws a status pill at the origin: its text on a tinted fill.
 func (p *page) pill(text, kind string) (op.CallOp, image.Point) {
-	gtx := p.gtx
-	ink := p.pillInk(kind)
-	rec := op.Record(gtx.Ops)
-	tc, ts := p.textW(text, 11, ink.text, font.SemiBold)
-	box := image.Rect(0, 0, ts.X+2*gtx.Dp(8), ts.Y+2*gtx.Dp(2))
-	paint.FillShape(gtx.Ops, ink.fill, clip.UniformRRect(box, box.Dy()/2).Op(gtx.Ops))
-	place(gtx.Ops, tc, image.Pt(gtx.Dp(8), (box.Dy()-ts.Y)/2))
-	return rec.Stop(), box.Size()
+	p.st.texts = append(p.st.texts, text)
+	return p.c.pill(p.gtx, text, p.pillInk(kind))
 }
 
 // iconTile draws a row's icon in a small rounded tile at the origin.

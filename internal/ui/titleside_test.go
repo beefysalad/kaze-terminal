@@ -140,7 +140,7 @@ func TestPanelRightIconKnown(t *testing.T) {
 }
 
 // In full mode on Windows the right strip is exactly the sidebar's width, so its
-// divider lines up with the sidebar's.
+// inner edge lines up with the sidebar's.
 func TestTitleRightFullWindowsMatchesSidebar(t *testing.T) {
 	for _, w := range []int{560, 800, 1200} {
 		l := sideTitle(w, 38, false, 260, true, false)

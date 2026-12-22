@@ -123,10 +123,7 @@ func stroke(ops *op.Ops, r image.Rectangle, radius int, col color.NRGBA) {
 	paint.FillShape(ops, col, clip.Stroke{Path: clip.UniformRRect(r, radius).Path(ops), Width: 1}.Op())
 }
 
-const (
-	btnHeightDp = 32
-	btnRadius10 = 10
-)
+const btnHeightDp = 32
 
 // buttonInk is k's fill and label colours.
 func (p *page) buttonInk(k ctrl) pillInk {
@@ -162,7 +159,7 @@ func (p *page) button(k ctrl, w int) image.Point {
 		natural = size.X + 2*gtx.Dp(14)
 	}
 	r := image.Rect(0, 0, max(natural, w), h)
-	paint.FillShape(ops, ink.fill, clip.UniformRRect(r, gtx.Dp(btnRadius10)).Op(ops))
+	paint.FillShape(ops, ink.fill, clip.UniformRRect(r, gtx.Dp(btnRadiusDp)).Op(ops))
 	if k.icon == "" {
 		place(ops, call, image.Pt((r.Dx()-size.X)/2, (r.Dy()-size.Y)/2))
 	} else {
@@ -217,20 +214,12 @@ func (p *page) toggle(k ctrl) image.Point {
 	return r.Size()
 }
 
-const (
-	segOuterDp, segInnerDp = 11, 8
-	segPadDp, segCellDp    = 3, 28
-)
+const segPadDp, segCellDp = 3, 28
 
 // segment fills a segmented control's trough and its selected cell, which
 // glides to on when the choice changes.
 func (p *page) segment(k ctrl, outer, on image.Rectangle) {
-	gtx, ops := p.gtx, p.gtx.Ops
-	on = p.glideFill(k, outer, on, k.selected)
-	paint.FillShape(ops, p.k().track, clip.UniformRRect(outer, gtx.Dp(segOuterDp)).Op(ops))
-	if !on.Empty() {
-		paint.FillShape(ops, p.k().sel, clip.UniformRRect(on, gtx.Dp(segInnerDp)).Op(ops))
-	}
+	p.c.segmented(p.gtx, outer, p.glideFill(k, outer, on, k.selected))
 }
 
 func (p *page) segmented(k ctrl) image.Point {
@@ -285,7 +274,7 @@ func (p *page) stepper(k ctrl) image.Point {
 	vc, vs := p.mono(strconv.Itoa(k.value), 12.5, p.k().fieldInk)
 	valW := max(gtx.Dp(30), vs.X+gtx.Dp(8))
 	outer := image.Rect(0, 0, 2*cell+valW, cell)
-	paint.FillShape(ops, p.k().track, clip.UniformRRect(outer, gtx.Dp(segOuterDp)).Op(ops))
+	paint.FillShape(ops, p.k().track, clip.UniformRRect(outer, gtx.Dp(segRadiusDp)).Op(ops))
 	place(ops, vc, image.Pt(cell+(valW-vs.X)/2, (cell-vs.Y)/2))
 	ends := []struct {
 		icon string
@@ -364,6 +353,9 @@ type textField struct {
 // textField draws a field: a filled box with a single-line editor that scrolls
 // sideways, and its error line under it.
 func (p *page) textField(k ctrl) image.Point {
+	if p.st.still {
+		return p.stillField(k)
+	}
 	gtx, ops, col, s := p.gtx, p.gtx.Ops, p.col, p.st
 	f := s.fields[k.id]
 	if f == nil {
@@ -398,7 +390,7 @@ func (p *page) textField(k ctrl) image.Point {
 	if w <= 0 {
 		w = fieldWidth
 	}
-	pad, h, radius := gtx.Dp(10), gtx.Dp(btnHeightDp), gtx.Dp(btnRadius10)
+	pad, h, radius := gtx.Dp(10), gtx.Dp(btnHeightDp), gtx.Dp(btnRadiusDp)
 	box := image.Rect(0, 0, gtx.Dp(unit.Dp(w)), h)
 	if s.editing == k.id {
 		ring := gtx.Dp(2)
@@ -436,17 +428,48 @@ func (p *page) textField(k ctrl) image.Point {
 	t.Pop()
 	p.hit(ctlText, box, k.id, 0, false)
 
+	return p.fieldError(k, box)
+}
+
+// fieldError draws k's error line under box and returns the size of both.
+func (p *page) fieldError(k ctrl, box image.Rectangle) image.Point {
 	size := box.Size()
 	if k.err != "" {
-		y := h + gtx.Dp(3)
+		y := box.Max.Y + p.gtx.Dp(3)
 		for _, line := range p.wrap(k.err, 11, box.Dx()) {
 			call, es := p.text(line, 11, p.k().err)
-			place(ops, call, image.Pt(0, y))
+			place(p.gtx.Ops, call, image.Pt(0, y))
 			y += es.Y
 		}
 		size.Y = y
 	}
 	return size
+}
+
+// stillField is a field as a leaving sheet shows it: its box and text, with no
+// editor and so no event area or cursor.
+func (p *page) stillField(k ctrl) image.Point {
+	gtx, ops := p.gtx, p.gtx.Ops
+	w := k.width
+	if w <= 0 {
+		w = fieldWidth
+	}
+	box := image.Rect(0, 0, gtx.Dp(unit.Dp(w)), gtx.Dp(btnHeightDp))
+	paint.FillShape(ops, p.k().track, clip.UniformRRect(box, gtx.Dp(btnRadiusDp)).Op(ops))
+	// As in textField: a value is in the terminal's font, a placeholder is not.
+	s, col, draw := k.val, p.k().fieldInk, p.mono
+	if k.id == "ws.search" {
+		draw = p.text
+	}
+	if s == "" {
+		s, col, draw = k.placeholder, p.k().placeholder, p.text
+	}
+	call, size := draw(s, 12, col)
+	pad := gtx.Dp(10)
+	cl := clip.Rect(image.Rect(pad, 0, box.Dx()-pad, box.Dy())).Push(ops)
+	place(ops, call, image.Pt(pad, (box.Dy()-size.Y)/2))
+	cl.Pop()
+	return p.fieldError(k, box)
 }
 
 // fieldText is the text in field id, or "" when no such field is shown.

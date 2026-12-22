@@ -113,14 +113,14 @@ func TestSettingsSheetInstant(t *testing.T) {
 				t.Fatal("asks for frames on opening")
 			}
 			m.frame(t, time.Second)
-			if n, at := redrawn(first, m.shot(t)); n != 0 {
+			if n, at := samePixels(first, m.shot(t)); n != 0 {
 				t.Fatalf("not there at once: %d pixels, first %v", n, at)
 			}
 			m.win.closeSettings()
 			m.frame(t, sms)
 			gone := m.shot(t)
 			m.frame(t, sms)
-			if n, at := redrawn(bare, gone); n != 0 || m.asks() {
+			if n, at := samePixels(bare, gone); n != 0 || m.asks() {
 				t.Fatalf("not gone at once: %d pixels, first %v, asks %v", n, at, m.asks())
 			}
 		})
@@ -133,7 +133,7 @@ func TestSettingsSheetEndsLikeMotionOff(t *testing.T) {
 		k := kitSheet(t, cfg)
 		shots = append(shots, k.shot(t))
 	}
-	if n, at := redrawn(shots[0], shots[1]); n != 0 {
+	if n, at := samePixels(shots[0], shots[1]); n != 0 {
 		t.Fatalf("%d pixels differ, first at %v", n, at)
 	}
 }
@@ -212,7 +212,7 @@ func TestSettingsSheetLeavingIsDroppedWhenStale(t *testing.T) {
 			}
 			got := m.shot(t)
 			m.settle(t)
-			if n, at := redrawn(got, m.shot(t)); n != 0 {
+			if n, at := samePixels(got, m.shot(t)); n != 0 {
 				t.Fatalf("%d pixels of the old sheet, first %v", n, at)
 			}
 		})
@@ -238,7 +238,7 @@ func TestSettingsDialogDoesNotAnimate(t *testing.T) {
 		t.Fatal("a dialog asks for frames")
 	}
 	m.frame(t, time.Second)
-	if n, at := redrawn(first, m.shot(t)); n != 0 {
+	if n, at := samePixels(first, m.shot(t)); n != 0 {
 		t.Fatalf("%d pixels changed, first %v", n, at)
 	}
 }

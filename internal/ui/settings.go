@@ -58,7 +58,6 @@ type settingsState struct {
 	about      aboutGeom       // the About page's layout this frame, for tests
 	footMark   image.Rectangle // where the sidebar footer drew the K, for tests
 	closeBtn   image.Rectangle // the sheet's close button; empty when not shown
-	inks       inkCache        // the sheet's colours for the theme last drawn
 	keyRows    []keyRowGeom    // the Shortcuts page's rows this frame, for tests
 	keyStrip   keyStripGeom    // its message strip this frame, for tests
 	// memberFolderX is where each list member's folder starts, so tests can check the columns.
@@ -68,6 +67,8 @@ type settingsState struct {
 	sections []settingsSection // nil means defaultSections; tests swap in their own
 
 	fade     fader               // the sheet and its dim arriving and leaving
+	live     bool                // fade's picture has the open sheet's event areas
+	still    bool                // the layout under way is paint only, for a leaving sheet
 	menuFill glider              // the selected menu item's fill
 	fills    map[animKey]*glider // each switch's knob and segmented cell
 
@@ -506,21 +507,13 @@ func (win *window) moveFocus(d int) {
 	win.w.Invalidate()
 }
 
-// pageColors are the theme tokens the page draws with.
+// pageColors are the colours a page draws with, part of the sheet's setInk.
 type pageColors struct {
 	bg, nav, fg, title, dim, muted, line, accent, err color.NRGBA
 	card, raised, line2, needs, done                  color.NRGBA
 }
 
-func (c *chrome) pageColors() pageColors {
-	th := c.th
-	card := mix(th.Active, th.ToastBG, 0.45)
-	return pageColors{
-		bg: th.Active, nav: th.Chrome, fg: th.ToastFG, title: th.ActiveFG,
-		dim: th.StatusFG, muted: th.Muted, line: th.Border, accent: th.Accent, err: th.UsageHigh,
-		card: card, raised: mix(card, th.ActiveFG, 0.07), line2: th.ToastLine, needs: th.Needs, done: th.Done,
-	}
-}
+func (c *chrome) pageColors() pageColors { return c.setInk().col }
 
 // tint is col at the given alpha, for selected fills.
 func tint(col color.NRGBA, a uint8) color.NRGBA {
@@ -535,15 +528,17 @@ func (win *window) drawSettings(gtx layout.Context, r image.Rectangle) {
 	s.memberFolderX = s.memberFolderX[:0]
 	s.keyRows, s.keyStrip = s.keyRows[:0], keyStripGeom{}
 	s.closeBtn = image.Rectangle{}
-	ink := s.inkFor(win.ui)
+	ink := win.ui.setInk()
 	p := &page{gtx: gtx, c: win.ui, win: win, st: s, col: ink.col, ink: ink}
 	ops := gtx.Ops
 	cl := clip.Rect(r).Push(ops)
 	defer cl.Pop()
 	paint.FillShape(ops, p.col.bg, clip.Rect(r).Op())
-	area := clip.Rect(r).Push(ops)
-	event.Op(ops, &s.tag)
-	area.Pop()
+	if !s.still {
+		area := clip.Rect(r).Push(ops)
+		event.Op(ops, &s.tag)
+		area.Pop()
+	}
 
 	secs := win.sections()
 	navW := min(gtx.Dp(setMenuDp), r.Dx())
@@ -604,10 +599,12 @@ func (win *window) drawSettings(gtx layout.Context, r image.Rectangle) {
 					win.editField("")
 				}
 				p.dialog(r, d)
-				// Over the fields' editors, so the page takes every click.
-				area := clip.Rect(r).Push(ops)
-				event.Op(ops, &s.tag)
-				area.Pop()
+				if !s.still {
+					// Over the fields' editors, so the page takes every click.
+					area := clip.Rect(r).Push(ops)
+					event.Op(ops, &s.tag)
+					area.Pop()
+				}
 			}
 		}
 	}
@@ -616,6 +613,9 @@ func (win *window) drawSettings(gtx layout.Context, r image.Rectangle) {
 // pruneFields drops the editors of fields this frame's rows no longer have.
 func (win *window) pruneFields() {
 	s := &win.set
+	if s.still {
+		return // no field was laid out as an editor
+	}
 	for id, f := range s.fields {
 		if !f.seen {
 			delete(s.fields, id)

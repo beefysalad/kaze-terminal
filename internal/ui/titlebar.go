@@ -182,7 +182,7 @@ func layoutTitle(in titleIn) titleLayout {
 	if in.Right {
 		// The lead strip over the right sidebar holds the buttons; it is never
 		// narrower than they need (a rail is narrower than the caption buttons).
-		// In full mode it is the sidebar's width, so the dividers line up.
+		// In full mode it is the sidebar's width, so the two edges line up.
 		need := in.Size.X - l.Agents.Min.X + d.LeadPad
 		lw := max(in.SideW, need)
 		l.Lead = image.Rect(in.Size.X-lw, 0, in.Size.X, h)

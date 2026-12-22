@@ -18,12 +18,13 @@ import (
 )
 
 // The Shortcuts page's rows, messages and reset controls
-// (docs/design/shortcuts-edit-mockup.html), in Settings' own tokens.
+// (behaviour: docs/design/shortcuts-edit-mockup.html; look: the soft redesign),
+// in Settings' own tokens.
 
 // shortcutInk is the Shortcuts page's colours for one theme: every text nudged
 // to at least 4.5:1 on what it sits on, every mark at least 3:1 on the card.
 type shortcutInk struct {
-	label, action, none, noneFocus, capText, capFace, capEdge, tagText, tagBG,
+	label, action, none, noneFocus, tagText, tagBG,
 	btnFocusLine, btnFocusBG, recRow, recLabel, recAction, recLine, recBG, recText, recDot,
 	resetIcon, card color.NRGBA
 	strip                                         [4]struct{ bg, line, text color.NRGBA } // by msgKind; [msgNone] unused
@@ -47,12 +48,11 @@ func (c *chrome) shortcutInk() shortcutInk {
 	col := settingsInkFor(c.th, c.surf).col
 	card := col.card
 	on := render.Readable
-	k := shortcutInk{card: card, capFace: col.raised, capEdge: col.line2, btnFocusLine: col.line, btnFocusBG: c.th.CapHover}
+	k := shortcutInk{card: card, btnFocusLine: col.line, btnFocusBG: c.th.CapHover}
 	k.label = on(col.title, card)
 	k.action = on(col.dim, card)
 	k.none = on(col.muted, card)
 	k.noneFocus = on(col.muted, k.btnFocusBG) // "None" on a focused button
-	k.capText = on(col.title, col.raised)
 	k.tagBG = flatten(tint(col.accent, 0x24), card)
 	k.tagText = on(col.accent, k.tagBG)
 	k.recRow = flatten(tint(col.accent, recRowFill), card) // the mockup's .row.rec
@@ -284,11 +284,11 @@ func (p *page) keysButton(row shortcutRow, ink shortcutInk, editing bool) (op.Ca
 		add(p.oblique("None", 13, none))
 	default:
 		for _, k := range capsOf(row.keys) {
-			add(p.keyCap(k, ink))
+			add(p.keyCap(k))
 		}
 	}
-	box := image.Rect(0, 0, max(w+2*padX, gtx.Dp(150)), h+2*padY)
-	radius := gtx.Dp(btnRadius10)
+	box := image.Rect(0, 0, max(w+2*padX, gtx.Dp(150)), max(h+2*padY, gtx.Dp(btnHeightDp)))
+	radius := gtx.Dp(btnRadiusDp)
 	switch {
 	case recording:
 		paint.FillShape(ops, ink.recBG, clip.UniformRRect(box, radius).Op(ops))
@@ -347,18 +347,10 @@ func (p *page) oblique(s string, size unit.Sp, col color.NRGBA) (op.CallOp, imag
 	return m.Stop(), sz
 }
 
-// keyCap draws one key as a small raised cap at the origin, a faint edge round it.
-func (p *page) keyCap(k string, ink shortcutInk) (op.CallOp, image.Point) {
-	gtx := p.gtx
-	rec := op.Record(gtx.Ops)
-	tc, ts := p.mono(k, 11.5, ink.capText)
-	h := ts.Y + gtx.Dp(8)
-	w := max(ts.X+gtx.Dp(14), gtx.Dp(26))
-	box := image.Rect(0, 0, w, h)
-	radius := gtx.Dp(6)
-	outlined(gtx, box, radius, ink.capFace, ink.capEdge)
-	place(gtx.Ops, tc, image.Pt((w-ts.X)/2, (h-ts.Y)/2))
-	return rec.Stop(), box.Size()
+// keyCap is the window's one key cap, its key noted in the page's texts.
+func (p *page) keyCap(k string) (op.CallOp, image.Point) {
+	p.st.texts = append(p.st.texts, k)
+	return p.c.keyCap(p.gtx, k)
 }
 
 // keyStrip draws the message under a shortcut row from y and returns where
@@ -408,7 +400,7 @@ func (p *page) keyStrip(r image.Rectangle, y int, m keyMessage, idx int, ink sho
 		h = th + gap + bh
 	}
 	box.Max.Y = y + h + 2*padY
-	radius := gtx.Dp(btnRadius10)
+	radius := gtx.Dp(btnRadiusDp)
 	paint.FillShape(ops, sk.bg, clip.UniformRRect(box, radius).Op(ops))
 	stroke(ops, box, radius, sk.line)
 	ty := y + padY + (h-th)/2
@@ -509,7 +501,7 @@ func (p *page) stripButton(text string, strong bool, ink shortcutInk) (op.CallOp
 	if strong {
 		fill = ink.strongBG
 	}
-	paint.FillShape(gtx.Ops, fill, clip.UniformRRect(box, gtx.Dp(btnRadius10)).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, fill, clip.UniformRRect(box, gtx.Dp(btnRadiusDp)).Op(gtx.Ops))
 	place(gtx.Ops, tc, image.Pt(gtx.Dp(14), (box.Dy()-ts.Y)/2))
 	return m.Stop(), box.Size()
 }
