@@ -2,6 +2,8 @@ package ui
 
 import (
 	"image"
+	"slices"
+	"strings"
 
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
@@ -18,7 +20,8 @@ type consentDrawKey struct {
 	rect    image.Rectangle
 	metric  unit.Metric
 	theme   theme.Chrome
-	height  int // the window's, which decides how tightly the banner packs
+	height  int  // the window's, which decides how tightly the banner packs
+	finding bool // an open find bar needs room under the banner
 }
 
 // The banner shares workspace banner geometry, colors and hit kinds. Its
@@ -35,7 +38,7 @@ func (win *window) drawWorkerConsent(gtx layout.Context, t *tabs.Tab, termRect i
 		return false
 	}
 	s.shown = t.ID
-	key := consentDrawKey{c, termRect, gtx.Metric, win.ui.th, gtx.Constraints.Max.Y}
+	key := consentDrawKey{c, termRect, gtx.Metric, win.ui.th, gtx.Constraints.Max.Y, win.find.open}
 	if key != s.cache {
 		s.drawOps.Reset()
 		cached := gtx
@@ -83,9 +86,26 @@ func (win *window) buildConsentBanner(gtx layout.Context, c *workerConsent, term
 	}
 	// A short window keeps room for a find bar under the banner: a long
 	// title then packs tighter.
-	full := r.Min.Y + 2*pad + text + len(lines)*between + gap + max(as.Y, ds.Y)
-	if full+gtx.Dp(30) > gtx.Constraints.Max.Y-gtx.Dp(statusDp) {
+	floor := gtx.Constraints.Max.Y - gtx.Dp(statusDp)
+	end := func() int { return r.Min.Y + 2*pad + text + len(lines)*between + gap + max(as.Y, ds.Y) }
+	if end()+gtx.Dp(30) > floor {
 		pad, between, gap = gtx.Dp(8), gtx.Dp(2), gtx.Dp(4)
+	}
+	// The buttons never leave the window: a title still too long loses lines,
+	// down to one, the last kept one cut with "…".
+	if win.find.open {
+		floor -= gtx.Dp(30)
+	}
+	kept := len(titleLines)
+	for kept > 1 && end() > floor {
+		kept--
+		text -= lines[kept].size.Y
+		lines = slices.Delete(lines, kept, kept+1)
+	}
+	if kept < len(titleLines) {
+		call, size := chrome.fitLabel(gtx, strings.Join(titleLines[kept-1:], " "), room, chrome.bars.popFG)
+		text += size.Y - lines[kept-1].size.Y
+		lines[kept-1] = textLine{call, size}
 	}
 	y := r.Min.Y + pad + text + len(lines)*between + gap
 	r.Max.Y = y + max(as.Y, ds.Y) + pad
