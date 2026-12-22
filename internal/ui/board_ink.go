@@ -6,34 +6,39 @@ import (
 	"github.com/beefysalad/kaze-terminal/internal/render"
 )
 
-// boardInk is the agents board's colours (mockup docs/design/agents-board-mockup.html),
-// all from the theme: layered surfaces with hairlines, and text palettes nudged
-// to 4.5:1 on the surface they are drawn on.
+// boardInk is the agents board's colours, all from the theme: the sheet,
+// filled cards and rows on it, and text palettes nudged to 4.5:1 on each fill
+// they are drawn on.
 type boardInk struct {
-	bg, card, raised, field, line   color.NRGBA
-	needsBG, needsRaised, needsLine color.NRGBA // the Needs you card, its hovered row and border
-	meterDone, priBG, priFG         color.NRGBA
-	page, onCard, onNeeds           dockPalette
+	bg, card, field       color.NRGBA // the sheet, a card on it, the search field
+	raised, rowHover      color.NRGBA // the selected row and buttons; a hovered row
+	line                  color.NRGBA // the faint outline round the search field and chips
+	needsBG, needsRaised  color.NRGBA // the Needs you card and its selected row
+	needsHover            color.NRGBA
+	meterDone, priBG      color.NRGBA
+	priFG                 color.NRGBA
+	page, onCard, onNeeds dockPalette
 }
 
 func (c *chrome) boardInk() boardInk {
-	th := c.th
+	th, sf := c.th, c.surf
 	k := boardInk{
-		bg:        th.Active,
-		card:      mix(th.Active, th.ActiveFG, 0.035),
-		raised:    mix(th.Active, th.ActiveFG, 0.07),
-		field:     th.Chrome,
-		line:      th.Border,
-		needsLine: mix(th.Border, th.Needs, 0.4),
-		meterDone: mix(th.Border, th.Muted, 0.3),
+		bg:        sf.Sheet,
+		card:      sf.Hover,
+		field:     sf.Hover,
+		raised:    sf.Lift,
+		rowHover:  mix(sf.Hover, sf.Lift, 0.5),
+		line:      mix(sf.Lift, th.ActiveFG, 0.05),
+		meterDone: mix(sf.Lift, th.Muted, 0.3),
 		priBG:     th.Accent,
 		priFG:     render.Readable(th.ActiveFG, th.Accent),
 	}
-	k.needsBG = mix(k.card, th.Needs, 0.07)
-	k.needsRaised = mix(k.needsBG, th.Needs, 0.07)
+	k.needsBG = mix(k.card, th.Needs, 0.08)
+	k.needsRaised = mix(k.needsBG, th.Needs, 0.10)
+	k.needsHover = mix(k.needsBG, th.Needs, 0.05)
 	k.page = c.boardColors(k.bg, k.raised, k.field)
-	k.onCard = c.boardColors(k.card, k.raised, k.field)
-	k.onNeeds = c.boardColors(k.needsBG, k.needsRaised)
+	k.onCard = c.boardColors(k.card, k.raised, k.rowHover)
+	k.onNeeds = c.boardColors(k.needsBG, k.needsRaised, k.needsHover)
 	return k
 }
 

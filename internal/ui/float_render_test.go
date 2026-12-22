@@ -10,6 +10,7 @@ import (
 	"gioui.org/io/input"
 
 	"github.com/beefysalad/kaze-terminal/internal/config"
+	"github.com/beefysalad/kaze-terminal/internal/subagents"
 	"github.com/beefysalad/kaze-terminal/internal/workspaces"
 )
 
@@ -55,6 +56,32 @@ func TestFloatRenders(t *testing.T) {
 				run.State, run.Err = state, "docker is not running"
 				save(f.win, &r, fmt.Sprintf("banner-%d", state))
 			}
+		}
+	}
+	for _, key := range []string{"midnight", "washi"} {
+		for _, state := range []string{"list", "preview", "report", "done", "empty", "token", "narrow"} {
+			x := "running"
+			if state == "report" {
+				x = "report"
+			}
+			win, r := softBoard(t, key, x)
+			size := boardSize
+			switch state {
+			case "list":
+				win.board.sel = subagents.Key{}
+			case "done":
+				win.board.filter = boardDone
+			case "empty":
+				win.board.ed.SetText("zzz")
+			case "token":
+				win.board.tab = win.mgr.Active().ID
+				win.board.searching = true
+			case "narrow":
+				size = image.Pt(620, 520)
+			}
+			sizedFrame(t, win, r, size.X, size.Y)
+			sizedFrame(t, win, r, size.X, size.Y)
+			sideShot(t, win, r, size, filepath.Join(dir, key+"-board-"+state+".png"))
 		}
 	}
 }

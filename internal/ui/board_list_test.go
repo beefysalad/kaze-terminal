@@ -70,8 +70,8 @@ func TestBoardNeedsCardFirst(t *testing.T) {
 	if len(b.rows) == 0 || b.rows[0].row.key.ID != "wait" || len(b.cardHits) == 0 || b.rows[0].rect.Max.Y > b.cardHits[0].rect.Min.Y {
 		t.Fatalf("rows %+v cards %+v", b.rows, b.cardHits)
 	}
-	if !boardHas(win, "NEEDS YOU") {
-		t.Fatal("no NEEDS YOU head")
+	if !boardHas(win, "Needs you") {
+		t.Fatal("no Needs you head")
 	}
 }
 
@@ -80,7 +80,7 @@ func TestBoardCardHeaderAndMeter(t *testing.T) {
 	win.openBoard(0)
 	gtx := drawWide(win)
 	title, _ := win.sessionName(id)
-	if !boardHas(win, title) || !boardHas(win, "Go to session ›") {
+	if !boardHas(win, title) || !boardHas(win, "Go to session") {
 		t.Fatalf("texts %q", win.board.texts)
 	}
 	c := win.board.cardHits[0]
@@ -93,7 +93,7 @@ func TestBoardDoneFold(t *testing.T) {
 	win, _ := boardWindow(t)
 	win.openBoard(0)
 	gtx := drawWide(win)
-	if !boardHas(win, "✓ 1 finished ›") {
+	if !boardHas(win, "1 finished") {
 		t.Fatalf("texts %q", win.board.texts)
 	}
 	if _, ok := boardRowOf(win, "done"); ok {
@@ -107,7 +107,7 @@ func TestBoardDoneFold(t *testing.T) {
 	}
 	win.boardPress(gtx, centre(win.board.cardHits[0].fold), 0)
 	drawWide(win)
-	if _, ok := boardRowOf(win, "done"); ok || !boardHas(win, "✓ 1 finished ›") {
+	if _, ok := boardRowOf(win, "done"); ok || !boardHas(win, "1 finished") {
 		t.Fatal("did not fold back")
 	}
 }
@@ -131,7 +131,7 @@ func TestBoardTokenClears(t *testing.T) {
 	win.openBoard(id)
 	gtx := drawWide(win)
 	title, _ := win.sessionName(id)
-	if !boardHas(win, title+" ×") || win.board.token.Empty() {
+	if !boardHas(win, title) || win.board.token.Empty() {
 		t.Fatalf("texts %q", win.board.texts)
 	}
 	win.boardPress(gtx, centre(win.board.token), 0)

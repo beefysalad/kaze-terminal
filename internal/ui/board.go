@@ -59,8 +59,14 @@ type boardState struct {
 	redraws   int    // hover changes that asked for a frame; tests count them
 
 	ink   boardInk // colours for inkOf, worked out once per theme
-	inkOf theme.Chrome
+	inkOf boardInkKey
 	inkOK bool
+}
+
+// boardInkKey is what the board's colours are worked out from.
+type boardInkKey struct {
+	th   theme.Chrome
+	surf surfaces
 }
 
 // boardFilter is the board's segment; the values index [4] arrays.
@@ -195,8 +201,8 @@ func (win *window) sessionMeta(id tabs.TabID) (title, repo, branch string) {
 // boardInk is the board's colours for the current theme, worked out once per theme.
 func (win *window) boardInk() boardInk {
 	b := &win.board
-	if !b.inkOK || b.inkOf != win.ui.th {
-		b.ink, b.inkOf, b.inkOK = win.ui.boardInk(), win.ui.th, true
+	if key := (boardInkKey{win.ui.th, win.ui.surf}); !b.inkOK || b.inkOf != key {
+		b.ink, b.inkOf, b.inkOK = win.ui.boardInk(), key, true
 	}
 	return b.ink
 }
@@ -232,8 +238,8 @@ func (win *window) drawBoard(gtx layout.Context, r image.Rectangle) {
 	if b.wide {
 		cut := r.Min.X + r.Dx()*105/205
 		list = image.Rect(r.Min.X, r.Min.Y, cut, r.Max.Y)
-		b.preview = image.Rect(cut+1, r.Min.Y, r.Max.X, r.Max.Y)
-		paint.FillShape(ops, ink.line, clip.Rect(image.Rect(cut, r.Min.Y, cut+1, r.Max.Y)).Op())
+		// A card of its own, parted from the list by space.
+		b.preview = image.Rect(cut, r.Min.Y+gtx.Dp(boardInsetDp), r.Max.X-gtx.Dp(boardInsetDp), r.Max.Y-gtx.Dp(boardInsetDp))
 	}
 	v := win.boardView()
 	win.drawBoardList(gtx, list, &v, ink)
