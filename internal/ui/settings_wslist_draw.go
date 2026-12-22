@@ -22,6 +22,9 @@ func (p *page) wsList(r image.Rectangle, y int, w *window) int {
 		x, rowH := r.Min.X, 0
 		for i, name := range []string{"All", "Open", "Closed"} {
 			call, sz, from := p.ctrl(ctrl{kind: ctlButton, id: "ws.filter", arg: i, text: name + " (" + strconv.Itoa(m.Counts[i]) + ")", strong: int(w.wsp.filter) == i}, 0)
+			if x > r.Min.X && x+sz.X > r.Max.X { // a narrow pane wraps them
+				x, y, rowH = r.Min.X, y+rowH+g.Dp(8), 0
+			}
 			at := image.Pt(x, y)
 			p.st.shift(from, len(p.st.controls), at)
 			place(p.gtx.Ops, call, at)

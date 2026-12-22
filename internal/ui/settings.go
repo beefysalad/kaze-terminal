@@ -44,6 +44,8 @@ type settingsState struct {
 	pointerFocus      bool            // focus came from a click, so no keyboard ring is drawn
 	navIndex          int             // index into selectable nav entries
 	scroll, scrollMax int             // vertical pane position, clamped after each layout
+	navScroll, navMax int             // the menu's, when a short sheet cuts it off
+	navSeen           int             // navIndex+1 of the entry last brought into view; 0 none
 	scrollFocus       int             // last control revealed by keyboard focus
 	pane              image.Rectangle // visible content area for pointer hits
 	sheet             image.Rectangle // modal bounds; empty for direct page layouts
@@ -379,6 +381,9 @@ func (win *window) settingsPointer(e pointer.Event) {
 		over.Min.Y = win.set.sheet.Min.Y
 		if !win.dialogShown() && (win.set.sheet.Empty() || e.Position.Round().In(over)) {
 			win.set.scroll = min(max(win.set.scroll+int(e.Scroll.Y), 0), win.set.scrollMax)
+			win.w.Invalidate()
+		} else if !win.dialogShown() && e.Position.Round().X < win.set.pane.Min.X {
+			win.set.navScroll = min(max(win.set.navScroll+int(e.Scroll.Y), 0), win.set.navMax)
 			win.w.Invalidate()
 		}
 		return
@@ -818,6 +823,7 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 	call, size = p.text("Saved to config.toml", 11.5, col.muted)
 	place(ops, call, image.Pt(x0+inner, y))
 	y += size.Y + gtx.Dp(14)
+	top := y // the title stays; a menu too long for a short sheet scrolls under it
 	// The items are recorded, so the selected fill can be painted under them
 	// all while it is on its way between two.
 	var sel image.Rectangle
@@ -861,14 +867,6 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 		p.st.nav = append(p.st.nav, navHit{rect: item, section: i})
 		y = item.Max.Y + gtx.Dp(2)
 	}
-	drawn := items.Stop()
-	var sig sigHash
-	sig.rect(r)
-	sig.add(len(p.st.nav))
-	if at := p.win.motion.glide(&p.st.menuFill, sel, uint64(p.st.section), sig); !at.Empty() {
-		paint.FillShape(ops, p.k().sel, clip.UniformRRect(at, gtx.Dp(10)).Op(ops))
-	}
-	drawn.Add(ops)
 
 	// Version block, kept at the bottom unless the menu needs the room.
 	vc, vs := p.textW("kaze "+version.Number, 12.5, col.title, font.SemiBold)
@@ -896,6 +894,42 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 	if state != "" {
 		place(ops, sc, image.Pt(tx, y+vs.Y))
 	}
+	drawn := items.Stop()
+
+	s := p.st
+	s.navMax = max(y+blockH+gtx.Dp(14)-r.Max.Y, 0)
+	focus := 0
+	if s.navFocus && s.navIndex < len(s.nav) {
+		focus = s.navIndex + 1
+		if focus != s.navSeen { // the keys moved to it: bring it into view
+			at := s.nav[s.navIndex].rect
+			s.navScroll = min(max(s.navScroll, at.Max.Y-r.Max.Y), at.Min.Y-top)
+		}
+	}
+	s.navSeen = focus
+	s.navScroll = min(max(s.navScroll, 0), s.navMax)
+	view := r
+	if s.navMax > 0 {
+		view.Min.Y = min(top, r.Max.Y)
+		for i := range s.nav {
+			s.nav[i].rect = s.nav[i].rect.Sub(image.Pt(0, s.navScroll)).Intersect(view)
+		}
+		if !sel.Empty() {
+			sel = sel.Sub(image.Pt(0, s.navScroll))
+		}
+		s.footMark = s.footMark.Sub(image.Pt(0, s.navScroll))
+	}
+	cl := clip.Rect(view).Push(ops)
+	defer cl.Pop()
+	var sig sigHash
+	sig.rect(r)
+	sig.add(len(s.nav), s.navScroll)
+	if at := p.win.motion.glide(&s.menuFill, sel, uint64(s.section), sig); !at.Empty() {
+		paint.FillShape(ops, p.k().sel, clip.UniformRRect(at, gtx.Dp(10)).Op(ops))
+	}
+	shift := op.Offset(image.Pt(0, -s.navScroll)).Push(ops)
+	drawn.Add(ops)
+	shift.Pop()
 }
 
 // closeDp is the close button's side; the heading keeps that much room for it.
