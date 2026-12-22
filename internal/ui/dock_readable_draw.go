@@ -261,7 +261,7 @@ func (s *dockSession) inkFor(c *chrome, bg color.NRGBA) *readInk {
 // drawActMode draws the Activity's mode row at the top of inner (mockup
 // .tools) and returns what is left below it.
 func (win *window) drawActMode(gtx layout.Context, s *dockSession, a *subagents.Agent, inner image.Rectangle, ink *readInk, h *dockHits, texts *[]string) image.Rectangle {
-	ops, c, th, dp := gtx.Ops, win.ui, win.ui.th, gtx.Dp
+	ops, c, dp := gtx.Ops, win.ui, gtx.Dp
 	s.readFresh(a)
 	h.mode = image.Rect(inner.Min.X, inner.Min.Y, inner.Max.X, min(inner.Min.Y+dp(readModeDp), inner.Max.Y))
 	mid := h.mode.Min.Y + h.mode.Dy()/2
@@ -271,36 +271,29 @@ func (win *window) drawActMode(gtx layout.Context, s *dockSession, a *subagents.
 		return x + sz.X
 	}
 	x := h.mode.Min.X
-	lc, ls := c.labelW(gtx, "ACTIVITY", 11, ink.meta, font.SemiBold)
-	x = put(lc, ls, x, "ACTIVITY") + dp(10)
-	rCall, rSize := c.labelW(gtx, "Readable", 12, ink.strong, font.Normal)
-	eCall, eSize := c.labelW(gtx, "Every step", 12, ink.strong, font.Normal)
+	lc, ls := c.labelW(gtx, "Activity", 11.5, ink.meta, font.SemiBold)
+	x = put(lc, ls, x, "Activity") + dp(10)
+	rc, ec := c.inks.sel.text, c.inks.track.muted
+	if win.actEvery {
+		rc, ec = c.inks.track.muted, c.inks.sel.text
+	}
+	rCall, rSize := c.labelW(gtx, "Readable", 12, rc, font.Medium)
+	eCall, eSize := c.labelW(gtx, "Every step", 12, ec, font.Medium)
 	segW := rSize.X + eSize.X + dp(4) + 2*dp(20)
-	seg := image.Rect(h.mode.Max.X-segW, mid-dp(11), h.mode.Max.X, mid+dp(11))
+	seg := image.Rect(h.mode.Max.X-segW, mid-dp(12), h.mode.Max.X, mid+dp(12))
 	cc, cs := c.fitSans(gtx, s.read.counts, 12, max(seg.Min.X-dp(10)-x, 0), ink.meta, font.Normal)
 	put(cc, cs, x, s.read.counts)
 	if seg.Min.X < x {
 		h.modeRead, h.modeEvery = image.Rectangle{}, image.Rectangle{}
 		return image.Rect(inner.Min.X, h.mode.Max.Y, inner.Max.X, inner.Max.Y)
 	}
-	paint.FillShape(ops, tint(th.Border, 0x80), clip.UniformRRect(seg, dp(7)).Op(ops))
 	h.modeRead = image.Rect(seg.Min.X+dp(2), seg.Min.Y+dp(2), seg.Min.X+dp(2)+rSize.X+dp(20), seg.Max.Y-dp(2))
 	h.modeEvery = image.Rect(h.modeRead.Max.X, seg.Min.Y+dp(2), seg.Max.X-dp(2), seg.Max.Y-dp(2))
-	on, offCol := h.modeRead, ink.meta
+	on := h.modeRead
 	if win.actEvery {
 		on = h.modeEvery
 	}
-	paint.FillShape(ops, th.Chrome, clip.UniformRRect(on, dp(5)).Op(ops))
-	rc, ec := ink.strong, offCol
-	if win.actEvery {
-		rc, ec = offCol, ink.strong
-	}
-	if rc != ink.strong { // the colour changed: lay out again in it
-		rCall, rSize = c.labelW(gtx, "Readable", 12, rc, font.Normal)
-	}
-	if ec != ink.strong {
-		eCall, eSize = c.labelW(gtx, "Every step", 12, ec, font.Normal)
-	}
+	c.segmented(gtx, seg, on)
 	put(rCall, rSize, h.modeRead.Min.X+(h.modeRead.Dx()-rSize.X)/2, "Readable")
 	put(eCall, eSize, h.modeEvery.Min.X+(h.modeEvery.Dx()-eSize.X)/2, "Every step")
 	return image.Rect(inner.Min.X, h.mode.Max.Y+dp(4), inner.Max.X, inner.Max.Y)
@@ -339,7 +332,7 @@ func readDetailHeight(gtx layout.Context, it *readItem) int {
 // drawReadable draws the readable list in inner: the agent's notes with the
 // coral bar, one row per step with its meta on the right, open details.
 func (win *window) drawReadable(gtx layout.Context, s *dockSession, a *subagents.Agent, inner image.Rectangle, ink *readInk, bc dockPalette, h *dockHits, texts *[]string) {
-	ops, c, th, dp := gtx.Ops, win.ui, win.ui.th, gtx.Dp
+	ops, c, dp := gtx.Ops, win.ui, gtx.Dp
 	items := s.readable(a)
 	s.read.frame++
 	noteW := max(inner.Dx()-dp(14)-dp(readNoteTime), 1)
@@ -388,16 +381,14 @@ func (win *window) drawReadable(gtx layout.Context, s *dockSession, a *subagents
 			win.drawReadStep(gtx, s, it, image.Rect(x0, top, inner.Max.X, y), inner, ink, h, texts)
 		case readWaiting:
 			box := image.Rect(x0, top+dp(3), inner.Max.X, y-dp(3))
-			paint.FillShape(ops, tint(th.Needs, 0x22), clip.UniformRRect(box, dp(5)).Op(ops))
-			wc := c.dockColors(mix(win.pal.BG, th.Needs, 0x22/255.0))
-			call, sz := c.fitSans(gtx, "⏸ "+it.text, 12, box.Dx()-dp(20), wc.needs, font.Normal)
-			put(call, sz, x0+dp(10), box.Min.Y+box.Dy()/2, "⏸ "+it.text)
+			win.drawDockWaiting(gtx, box, it.text, texts)
 		case readFinished:
-			call, sz := c.labelW(gtx, "✓ "+it.text+" · ", 12, bc.done, font.Normal)
-			x := put(call, sz, x0, rowMid, "✓ "+it.text+" · ")
+			c.icon(gtx, "check", image.Rect(x0, rowMid-dp(6), x0+dp(12), rowMid+dp(6)), bc.done)
+			call, sz := c.labelW(gtx, it.text+" · ", 12, bc.done, font.Normal)
+			x := put(call, sz, x0+dp(18), rowMid, it.text+" · ")
 			call, sz = c.labelW(gtx, "read the report", 12, bc.accent, font.Normal)
 			end := put(call, sz, x, rowMid, "read the report")
-			h.finish = image.Rect(x, top, end, y).Intersect(inner)
+			h.finish = image.Rect(x0, top, end, y).Intersect(inner)
 		case readLive:
 			d := dp(10)
 			ring := image.Rect(x0+dp(3), rowMid-d/2, x0+dp(3)+d, rowMid-d/2+d)
@@ -420,12 +411,11 @@ func (win *window) drawReadStep(gtx layout.Context, s *dockSession, it *readItem
 	mid := row.Min.Y + row.Dy()/2
 	open := s.isOpen(it)
 	if it.hasDetail() {
-		chev := "›"
+		chev := "chevright"
 		if open {
-			chev = "⌄"
+			chev = "down"
 		}
-		call, sz := c.labelW(gtx, chev, 12, ink.meta, font.Normal)
-		place(ops, call, image.Pt(row.Min.X+dp(3), mid-sz.Y/2))
+		c.icon(gtx, chev, image.Rect(row.Min.X+dp(2), mid-dp(6), row.Min.X+dp(14), mid+dp(6)), ink.meta)
 		if hit := row.Intersect(list); !hit.Empty() {
 			h.steps = append(h.steps, readHit{id: it.id, rect: hit, open: open})
 		}
@@ -488,7 +478,7 @@ func (win *window) drawReadStep(gtx layout.Context, s *dockSession, it *readItem
 	}
 	y += dp(6)
 	clipR := h.body
-	for _, ln := range it.detail.lines {
+	for i, ln := range it.detail.lines {
 		lr := image.Rect(left, y, r.Max.X, y+dp(readLineDp))
 		y += dp(readLineDp)
 		if !clipR.Empty() && (lr.Max.Y < clipR.Min.Y || lr.Min.Y > clipR.Max.Y) {
@@ -499,10 +489,10 @@ func (win *window) drawReadStep(gtx layout.Context, s *dockSession, it *readItem
 		prefix := ""
 		switch ln.Kind {
 		case '+':
-			paint.FillShape(ops, ink.addBG, clip.Rect(lr).Op())
+			fillChanged(gtx, it.detail.lines, i, lr, ink.addBG)
 			col, prefix = ink.addFG, "+ "
 		case '-':
-			paint.FillShape(ops, ink.delBG, clip.Rect(lr).Op())
+			fillChanged(gtx, it.detail.lines, i, lr, ink.delBG)
 			col, prefix = ink.delFG, "− "
 		case 'l':
 			col = ink.step
@@ -594,14 +584,11 @@ func (win *window) drawEveryStep(gtx layout.Context, s *dockSession, a *subagent
 			view := image.Rect(x+dp(12), top+dp(2), inner.Max.X, y-dp(4)).Intersect(inner)
 			win.drawPanelMarkdown(gtx, l, view, image.Pt(x+dp(12), top+dp(2)), 0, h, texts)
 		case itemWaiting:
-			box := image.Rect(x, top+dp(3), inner.Max.X, y-dp(3))
-			paint.FillShape(ops, tint(th.Needs, 0x22), clip.UniformRRect(box, dp(5)).Op(ops))
-			wc := c.dockColors(mix(win.pal.BG, th.Needs, 0x22/255.0))
-			mid = box.Min.Y + box.Dy()/2
-			put("⏸ "+it.text, x+dp(10), wc.needs, false, 0)
+			win.drawDockWaiting(gtx, image.Rect(x, top+dp(3), inner.Max.X, y-dp(3)), it.text, texts)
 		case itemFinished:
-			x = put("✓ "+it.text+" · ", x, bc.done, false, 0)
-			end := put("read the report", x, bc.accent, false, 0)
+			c.icon(gtx, "check", image.Rect(x, mid-dp(6), x+dp(12), mid+dp(6)), bc.done)
+			end := put(it.text+" · ", x+dp(18), bc.done, false, 0)
+			end = put("read the report", end, bc.accent, false, 0)
 			h.finish = image.Rect(x, top, end, y).Intersect(inner)
 		case itemLive:
 			x = put(time.Now().Format("15:04"), x, bc.muted, true, inner.Dx()) + dp(10)
@@ -610,6 +597,20 @@ func (win *window) drawEveryStep(gtx layout.Context, s *dockSession, a *subagent
 			put(it.text, x, bc.muted, false, 0)
 		}
 	}
+}
+
+// drawDockWaiting draws the waiting box in box: a drawn pause mark and what
+// the agent wants.
+func (win *window) drawDockWaiting(gtx layout.Context, box image.Rectangle, s string, texts *[]string) {
+	ops, c, dp := gtx.Ops, win.ui, gtx.Dp
+	paint.FillShape(ops, c.inks.waitBG, clip.UniformRRect(box, dp(10)).Op(ops))
+	mid := box.Min.Y + box.Dy()/2
+	x := box.Min.X + dp(10)
+	c.icon(gtx, "pause", image.Rect(x, mid-dp(6), x+dp(12), mid+dp(6)), c.inks.wait.needs)
+	x += dp(18)
+	call, sz := c.fitSans(gtx, s, 12, box.Max.X-dp(10)-x, c.inks.wait.needs, font.Normal)
+	place(ops, call, image.Pt(x, mid-sz.Y/2))
+	*texts = append(*texts, s)
 }
 
 // readPress handles a press on the Activity's mode buttons or a readable

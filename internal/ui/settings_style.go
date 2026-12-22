@@ -131,7 +131,7 @@ var iconNames = map[string]bool{
 	"doc": true, "appearance": true, "workspaces": true, "claude": true, "shortcuts": true, "updates": true,
 	"about": true, "check": true, "alert": true, "prompt": true, "chart": true, "download": true,
 	"panel": true, "panelRight": true, "search": true, "terminal": true, "cog": true, "agents": true, "plus": true, "folder": true, "branch": true, "chip": true, "tabs": true, "up": true,
-	"chevup": true, "chevright": true, "down": true, "close": true, "reset": true,
+	"chevup": true, "chevright": true, "pause": true, "down": true, "close": true, "reset": true,
 }
 
 // toolIcon draws one of the sidebar and title bar buttons' icons (panel,
@@ -272,6 +272,9 @@ func (c *chrome) icon(gtx layout.Context, name string, r image.Rectangle, col co
 		line(6, 15, 12, 9, 18, 15)
 	case "down":
 		line(6, 9, 12, 15, 18, 9)
+	case "pause": // the panel's waiting box
+		line(8, 5, 8, 19)
+		line(16, 5, 16, 19)
 	case "chevright": // a folded workspace run
 		line(9, 6, 15, 12, 9, 18)
 	case "close":

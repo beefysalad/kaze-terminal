@@ -54,7 +54,7 @@ func TestDockDrawsTabRow(t *testing.T) {
 			t.Fatalf("tabs not left to right: %v", h.tabs)
 		}
 	}
-	for _, s := range []string{"Explore", "Plan", "Hide ⌄"} {
+	for _, s := range []string{"Explore", "Plan", "Hide"} {
 		if !slices.Contains(win.dock.texts, s) {
 			t.Fatalf("%q not drawn in %q", s, win.dock.texts)
 		}

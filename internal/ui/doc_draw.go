@@ -96,7 +96,7 @@ func (win *window) drawMarkdown(gtx layout.Context, l *docLayout, view image.Rec
 		col := win.ui.th.Border
 		switch b.kind {
 		case boxCode:
-			paint.FillShape(ops, mix(win.pal.BG, win.pal.FG, .07), clip.UniformRRect(rr, gtx.Dp(6)).Op(ops))
+			paint.FillShape(ops, mix(win.pal.BG, win.pal.FG, .07), clip.UniformRRect(rr, gtx.Dp(unit.Dp(l.code))).Op(ops))
 			continue
 		case boxTableHead:
 			col = tint(win.ui.th.Accent, 0x14)
