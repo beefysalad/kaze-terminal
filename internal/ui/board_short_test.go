@@ -91,6 +91,13 @@ func TestBoardShortWindowKeepsItsList(t *testing.T) {
 						}
 						return rs[(i+len(rs))%len(rs)]
 					}
+					// As opened, no header control is cut through by the title line.
+					open()
+					for _, c := range boardTools(win) {
+						if c.name != "back" && !c.r.Empty() && c.r.Dy() < boardFieldDp-4 {
+							t.Fatalf("as opened: %s %v is cut off", c.name, c.r)
+						}
+					}
 					for _, end := range []bool{false, true} {
 						open()
 						when := "as opened"

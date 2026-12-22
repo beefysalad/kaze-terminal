@@ -215,6 +215,7 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 	y = sy + fh + dp(12)
 
 	// The hooks hint.
+	hintTop := y
 	if b.missing {
 		hint := "kaze needs three more Claude Code hooks to see subagents."
 		rec(hint)
@@ -257,6 +258,14 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 		firstEnd = y + dp(2) + win.boardHeadH(gtx, len(v.needs) > 0) + dp(boardRowDp)
 	}
 	rest := max(firstEnd-r.Max.Y, 0)
+	if rest > 0 {
+		// It rests with no control cut through by the title line.
+		for _, q := range [...]image.Rectangle{box, b.search, {Min: image.Pt(0, hintTop), Max: b.setup.Max}} {
+			if at := pinned + rest; at > q.Min.Y && at < q.Max.Y {
+				rest = q.Max.Y - pinned
+			}
+		}
+	}
 	show := b.showSearch || b.searching && !b.wasSearching
 	b.showSearch, b.wasSearching = false, b.searching
 
@@ -296,7 +305,7 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 	// clamp keeps the scroll between the header's top and the content's end.
 	clamp := func(end int) {
 		before := b.scroll
-		b.scroll = min(max(b.scroll, -rest), max(-rest, end-r.Max.Y-rest))
+		b.scroll = min(max(b.scroll, -rest), max(0, end-r.Max.Y-rest))
 		if b.scroll != before {
 			gtx.Execute(op.InvalidateCmd{})
 		}
