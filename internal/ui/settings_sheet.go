@@ -5,7 +5,6 @@ import (
 
 	"gioui.org/io/event"
 	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -49,14 +48,18 @@ func (win *window) drawSettingsSheet(gtx layout.Context, bounds image.Rectangle)
 		defer paint.PushOpacity(ops, a).Pop()
 	}
 	paint.FillShape(ops, win.ui.scrim(), clip.Rect(bounds).Op())
-	if s.shown {
+	block := func() {
 		area := clip.Rect(bounds).Push(ops)
 		event.Op(ops, &s.tag) // blocks every underlying pointer target
 		area.Pop()
 	}
-	// Areas move with the picture, so a click lands on what is painted there.
-	defer op.Offset(image.Pt(0, rise(gtx, a))).Push(ops).Pop()
+	if s.shown && a > 0 {
+		block()
+	}
 	s.fade.call.Add(ops)
+	if s.shown && a <= 0 {
+		block() // over the page's own areas too: none of it shows yet
+	}
 }
 
 // recordSheet lays the sheet itself out: its shadow, the page and its outline.

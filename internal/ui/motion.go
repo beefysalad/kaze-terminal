@@ -101,13 +101,11 @@ func (m *motionGate) glide(g *glider, to image.Rectangle, key uint64, sig sigHas
 	return at
 }
 
-// riseDp is how far a fading surface travels as it arrives.
-const riseDp = 8
-
 // fader fades one floating surface in and out. While shown, the surface is
 // recorded into the fader (record, then keep); paint replays it at its alpha.
 // A leaving surface keeps the last picture and has no input, since only paint
-// ops are recorded. The zero value is hidden.
+// ops are recorded. It only fades: it is painted at its final place, so what
+// is seen is where it is clicked. The zero value is hidden.
 type fader struct {
 	p     motion.Presence
 	ops   op.Ops
@@ -116,6 +114,9 @@ type fader struct {
 	kept  bool
 	epoch uint64
 	seen  uint64 // the frame it was last faded
+	// blank is that the last frame drew nothing of it: its pointer handler
+	// drops what arrives then, so nothing unseen is clicked.
+	blank bool
 }
 
 // record starts a new picture and returns the context to paint it in.
@@ -140,11 +141,11 @@ func (m *motionGate) fade(f *fader, shown bool) float32 {
 	f.p.Set(shown, m.now, m.dur(motion.FadeIn), m.dur(motion.FadeOut))
 	a, running := f.p.Value(m.now)
 	m.more(running)
+	f.blank = a <= 0
 	return a
 }
 
-// paint fades f and draws its picture, rising into place as it arrives, and
-// returns the alpha it was drawn at.
+// paint fades f and draws its picture, and returns the alpha it was drawn at.
 func (m *motionGate) paint(gtx layout.Context, f *fader, shown bool) float32 {
 	a := m.fade(f, shown)
 	if a <= 0 || !f.kept {
@@ -155,15 +156,10 @@ func (m *motionGate) paint(gtx layout.Context, f *fader, shown bool) float32 {
 		return a
 	}
 	o := paint.PushOpacity(gtx.Ops, a)
-	t := op.Offset(image.Pt(0, rise(gtx, a))).Push(gtx.Ops)
 	f.call.Add(gtx.Ops)
-	t.Pop()
 	o.Pop()
 	return a
 }
-
-// rise is how far below its place a surface at alpha a is painted.
-func rise(gtx layout.Context, a float32) int { return int(float32(gtx.Dp(riseDp))*(1-a) + 0.5) }
 
 // segment is c.segmented with the chosen cell on its way to on. cell names the
 // choice; cells are all the control's cells, so a relayout snaps.

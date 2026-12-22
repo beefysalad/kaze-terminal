@@ -46,6 +46,8 @@ labels change from capitals to sentence case (Spaces, Agents, Waiting on you). N
 New `motion` key in config.toml, `"full"` (default) or `"off"`, and a row in Settings, Appearance.
 Full: the selection fill glides (240 ms, ease out) between tabs, spaces and settings pages, toggles and
 segmented controls; the palette, settings sheet and alert cards fade in. Off: every change is instant.
+Floating surfaces (popovers and cards too) only fade: they are painted at their final place, so a click lands
+on what is seen, and on the frame where one is still wholly transparent it takes no click.
 Terminal content never animates and input is never delayed: hit targets move at once, only paint glides.
 Frames are requested only while a transition runs; an idle window requests none. An unfocused window and
 bench mode snap **(call)**. Changing the sidebar width snaps, so the PTY resizes once **(call)**.

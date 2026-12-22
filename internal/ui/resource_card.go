@@ -114,10 +114,13 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 		shown = win.recordResourceCard(cs.fade.record(gtx), anchor)
 		cs.fade.keep()
 	}
-	win.motion.paint(gtx, &cs.fade, shown)
+	a := win.motion.paint(gtx, &cs.fade, shown)
 	if !shown {
 		win.clearResourceCard()
 		return
+	}
+	if a <= 0 {
+		return // nothing shows yet, so it takes no pointer
 	}
 	// Pass pointer events through so this hover-only surface cannot block actions
 	// on the status bar or terminal beneath it. Scroll is consumed by its filter.

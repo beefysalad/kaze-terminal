@@ -185,7 +185,7 @@ func (win *window) workerPopoverEvents(gtx layout.Context) {
 				win.w.Invalidate()
 			}
 		case pointer.Event:
-			if !e.Buttons.Contain(pointer.ButtonPrimary) {
+			if s.fade.blank || !e.Buttons.Contain(pointer.ButtonPrimary) {
 				continue
 			}
 			win.workerPopoverClick(e.Position.Round())

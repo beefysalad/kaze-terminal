@@ -178,6 +178,9 @@ func busyWindow(t *testing.T) *window {
 	win, _ := sideWindow(t, true)
 	openIn(t, win, osPath("/code/alpha/a"))
 	win.upd.newer, win.upd.rel.Version, win.opt.Config.CheckUpdates = true, "0.15", true
+	// sizedFrame draws at one frozen time, where nothing would ever fade in and
+	// so nothing floating would take clicks.
+	win.opt.Config.Motion = "off"
 	pct := 40.0
 	win.acct.FiveHour = &notify.Window{Pct: pct}
 	win.liveMgr.Store(win.mgr)

@@ -349,7 +349,9 @@ func (win *window) settingsEvents(gtx layout.Context) {
 				win.stopRecording() // the keyboard went elsewhere: the sidebar, a field
 			}
 		case pointer.Event:
-			win.settingsPointer(e)
+			if !win.set.fade.blank {
+				win.settingsPointer(e)
+			}
 		}
 	}
 	win.fieldEvents(gtx)

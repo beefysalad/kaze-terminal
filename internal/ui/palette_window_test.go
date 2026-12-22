@@ -46,6 +46,9 @@ func palWindow(t *testing.T) (*window, *recStarter, *input.Router, [3]*tabs.Tab)
 	c := openIn(t, win, osPath("/code/beta/ccc"))
 	win.mgr.SetActive(a.ID)
 	win.wantFocus = true // the terminal has the keyboard, as in the running app
+	// sizedFrame draws at one frozen time, where nothing would ever fade in and
+	// so nothing floating would take clicks.
+	win.opt.Config.Motion = "off"
 	r := new(input.Router)
 	sideFrame(t, win, r)
 	sideFrame(t, win, r)

@@ -183,9 +183,10 @@ func TestSettingsSheetClickWhileArriving(t *testing.T) {
 	m.settle(t)
 	m.win.openSettings()
 	m.frame(t, sms)
-	// The sheet is still low: the foot of a menu item is painted below its place.
+	m.frame(t, sms) // part way in
+	// The sheet only fades: a menu item is clicked where it is painted, to its foot.
 	it := m.win.set.nav[2].rect
-	p := image.Pt(it.Min.X+20, it.Max.Y+5)
+	p := image.Pt(it.Min.X+20, it.Max.Y-1)
 	m.r.Queue(pressEv(p), releaseEv(p))
 	m.frame(t, sms)
 	if m.win.set.section != m.win.set.nav[2].section {

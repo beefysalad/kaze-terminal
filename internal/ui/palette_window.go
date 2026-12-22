@@ -398,6 +398,13 @@ func (win *window) paletteKey(gtx layout.Context, e key.Event) {
 // the selection and the wheel scrolls the list.
 func (win *window) palettePointer(gtx layout.Context, e pointer.Event) {
 	p := &win.palette
+	if p.fade.blank {
+		// Nothing of it shows yet, so nothing of it is pointed at.
+		if e.Kind == pointer.Press {
+			win.wantFocus = true
+		}
+		return
+	}
 	at := e.Position.Round()
 	switch e.Kind {
 	case pointer.Press:
@@ -552,9 +559,7 @@ func (win *window) drawPalette(gtx layout.Context) {
 			p.last = palState{}
 			return
 		}
-		st := p.last
-		st.rise = rise(gtx, alpha)
-		win.ui.layoutPalette(gtx, st, under) // paint only: the terminal has the input
+		win.ui.layoutPalette(gtx, p.last, under) // paint only: the terminal has the input
 		return
 	}
 	win.refreshPalette()
@@ -579,8 +584,7 @@ func (win *window) drawPalette(gtx layout.Context) {
 	q := p.ed.Text()
 	p.motion.gate, p.motion.row, p.motion.scope = &win.motion, &p.rowFill, &p.scopeFill
 	st := palState{motion: &p.motion, items: p.items, sel: sel, scroll: p.scroll, hover: p.hover, reveal: p.reveal, ed: &p.ed,
-		skills: palSkillScope(q), query: q, footSkill: sel >= 0 && p.items[sel].Kind == palSkill, noSkills: len(p.skills) == 0,
-		rise: rise(gtx, alpha)}
+		skills: palSkillScope(q), query: q, footSkill: sel >= 0 && p.items[sel].Kind == palSkill, noSkills: len(p.skills) == 0}
 	p.hits = win.ui.layoutPalette(eg, st, under)
 	st.motion, st.ed, st.reveal, st.still, st.scroll = nil, nil, false, true, p.hits.scroll
 	p.last = st
