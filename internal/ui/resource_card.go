@@ -60,6 +60,7 @@ type resourceCardState struct {
 	box, viewport, bridge image.Rectangle
 	scroll, maxScroll     int
 	hovered               bool
+	fade                  fader
 }
 
 func (win *window) resourceCardEvents(gtx layout.Context) {
@@ -107,15 +108,30 @@ func (win *window) clearResourceCard() {
 }
 func (win *window) drawResourceCard(gtx layout.Context) {
 	cs := &win.stat.card
-	if win.stat.hover != grpMem && !cs.hovered {
-		win.clearResourceCard()
-		return
-	}
 	anchor := win.statusRect(grpMem)
-	if anchor.Empty() {
+	shown := false
+	if (win.stat.hover == grpMem || cs.hovered) && !anchor.Empty() {
+		shown = win.recordResourceCard(cs.fade.record(gtx), anchor)
+		cs.fade.keep()
+	}
+	win.motion.paint(gtx, &cs.fade, shown)
+	if !shown {
 		win.clearResourceCard()
 		return
 	}
+	// Pass pointer events through so this hover-only surface cannot block actions
+	// on the status bar or terminal beneath it. Scroll is consumed by its filter.
+	pass := pointer.PassOp{}.Push(gtx.Ops)
+	hit := clip.Rect(cs.box.Union(cs.bridge)).Push(gtx.Ops)
+	event.Op(gtx.Ops, &cs.tag)
+	hit.Pop()
+	pass.Pop()
+}
+
+// recordResourceCard paints the card above anchor and places its hit boxes; it
+// is false when the window has no room for it.
+func (win *window) recordResourceCard(gtx layout.Context, anchor image.Rectangle) bool {
+	cs := &win.stat.card
 	s := win.stat.m.Resources
 	c, ops := win.ui, gtx.Ops
 	k := &c.bars
@@ -123,8 +139,7 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 	pad, gap, edge := gtx.Dp(14), gtx.Dp(8), gtx.Dp(popEdgeDp)
 	w := min(gtx.Dp(360), gtx.Constraints.Max.X-2*edge)
 	if w < gtx.Dp(180) {
-		win.clearResourceCard()
-		return
+		return false
 	}
 	inner := w - 2*pad
 	p := &page{gtx: gtx, c: c, st: &settingsState{}, col: c.pageColors()}
@@ -145,8 +160,7 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 	footerH := len(lines)*lineH + gtx.Dp(12)
 	available := anchor.Min.Y - 2*gap
 	if available < gtx.Dp(40) {
-		win.clearResourceCard()
-		return
+		return false
 	}
 	whole := available < headerH+footerH+2*pad+rowH
 	visible := min(len(s.Rows), max(1, (available-headerH-footerH-2*pad)/rowH))
@@ -261,13 +275,7 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 	}
 
 	cl.Pop()
-	// Pass pointer events through so this hover-only surface cannot block actions
-	// on the status bar or terminal beneath it. Scroll is consumed by its filter.
-	pass := pointer.PassOp{}.Push(ops)
-	hit := clip.Rect(box.Union(cs.bridge)).Push(ops)
-	event.Op(ops, &cs.tag)
-	hit.Pop()
-	pass.Pop()
+	return true
 }
 
 // resourceFooter is the card's last line: what the totals cover, after any

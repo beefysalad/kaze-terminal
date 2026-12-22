@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"github.com/beefysalad/kaze-terminal/internal/motion"
@@ -107,6 +108,68 @@ func (m *motionGate) glide(g *glider, to image.Rectangle, key uint64, sig sigHas
 	g.at = at
 	return at
 }
+
+// riseDp is how far a fading surface travels as it arrives.
+const riseDp = 8
+
+// fader fades one floating surface in and out. While shown, the surface is
+// recorded into the fader (record, then keep); paint replays it at its alpha.
+// A leaving surface keeps the last picture and has no input, since only paint
+// ops are recorded. The zero value is hidden.
+type fader struct {
+	p     motion.Presence
+	ops   op.Ops
+	call  op.CallOp
+	rec   op.MacroOp
+	kept  bool
+	epoch uint64
+	seen  uint64 // the frame it was last faded
+}
+
+// record starts a new picture and returns the context to paint it in.
+func (f *fader) record(gtx layout.Context) layout.Context {
+	f.ops.Reset()
+	gtx.Ops = &f.ops
+	f.rec = op.Record(gtx.Ops)
+	return gtx
+}
+
+// keep ends the picture record started.
+func (f *fader) keep() { f.call, f.kept = f.rec.Stop(), true }
+
+// fade is the alpha of a surface shown or not this frame, fading between the
+// two. A surface not faded last frame starts hidden, and one leaving across a
+// theme, DPI or window size change is dropped: its place is stale.
+func (m *motionGate) fade(f *fader, shown bool) float32 {
+	if f.seen+1 < m.frame || (!shown && f.epoch != m.epoch) {
+		f.p.Snap(false)
+	}
+	f.seen, f.epoch = m.frame, m.epoch
+	f.p.Set(shown, m.now, m.dur(motion.FadeIn), m.dur(motion.FadeOut))
+	a, running := f.p.Value(m.now)
+	m.more(running)
+	return a
+}
+
+// paint fades f and draws its picture, rising into place as it arrives.
+func (m *motionGate) paint(gtx layout.Context, f *fader, shown bool) {
+	a := m.fade(f, shown)
+	if a <= 0 || !f.kept {
+		return
+	}
+	if a >= 1 {
+		f.call.Add(gtx.Ops)
+		return
+	}
+	o := paint.PushOpacity(gtx.Ops, a)
+	t := op.Offset(image.Pt(0, rise(gtx, a))).Push(gtx.Ops)
+	f.call.Add(gtx.Ops)
+	t.Pop()
+	o.Pop()
+}
+
+// rise is how far below its place a surface at alpha a is painted.
+func rise(gtx layout.Context, a float32) int { return int(float32(gtx.Dp(riseDp))*(1-a) + 0.5) }
 
 // segment is c.segmented with the chosen cell on its way to on. cell names the
 // choice; cells are all the control's cells, so a relayout snaps.

@@ -18,6 +18,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/widget"
 
 	"github.com/beefysalad/kaze-terminal/internal/gitinfo"
@@ -56,6 +57,8 @@ type paletteUI struct {
 	rowFill     glider                 // the highlighted row
 	scopeFill   glider                 // the scope switch's chosen cell
 	motion      palMotion
+	fade        fader
+	last        palState // what was drawn last, kept while the palette leaves
 }
 
 // selIndex is the selected item's index: its Key's, else the first; -1 for none.
@@ -537,7 +540,21 @@ func shiftEdit(ev event.Event, d int) event.Event {
 // in the window, so nothing under it is clicked.
 func (win *window) drawPalette(gtx layout.Context) {
 	p := &win.palette
+	// The palette hangs from the title bar, over the whole window: not on it,
+	// where Windows takes a press for dragging the window.
+	under := image.Rectangle{Min: image.Pt(0, gtx.Dp(barDp)), Max: gtx.Constraints.Max}
+	alpha := win.motion.fade(&p.fade, p.open)
+	if alpha < 1 {
+		defer paint.PushOpacity(gtx.Ops, alpha).Pop()
+	}
 	if !p.open {
+		if alpha <= 0 {
+			p.last = palState{}
+			return
+		}
+		st := p.last
+		st.rise = rise(gtx, alpha)
+		win.ui.layoutPalette(gtx, st, under) // paint only: the terminal has the input
 		return
 	}
 	win.refreshPalette()
@@ -560,12 +577,13 @@ func (win *window) drawPalette(gtx layout.Context) {
 	eg := gtx
 	eg.Source = p.edInput.Source()
 	q := p.ed.Text()
-	// The palette hangs from the title bar, over the whole window: not on it,
-	// where Windows takes a press for dragging the window.
-	under := image.Rectangle{Min: image.Pt(0, gtx.Dp(barDp)), Max: gtx.Constraints.Max}
 	p.motion.gate, p.motion.row, p.motion.scope = &win.motion, &p.rowFill, &p.scopeFill
-	p.hits = win.ui.layoutPalette(eg, palState{motion: &p.motion, items: p.items, sel: sel, scroll: p.scroll, hover: p.hover, reveal: p.reveal, ed: &p.ed,
-		skills: palSkillScope(q), query: q, footSkill: sel >= 0 && p.items[sel].Kind == palSkill, noSkills: len(p.skills) == 0}, under)
+	st := palState{motion: &p.motion, items: p.items, sel: sel, scroll: p.scroll, hover: p.hover, reveal: p.reveal, ed: &p.ed,
+		skills: palSkillScope(q), query: q, footSkill: sel >= 0 && p.items[sel].Kind == palSkill, noSkills: len(p.skills) == 0,
+		rise: rise(gtx, alpha)}
+	p.hits = win.ui.layoutPalette(eg, st, under)
+	st.motion, st.ed, st.reveal, st.still, st.scroll = nil, nil, false, true, p.hits.scroll
+	p.last = st
 	win.syncPaletteEditor(gtx)
 	p.scroll, p.reveal = p.hits.scroll, false
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)

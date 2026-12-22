@@ -23,7 +23,7 @@ type tabPair struct{ a, b tabs.TabID }
 type motionRig struct {
 	win   *window
 	st    *recStarter
-	r     input.Router
+	r     *input.Router
 	size  image.Point
 	now   time.Time
 	scale float32 // px per dp, 1 when zero
@@ -38,7 +38,7 @@ func motionWindow(t *testing.T, key string) *motionRig {
 	th, _ := theme.ByKey(key)
 	win.applyTheme(th)
 	win.opt.Config.CursorBlink, win.opt.Config.AnimateStatus = false, false
-	return &motionRig{win: win, st: st, size: image.Pt(1000, 700), now: motionT0}
+	return &motionRig{win: win, st: st, r: new(input.Router), size: image.Pt(1000, 700), now: motionT0}
 }
 
 // frame draws one frame d after the last one.
@@ -87,12 +87,14 @@ func (m *motionRig) tabRect(t *testing.T, id tabs.TabID) image.Rectangle {
 }
 
 // samePixels counts the pixels that differ above the status bar, whose readings
-// change by themselves, and gives the first.
+// change by themselves, and gives the first. One level is the GPU's rounding of
+// the same glyphs from another frame.
 func samePixels(a, b *image.RGBA) (int, image.Point) {
 	n, first := 0, image.Point{}
 	for y := a.Rect.Min.Y; y < a.Rect.Max.Y-statusDp; y++ {
 		for x := a.Rect.Min.X; x < a.Rect.Max.X; x++ {
-			if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+			p, q := a.RGBAAt(x, y), b.RGBAAt(x, y)
+			if far := func(u, v uint8) bool { return max(int(u)-int(v), int(v)-int(u)) > 1 }; far(p.R, q.R) || far(p.G, q.G) || far(p.B, q.B) {
 				if n == 0 {
 					first = image.Pt(x, y)
 				}

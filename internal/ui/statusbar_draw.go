@@ -38,7 +38,8 @@ type statusState struct {
 	locale  system.Locale
 	bat     batteryInkCache
 
-	usageBox image.Rectangle // where the usage card was last drawn
+	usageBox  image.Rectangle // where the usage card was last drawn
+	usageFade fader
 }
 
 func statusDimsFor(gtx layout.Context) statusDims {
@@ -385,9 +386,16 @@ func (win *window) statusClick(g statusGroup) {
 // drawUsageCard is the card above the usage group while it is hovered (spec 6.2).
 func (win *window) drawUsageCard(gtx layout.Context) {
 	win.drawWorkerPopover(gtx)
-	if win.stat.hover != grpUsage || len(win.stat.m.Usage) == 0 {
-		return
+	shown := win.stat.hover == grpUsage && len(win.stat.m.Usage) > 0
+	if f := &win.stat.usageFade; shown {
+		win.recordUsageCard(f.record(gtx))
+		f.keep()
 	}
+	win.motion.paint(gtx, &win.stat.usageFade, shown)
+}
+
+// recordUsageCard paints the usage card above its group.
+func (win *window) recordUsageCard(gtx layout.Context) {
 	c, ops := win.ui, gtx.Ops
 	r := win.statusRect(grpUsage)
 	w := gtx.Dp(290)

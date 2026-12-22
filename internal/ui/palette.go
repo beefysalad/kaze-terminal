@@ -69,6 +69,8 @@ type palState struct {
 	footSkill   bool   // the selected row is a skill: the footer's skill keys
 	noSkills    bool   // no skills at all: none found, or the scan has not answered
 	motion      *palMotion
+	still       bool // a leaving palette: the text is drawn, with no editor
+	rise        int  // px below its place, under the scrim, while it arrives or leaves
 }
 
 // palMotion lets the highlight and the scope switch's cell glide; nil paints
@@ -134,6 +136,9 @@ func (c *chrome) layoutPalette(gtx layout.Context, st palState, main image.Recta
 	defer func() { c.palBadges = h.badges }()
 	// The whole window dims: a scrim over main alone would square off the sheet's corners.
 	paint.FillShape(ops, c.scrim(), clip.Rect{Max: gtx.Constraints.Max}.Op())
+	if st.rise != 0 {
+		defer op.Offset(image.Pt(0, st.rise)).Push(ops).Pop()
+	}
 
 	rowH, headH := gtx.Dp(palRowH), gtx.Dp(palHeadH)
 	var entries []palEntry
@@ -263,10 +268,19 @@ func (c *chrome) palField(gtx layout.Context, st palState, h *palHits, ink *palI
 	const fieldSp unit.Sp = 16
 	_, lh := c.labelW(gtx, "Ag", fieldSp, ink.text, font.Normal)
 	h.editor = image.Rect(x, mid-lh.Y/2, max(right, x), mid-lh.Y/2+lh.Y)
+	room := h.editor.Dx()
+	if st.still {
+		txt, col := st.query, ink.text
+		if txt == "" {
+			txt, col = palPlaceSessions, ink.faint
+		}
+		call, _ := c.fitSideW(gtx, txt, fieldSp, room, col, font.Normal)
+		place(ops, call, h.editor.Min)
+		return
+	}
 	if st.ed == nil {
 		return
 	}
-	room := h.editor.Dx()
 	switch {
 	case st.ed.Len() == 0:
 		ink.note("placeholder", ink.faint, ink.bg, 4.5)

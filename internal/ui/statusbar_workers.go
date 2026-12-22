@@ -31,6 +31,7 @@ type workerPopover struct {
 	ops       op.Ops
 	call      op.CallOp
 	draws     uint64
+	fade      fader
 }
 type workerPopoverInput struct {
 	id                 tabs.TabID
@@ -54,11 +55,11 @@ type workerPopoverRow struct {
 
 func (win *window) drawWorkerPopover(gtx layout.Context) {
 	s := &win.stat.workers
-	if !s.open {
-		return
-	}
-	if win.workerCount() == 0 || win.set.shown || win.palette.open {
+	if s.open && (win.workerCount() == 0 || win.set.shown || win.palette.open) {
 		s.open = false
+	}
+	if !s.open {
+		win.motion.paint(gtx, &s.fade, false) // the retained ops, leaving
 		return
 	}
 	// Compare raw presentation values before formatting, fitting or shaping text.
@@ -115,7 +116,12 @@ func (win *window) drawWorkerPopover(gtx layout.Context) {
 		s.key, s.valid = key, true
 		s.draws++
 	}
-	s.call.Add(gtx.Ops)
+	s.fade.call, s.fade.kept = s.call, true
+	win.motion.paint(gtx, &s.fade, true)
+	// Any press outside closes it, only while it is open.
+	area := clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Push(gtx.Ops)
+	event.Op(gtx.Ops, &s.tag)
+	area.Pop()
 }
 
 func (win *window) buildWorkerPopover(gtx layout.Context) {
@@ -157,9 +163,6 @@ func (win *window) buildWorkerPopover(gtx layout.Context) {
 	call, sz := c.fitSideWeight(gtx, "Stop all workers", 12, s.stop.Dx()-pad, k.capText, font.Bold)
 	place(ops, call, image.Pt(s.stop.Min.X+pad/2, s.stop.Min.Y+(s.stop.Dy()-sz.Y)/2))
 	cl.Pop()
-	area := clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Push(ops)
-	event.Op(ops, &s.tag)
-	area.Pop()
 }
 
 func (win *window) workerPopoverEvents(gtx layout.Context) {

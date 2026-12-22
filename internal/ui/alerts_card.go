@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -265,6 +266,10 @@ func (win *window) nextWaitingCaps() []string {
 func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 	c, a := win.ui, &win.alerts
 	c.toastHits, a.texts = c.toastHits[:0], a.texts[:0]
+	for _, f := range a.fx {
+		f.drawn = false
+	}
+	defer win.drawLeavingCards(gtx) // over the ones that moved into their places
 	if len(a.toasts) == 0 {
 		return
 	}
@@ -272,6 +277,7 @@ func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 	margin, gap := dp(12), dp(8)
 	w := min(dp(cardWidthDp), area.Dx()-2*margin)
 	if w < dp(cardMinDp) {
+		a.fx = nil
 		return
 	}
 	bottom := area.Max.Y - margin
@@ -282,12 +288,46 @@ func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 	ink := win.cardInk()
 	caps := win.nextWaitingCaps()
 	for i := len(a.toasts) - 1; i >= 0; i-- { // newest first, lowest
-		h := win.drawCard(gtx, &a.toasts[i], image.Rect(area.Max.X-margin-w, top, area.Max.X-margin, bottom), ink, caps, i == len(a.toasts)-1)
+		t := &a.toasts[i]
+		fx := a.fadeOf(t.Tab, t.Run)
+		h := win.drawCard(fx.fade.record(gtx), t, image.Rect(area.Max.X-margin-w, top, area.Max.X-margin, bottom), ink, caps, i == len(a.toasts)-1)
+		fx.fade.keep()
 		if h == 0 {
 			break // no room: the older cards are left out
 		}
+		fx.drawn = true
+		win.motion.paint(gtx, &fx.fade, true)
 		bottom -= h + gap
 	}
+}
+
+// fadeOf is the fade of the card for this tab and run, new if there is none.
+func (a *alerts) fadeOf(tab tabs.TabID, run uint64) *cardFade {
+	for _, f := range a.fx {
+		if f.tab == tab && f.run == run {
+			return f
+		}
+	}
+	f := &cardFade{tab: tab, run: run}
+	a.fx = append(a.fx, f)
+	return f
+}
+
+// drawLeavingCards paints the cards that are gone, fading, and forgets the
+// faded ones. A card still listed but with no room for it goes at once.
+func (win *window) drawLeavingCards(gtx layout.Context) {
+	a := &win.alerts
+	a.fx = slices.DeleteFunc(a.fx, func(f *cardFade) bool {
+		if f.drawn {
+			return false
+		}
+		if slices.ContainsFunc(a.toasts, func(t toast) bool { return t.Tab == f.tab && t.Run == f.run }) {
+			return true
+		}
+		win.motion.paint(gtx, &f.fade, false)
+		a, _ := f.fade.p.Value(win.motion.now)
+		return a <= 0
+	})
 }
 
 // drawCard draws one card with its bottom on room.Max.Y and returns its height;
