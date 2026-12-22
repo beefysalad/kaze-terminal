@@ -59,6 +59,7 @@ type Config struct {
 	CursorStyle         string            `toml:"cursor_style"`         // block|bar|underline
 	CursorBlink         bool              `toml:"cursor_blink"`         // default false
 	AnimateStatus       bool              `toml:"animate_status"`       // spin and pulse the working mark in the sidebar; default false (off keeps idle CPU at zero)
+	Motion              string            `toml:"motion"`               // full|off; glides and fades in the chrome; default full
 	TaskbarFlash        bool              `toml:"taskbar_flash"`        // flash the taskbar button on alerts; default true
 	SystemNotifications bool              `toml:"system_notifications"` // native alerts while Kaze is in the background; default true
 	DoneToast           string            `toml:"done_toast"`           // 3s|6s|10s|until_seen
@@ -105,6 +106,7 @@ func Default() Config {
 		TaskbarFlash:        true,
 		SystemNotifications: true,
 		DoneToast:           "6s",
+		Motion:              "full",
 		ShowUsage:           true,
 		CheckUpdates:        true,
 		Sidebar:             true,
@@ -250,6 +252,8 @@ func Load(path string) (Config, []string, error) {
 			loadChoice(v, k, &cfg.CursorStyle, []string{"block", "bar", "underline"}, warn)
 		case "done_toast":
 			loadChoice(v, k, &cfg.DoneToast, []string{"3s", "6s", "10s", "until_seen"}, warn)
+		case "motion":
+			loadChoice(v, k, &cfg.Motion, []string{"full", "off"}, warn)
 		case "cursor_blink":
 			loadBool(v, k, &cfg.CursorBlink, warn)
 		case "animate_status":
