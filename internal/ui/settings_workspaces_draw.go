@@ -2,9 +2,11 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"strings"
 
 	"gioui.org/font"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 )
@@ -32,7 +34,7 @@ func wsDraw(p *page, r image.Rectangle, win *window) int {
 	ed := win.editorParts(d)
 	y = p.rows(r, y, ed.head) + gtx.Dp(16)
 
-	listW, gap, bar := gtx.Dp(200), gtx.Dp(20), gtx.Dp(3)
+	listW, gap := gtx.Dp(200), gtx.Dp(20)
 	two := r.Dx() >= gtx.Dp(560)
 	list := image.Rect(r.Min.X, y, r.Max.X, r.Max.Y)
 	if two {
@@ -43,7 +45,7 @@ func wsDraw(p *page, r image.Rectangle, win *window) int {
 	detail := image.Rect(list.Max.X+gap, y, r.Max.X, r.Max.Y)
 	if !two {
 		top = listEnd + gtx.Dp(12)
-		detail = image.Rect(r.Min.X+gtx.Dp(14), top, r.Max.X, r.Max.Y)
+		detail = image.Rect(r.Min.X, top, r.Max.X, r.Max.Y)
 	}
 	detail.Min.Y = top
 	// Fixed-width text editors share their row with Choose/remove buttons.
@@ -84,8 +86,9 @@ func wsDraw(p *page, r image.Rectangle, win *window) int {
 	}
 	end := p.rows(detail, top, ed.tab)
 	_, t := d.selected()
-	stripe := image.Rect(detail.Min.X-gtx.Dp(12), top, detail.Min.X-gtx.Dp(12)+bar, end)
-	paint.FillShape(gtx.Ops, p.c.memberColor(t.color), clip.UniformRRect(stripe, bar/2).Op(gtx.Ops))
+	// The tab's colour: a short rounded mark inside its card, beside the title.
+	mark := image.Rect(detail.Min.X+gtx.Dp(6), top+gtx.Dp(16), detail.Min.X+gtx.Dp(10), top+gtx.Dp(44))
+	paint.FillShape(gtx.Ops, p.c.memberColor(t.color), clip.UniformRRect(mark, mark.Dx()/2).Op(gtx.Ops))
 	return p.rows(r, max(end, listEnd)+gtx.Dp(16), ed.foot)
 }
 
@@ -104,14 +107,14 @@ func (p *page) wsTabList(r image.Rectangle, d *wsDraft, errs wsErrors, win *wind
 		}
 		mid := item.Min.Y + itemH/2
 		dx := item.Min.X + pad
-		paint.FillShape(ops, p.c.memberColor(t.color), clip.Ellipse(image.Rect(dx, mid-gtx.Dp(8)-dot/2, dx+dot, mid-gtx.Dp(8)+dot/2)).Op(ops))
+		fillDot(ops, dx, mid-gtx.Dp(8)-dot/2, dot, p.c.memberColor(t.color))
 		tx := dx + dot + gtx.Dp(8)
 		right := item.Max.X - pad
 		bad := len(errs.tab[t.key]) > 0 || errs.missing[t.key]
 		if bad {
 			win.wsp.flagged = append(win.wsp.flagged, t.key)
 			right -= dot + gtx.Dp(6)
-			paint.FillShape(ops, col.err, clip.Ellipse(image.Rect(right+gtx.Dp(6), mid-dot/2, right+gtx.Dp(6)+dot, mid+dot/2)).Op(ops))
+			fillDot(ops, right+gtx.Dp(6), mid-dot/2, dot, col.err)
 		}
 		name, fg := strings.TrimSpace(t.title), col.fg
 		if name == "" {
@@ -134,6 +137,12 @@ func (p *page) wsTabList(r image.Rectangle, d *wsDraft, errs wsErrors, win *wind
 	p.st.shift(from, len(p.st.controls), at)
 	place(ops, call, at)
 	return at.Y + size.Y + gtx.Dp(8)
+}
+
+// fillDot fills a circle d pixels across with its top left at x, y. One size
+// for both sides: halves of a Dp rounded apart make an oval.
+func fillDot(ops *op.Ops, x, y, d int, col color.NRGBA) {
+	paint.FillShape(ops, col, clip.Ellipse(image.Rect(x, y, x+d, y+d)).Op(ops))
 }
 
 // commandCount is a tab's commands in words, counting only the ones typed in.

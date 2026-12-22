@@ -158,7 +158,7 @@ func (p *page) wsHeader(r image.Rectangle, top int, row wsListRow, idx int, narr
 	} else {
 		for _, dot := range row.Dots {
 			right -= g.Dp(9)
-			paint.FillShape(ops, p.c.memberColor(dot), clip.Ellipse(image.Rect(right, mid-g.Dp(3), right+g.Dp(5), mid+g.Dp(2))).Op(ops))
+			fillDot(ops, right, mid-g.Dp(3), g.Dp(5), p.c.memberColor(dot))
 		}
 	}
 	nc, ns := p.textW(p.fitSans(row.Name, 13.5, max(1, right-x), font.SemiBold), 13.5, col.title, font.SemiBold)

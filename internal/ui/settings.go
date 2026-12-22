@@ -631,7 +631,9 @@ func truncateMiddle(s string, max int) string {
 // dialog dims the page and draws d centered in r, its buttons bottom right.
 func (p *page) dialog(r image.Rectangle, d *dialogBox) {
 	gtx, ops, col := p.gtx, p.gtx.Ops, p.col
-	paint.FillShape(ops, tint(col.nav, 0xc0), clip.Rect(r).Op())
+	// The floating surfaces' scrim, so a light theme darkens rather than washes
+	// out; the sheet's rounded clip holds it inside the corners.
+	paint.FillShape(ops, p.c.scrim(), clip.Rect(r).Op())
 	p.onPop = true
 	defer func() { p.onPop = false }()
 	pad, gap := gtx.Dp(20), gtx.Dp(8)
