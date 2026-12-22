@@ -25,6 +25,23 @@ type barInks struct {
 	primary, soft                      pillInk     // buttons on Pop: the main action and the others
 }
 
+// onFill is the ink for text on a solid accent or state fill: a near-white or
+// near-black, whichever reads better. Anything tinted looks disabled there. A
+// fill too middling for either gets the pure one, which always reaches 4.5:1.
+func onFill(fill color.NRGBA) color.NRGBA {
+	best := func(a, b color.NRGBA) color.NRGBA {
+		if contrastRatio(a, fill) >= contrastRatio(b, fill) {
+			return a
+		}
+		return b
+	}
+	ink := best(color.NRGBA{0xfc, 0xfc, 0xfd, 0xff}, color.NRGBA{0x0b, 0x0d, 0x12, 0xff})
+	if contrastRatio(ink, fill) < 4.5 {
+		ink = best(color.NRGBA{0xff, 0xff, 0xff, 0xff}, color.NRGBA{A: 0xff})
+	}
+	return ink
+}
+
 // pillInk is a tinted pill: its fill and the text on it.
 type pillInk struct{ fill, text color.NRGBA }
 
@@ -49,10 +66,10 @@ func barInksFor(th theme.Chrome, s surfaces) barInks {
 		iconHover: mix(s.Shell, th.ActiveFG, 0.10), iconPress: mix(s.Shell, th.ActiveFG, 0.16),
 		run: tone(th.Accent, th.ToastGo), wait: tone(th.Needs, th.Needs), ok: tone(th.Done, th.Done),
 		field: read(read(th.Muted, s.Sheet), s.Hover),
-		badge: read(th.ActiveFG, th.Accent), badgeNeeds: read(th.ActiveFG, th.Needs),
+		badge: onFill(th.Accent), badgeNeeds: onFill(th.Needs),
 		popFG: read(th.ToastFG, pop), popMuted: read(mix(th.Muted, th.ToastFG, 0.2), pop),
 		popNeeds: read(th.Needs, pop), popHigh: read(th.UsageHigh, pop),
 		raised: raised, capText: read(th.ToastFG, raised), line: mix(pop, th.ToastFG, faint),
-		primary: pillInk{th.Accent, read(th.ActiveFG, th.Accent)}, soft: pillInk{raised, read(th.ToastFG, raised)},
+		primary: pillInk{th.Accent, onFill(th.Accent)}, soft: pillInk{raised, read(th.ToastFG, raised)},
 	}
 }

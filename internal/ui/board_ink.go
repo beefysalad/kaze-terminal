@@ -31,7 +31,7 @@ func (c *chrome) boardInk() boardInk {
 		line:      mix(sf.Lift, th.ActiveFG, 0.05),
 		meterDone: mix(sf.Lift, th.Muted, 0.3),
 		priBG:     th.Accent,
-		priFG:     render.Readable(th.ActiveFG, th.Accent),
+		priFG:     onFill(th.Accent),
 	}
 	k.needsBG = mix(k.card, th.Needs, 0.08)
 	k.needsRaised = mix(k.needsBG, th.Needs, 0.10)
