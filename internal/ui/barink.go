@@ -22,6 +22,7 @@ type barInks struct {
 	popFG, popMuted, popNeeds, popHigh color.NRGBA
 	raised, capText                    color.NRGBA // key caps and buttons on Pop, and their text
 	line                               color.NRGBA // the faint outline round caps and popovers
+	primary, soft                      pillInk     // buttons on Pop: the main action and the others
 }
 
 // pillInk is a tinted pill: its fill and the text on it.
@@ -52,5 +53,6 @@ func barInksFor(th theme.Chrome, s surfaces) barInks {
 		popFG: read(th.ToastFG, pop), popMuted: read(mix(th.Muted, th.ToastFG, 0.2), pop),
 		popNeeds: read(th.Needs, pop), popHigh: read(th.UsageHigh, pop),
 		raised: raised, capText: read(th.ToastFG, raised), line: mix(pop, th.ToastFG, faint),
+		primary: pillInk{th.Accent, read(th.ActiveFG, th.Accent)}, soft: pillInk{raised, read(th.ToastFG, raised)},
 	}
 }

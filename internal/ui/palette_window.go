@@ -529,9 +529,9 @@ func shiftEdit(ev event.Event, d int) event.Event {
 	return ev
 }
 
-// drawPalette draws the open palette over main and takes every pointer event
+// drawPalette draws the open palette over the window and takes every pointer event
 // in the window, so nothing under it is clicked.
-func (win *window) drawPalette(gtx layout.Context, main image.Rectangle) {
+func (win *window) drawPalette(gtx layout.Context) {
 	p := &win.palette
 	if !p.open {
 		return
@@ -556,8 +556,11 @@ func (win *window) drawPalette(gtx layout.Context, main image.Rectangle) {
 	eg := gtx
 	eg.Source = p.edInput.Source()
 	q := p.ed.Text()
+	// The palette hangs from the title bar, over the whole window: not on it,
+	// where Windows takes a press for dragging the window.
+	under := image.Rectangle{Min: image.Pt(0, gtx.Dp(barDp)), Max: gtx.Constraints.Max}
 	p.hits = win.ui.layoutPalette(eg, palState{items: p.items, sel: sel, scroll: p.scroll, hover: p.hover, reveal: p.reveal, ed: &p.ed,
-		skills: palSkillScope(q), query: q, footSkill: sel >= 0 && p.items[sel].Kind == palSkill, noSkills: len(p.skills) == 0}, main)
+		skills: palSkillScope(q), query: q, footSkill: sel >= 0 && p.items[sel].Kind == palSkill, noSkills: len(p.skills) == 0}, under)
 	win.syncPaletteEditor(gtx)
 	p.scroll, p.reveal = p.hits.scroll, false
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)

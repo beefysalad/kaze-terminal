@@ -1005,7 +1005,7 @@ func (win *window) frame(gtx layout.Context) error {
 	if at, ok := win.statusWake(gtx.Now); ok {
 		gtx.Execute(op.InvalidateCmd{At: at}) // the next phase of a working mark; none when nothing runs on screen
 	}
-	win.drawPalette(gtx, termRect) // last: it sits over everything, toasts included
+	win.drawPalette(gtx) // last: it sits over everything, toasts included
 
 	win.drawTour(gtx)
 	if win.wantFocus {

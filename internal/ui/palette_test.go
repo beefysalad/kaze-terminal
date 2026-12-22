@@ -59,7 +59,7 @@ func TestPaletteBoxIsCentered(t *testing.T) {
 		if mid, want := (h.box.Min.X+h.box.Max.X)/2, (main.Min.X+main.Max.X)/2; mid < want-1 || mid > want+1 {
 			t.Errorf("scale %v: box centred at %d, want %d", scale, mid, want)
 		}
-		if top := main.Min.Y + int(60*scale); h.box.Min.Y != top {
+		if top := main.Min.Y + int(12*scale); h.box.Min.Y != top {
 			t.Errorf("scale %v: box top %d, want %d", scale, h.box.Min.Y, top)
 		}
 		if !h.field.In(h.box) || !h.list.In(h.box) {
@@ -157,8 +157,8 @@ func TestPaletteInkReadableInEveryTheme(t *testing.T) {
 			need("badge on "+s.name, k.badge, s.bg, 4.5)
 		}
 		need("muted on foot", k.muted, k.foot, 4.5)
-		need("muted on switch", k.muted, k.switchBG, 4.5)
-		need("faint on switch", k.faint, k.switchBG, 4.5)
+		need("chosen switch cell", c.inks.sel.text, c.surf.Side, 4.5)
+		need("switch track", c.inks.track.muted, c.surf.Shell, 4.5)
 		need("action icon on raised", k.muted, k.raised, 3)
 		need("text on raised", k.text, k.raised, 4.5)
 		need("go on raised", k.goInk, k.raised, 4.5)
@@ -169,7 +169,6 @@ func TestPaletteInkReadableInEveryTheme(t *testing.T) {
 		need("idle pill", k.pillIdleFG, k.pillIdleBG, 4.5)
 		need("done pill", k.pillDoneFG, k.pillDoneBG, 4.5)
 		need("browse tile", k.tileFG, k.tileBG, 4.5)
-		need("selection bar", k.selBar, k.sel, 3)
 		// A session row's state mark on the selected fill, as stateDot and
 		// runningMark draw it: the needs, done and resting dots and the running
 		// core. The running ring (the approved 55% accent) is a halo around the
@@ -227,7 +226,7 @@ func TestPaletteRowsAndHeaders(t *testing.T) {
 		{Kind: palSession, Group: palHeadSessions, Key: "tab:2", Name: "misc", State: "shell"},
 	}
 	items = append(items, skillItems(3)...)
-	items = append(items, palItem{Kind: palSkill, Group: "DEVBOX", GroupCount: "1", Plugin: "devbox", Key: "skill:devbox:run", Name: "/devbox:run", Dim: len("/devbox:"), Detail: "Run it"})
+	items = append(items, palItem{Kind: palSkill, Group: "Devbox", GroupCount: "1", Plugin: "devbox", Key: "skill:devbox:run", Name: "/devbox:run", Dim: len("/devbox:"), Detail: "Run it"})
 	for _, scale := range []float32{1, 2} {
 		main := image.Rect(260, 38, 1460, 838)
 		if scale == 2 {
@@ -237,7 +236,7 @@ func TestPaletteRowsAndHeaders(t *testing.T) {
 		if len(h.rows) != 6 {
 			t.Fatalf("%d rows", len(h.rows))
 		}
-		if !slices.Equal(h.headers, []string{"SESSIONS", "SKILLS", "DEVBOX"}) {
+		if !slices.Equal(h.headers, []string{"Sessions", "Skills", "Devbox"}) {
 			t.Fatalf("headers %v", h.headers)
 		}
 		inset := int(6 * scale)
@@ -245,8 +244,8 @@ func TestPaletteRowsAndHeaders(t *testing.T) {
 			if r.index != i || !r.rect.In(h.list) {
 				t.Errorf("row %d: %+v outside %v", i, r, h.list)
 			}
-			if r.rect.Dy() != int(38*scale) || r.rect.Min.X != h.box.Min.X+inset || r.rect.Max.X != h.box.Max.X-inset {
-				t.Errorf("scale %v row %d: %v in box %v, want 38 dp tall, inset 6 dp", scale, i, r.rect, h.box)
+			if r.rect.Dy() != int(40*scale) || r.rect.Min.X != h.box.Min.X+inset || r.rect.Max.X != h.box.Max.X-inset {
+				t.Errorf("scale %v row %d: %v in box %v, want 40 dp tall, inset 6 dp", scale, i, r.rect, h.box)
 			}
 		}
 	}
@@ -267,16 +266,16 @@ func TestSelectedRowShowsGo(t *testing.T) {
 // A plugin group's header gets its tile; Yours has none.
 func TestPluginHeaderHasTile(t *testing.T) {
 	main := image.Rect(260, 38, 1460, 838)
-	yours := []palItem{{Kind: palSkill, Group: "YOURS", GroupCount: "1", Key: "skill:a", Name: "/a"}}
+	yours := []palItem{{Kind: palSkill, Group: "Yours", GroupCount: "1", Key: "skill:a", Name: "/a"}}
 	if h := palDraw(t, newChrome(), yours, main, 1); h.tiles != 0 {
-		t.Fatalf("YOURS drew %d tiles", h.tiles)
+		t.Fatalf("Yours drew %d tiles", h.tiles)
 	}
 	devbox := []palItem{
-		{Kind: palSkill, Group: "DEVBOX", GroupCount: "2", Plugin: "devbox", Fold: "p:devbox", Key: "skill:devbox:a", Name: "/devbox:a", Dim: 8},
-		{Kind: palMoreGroup, Group: "DEVBOX", GroupCount: "2", Plugin: "devbox", Fold: "p:devbox", Key: "more:p:devbox", Name: "1 more in devbox", Count: 1},
+		{Kind: palSkill, Group: "Devbox", GroupCount: "2", Plugin: "devbox", Fold: "p:devbox", Key: "skill:devbox:a", Name: "/devbox:a", Dim: 8},
+		{Kind: palMoreGroup, Group: "Devbox", GroupCount: "2", Plugin: "devbox", Fold: "p:devbox", Key: "more:p:devbox", Name: "1 more in devbox", Count: 1},
 	}
 	if h := palDraw(t, newChrome(), devbox, main, 1); h.tiles != 1 {
-		t.Fatalf("DEVBOX drew %d tiles, want 1", h.tiles)
+		t.Fatalf("Devbox drew %d tiles, want 1", h.tiles)
 	}
 }
 
@@ -287,7 +286,7 @@ func TestPaletteListScrolls(t *testing.T) {
 	if h.scrollMax <= 0 || h.list.Dy() > 420 {
 		t.Fatalf("scrollMax %d, list %d high", h.scrollMax, h.list.Dy())
 	}
-	if len(h.rows) > 420/38+2 {
+	if len(h.rows) > 420/40+2 {
 		t.Fatalf("%d rows laid out for a 420dp list", len(h.rows))
 	}
 	gtx := pageContext(1500, 900)
@@ -344,8 +343,8 @@ func TestPaletteDrawsInEveryTheme(t *testing.T) {
 		{Kind: palKaze, Group: palHeadKaze, Key: "act:new_tab", Name: "New session", Keys: []string{"Ctrl", "Shift", "T"}, Icon: "plus"},
 		{Kind: palKaze, Group: palHeadKaze, Key: "act:x", Name: "No icon"},
 		{Kind: palBrowse, Group: palHeadRecentSkills, Key: "browse", Name: "Browse all 2 skills", Count: 2},
-		{Kind: palSkill, Group: "DEVBOX", GroupCount: "3", Plugin: "devbox", Fold: "p:devbox", Key: "skill:devbox:a", Name: "/devbox:a", Dim: 8, Detail: "does a"},
-		{Kind: palMoreGroup, Group: "DEVBOX", GroupCount: "3", Plugin: "devbox", Fold: "p:devbox", Key: "more:p:devbox", Name: "2 more in devbox", Count: 2},
+		{Kind: palSkill, Group: "Devbox", GroupCount: "3", Plugin: "devbox", Fold: "p:devbox", Key: "skill:devbox:a", Name: "/devbox:a", Dim: 8, Detail: "does a"},
+		{Kind: palMoreGroup, Group: "Devbox", GroupCount: "3", Plugin: "devbox", Fold: "p:devbox", Key: "more:p:devbox", Name: "2 more in devbox", Count: 2},
 		{Kind: palMoreMatches, Group: palHeadSkills, Key: "more:matches", Name: "2 more matching skills", Count: 2, Query: "/x"},
 	}
 	items = append(items, skillItems(2)...)
@@ -410,7 +409,7 @@ func TestSwitchClicksFoldAndSelectFirst(t *testing.T) {
 	win, _, r, _ := palWindow(t)
 	openPal(t, win, r)
 	palType(t, win, r, "/")
-	devbox := func() int { return len(palOf(win.palette.items, "DEVBOX", palSkill)) }
+	devbox := func() int { return len(palOf(win.palette.items, "Devbox", palSkill)) }
 	palSelect(t, win, r, "more:p:devbox")
 	pressKey(t, win, r, key.NameReturn, 0)
 	if devbox() != 6 {

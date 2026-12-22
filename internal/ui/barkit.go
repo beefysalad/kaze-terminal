@@ -20,9 +20,7 @@ const (
 // popSurface draws a popover's surface in box: a soft shadow, the Pop fill and
 // a faint outline, all rounded.
 func (c *chrome) popSurface(gtx layout.Context, box image.Rectangle) {
-	rad := gtx.Dp(popRadiusDp)
-	c.softShadow(gtx, box, rad)
-	outlined(gtx, box, rad, c.th.ToastBG, c.bars.line)
+	c.floatSurface(gtx, box, gtx.Dp(popRadiusDp))
 }
 
 // outlined fills a rounded box with its outline just inside the edge, so the

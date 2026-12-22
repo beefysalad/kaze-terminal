@@ -90,7 +90,7 @@ func withQuery(q string) palInput {
 
 func TestEmptySessionsScope(t *testing.T) {
 	got := buildPalette(samplePal())
-	if fmt.Sprint(palGroups(got)) != "[WAITING ON YOU SESSIONS RECENT SKILLS]" {
+	if fmt.Sprint(palGroups(got)) != "[Waiting on you Sessions Recent skills]" {
 		t.Fatalf("groups %v", palGroups(got))
 	}
 	rec := palOf(got, palHeadRecentSkills, palSkill)
@@ -141,7 +141,7 @@ func TestSessionsScopeText(t *testing.T) {
 		}
 	}
 	if ki < 0 || si < 0 || ki > si {
-		t.Fatalf("groups %v: want KAZE before SKILLS", groups)
+		t.Fatalf("groups %v: want Kaze before Skills", groups)
 	}
 	total := 0
 	for _, s := range in.Skills {
@@ -179,16 +179,16 @@ func TestActionMatchesShortcut(t *testing.T) {
 
 func TestEmptySkillsScope(t *testing.T) {
 	got := buildPalette(withQuery("/"))
-	if fmt.Sprint(palGroups(got)) != "[RECENT YOURS DEVBOX SUPERPOWERS]" {
+	if fmt.Sprint(palGroups(got)) != "[Recent Yours Devbox Superpowers]" {
 		t.Fatalf("groups %v", palGroups(got))
 	}
 	if fmt.Sprint(palNames(palOf(got, palHeadRecent, palSkill))) != "[/ci-watch /review-mine]" {
 		t.Fatalf("recent %v", palNames(got))
 	}
-	if fmt.Sprint(palNames(palOf(got, "YOURS", palSkill))) != "[/ci-watch /review-mine /ship-ticket]" {
+	if fmt.Sprint(palNames(palOf(got, "Yours", palSkill))) != "[/ci-watch /review-mine /ship-ticket]" {
 		t.Fatalf("yours %v", palNames(got))
 	}
-	dev := palOf(got, "DEVBOX", palSkill)
+	dev := palOf(got, "Devbox", palSkill)
 	if fmt.Sprint(palNames(dev)) != "[/devbox:dash /devbox:jobs /devbox:kit /devbox:lead]" {
 		t.Fatalf("devbox %v", palNames(dev))
 	}
@@ -196,7 +196,7 @@ func TestEmptySkillsScope(t *testing.T) {
 		t.Fatalf("devbox row %+v", dev[0])
 	}
 	more, ok := palFind(got, "more:p:devbox")
-	if !ok || more.Kind != palMoreGroup || more.Name != "2 more in devbox" || more.Count != 2 || more.Plugin != "devbox" || more.Group != "DEVBOX" {
+	if !ok || more.Kind != palMoreGroup || more.Name != "2 more in devbox" || more.Count != 2 || more.Plugin != "devbox" || more.Group != "Devbox" {
 		t.Fatalf("more row %+v (ok %v)", more, ok)
 	}
 	for _, it := range got {
@@ -210,7 +210,7 @@ func TestOpenGroupShowsAll(t *testing.T) {
 	in := withQuery("/")
 	in.Open = map[string]bool{"p:devbox": true}
 	got := buildPalette(in)
-	if n := len(palOf(got, "DEVBOX", palSkill)); n != 6 {
+	if n := len(palOf(got, "Devbox", palSkill)); n != 6 {
 		t.Fatalf("%d devbox rows, want 6", n)
 	}
 	if _, ok := palFind(got, "more:p:devbox"); ok {
@@ -225,24 +225,24 @@ func TestOtherFoldsLikeAPlugin(t *testing.T) {
 	}
 	got := buildPalette(palInput{Query: "/", Skills: list, Groups: groupSkills(list)})
 	more, ok := palFind(got, "more:Other")
-	if len(palOf(got, "OTHER", palSkill)) != palFoldAt || !ok || more.Name != "2 more in Other" || more.Fold != "Other" {
+	if len(palOf(got, "Other", palSkill)) != palFoldAt || !ok || more.Name != "2 more in Other" || more.Fold != "Other" {
 		t.Fatalf("other %v, more %+v", palNames(got), more)
 	}
 }
 
 func TestSkillsScopeTextUnfolds(t *testing.T) {
 	got := buildPalette(withQuery("/d"))
-	if fmt.Sprint(palGroups(got)) != "[DEVBOX]" {
+	if fmt.Sprint(palGroups(got)) != "[Devbox]" {
 		t.Fatalf("groups %v", palGroups(got))
 	}
-	dev := palOf(got, "DEVBOX", palSkill)
+	dev := palOf(got, "Devbox", palSkill)
 	if len(dev) != 6 || dev[0].GroupCount != "6" {
 		t.Fatalf("devbox %v", palNames(dev))
 	}
 	in := withQuery("/d")
 	in.Skills = append(in.Skills, skills.Skill{Name: "dig", Desc: "", Scope: skills.User}, skills.Skill{Name: "aaa", Desc: "does it", Scope: skills.User})
 	in.Groups = groupSkills(in.Skills)
-	yours := palOf(buildPalette(in), "YOURS", palSkill)
+	yours := palOf(buildPalette(in), "Yours", palSkill)
 	if fmt.Sprint(palNames(yours)) != "[/dig /aaa]" || yours[0].GroupCount != "2" {
 		t.Fatalf("yours %v", palNames(yours))
 	}
@@ -455,7 +455,7 @@ func TestGroupSkillsOrder(t *testing.T) {
 		{Name: "devbox:dash", Scope: skills.Plugin},
 	})
 	// Ruling 4: "Devbox" and "devbox" are two plugins, ordered next to each other.
-	want := []string{"YOURS", "THIS PROJECT", "DEVBOX", "DEVBOX", "SUPERPOWERS"}
+	want := []string{"Yours", "This project", "Devbox", "Devbox", "Superpowers"}
 	if fmt.Sprint(groupHeads(gs)) != fmt.Sprint(want) {
 		t.Fatalf("heads %v, want %v", groupHeads(gs), want)
 	}
@@ -483,7 +483,7 @@ func TestGroupSkillsOddNames(t *testing.T) {
 		{Name: "a:b:c", Scope: skills.Plugin},
 		{Name: ":x", Scope: skills.Plugin},
 	})
-	if fmt.Sprint(groupHeads(gs)) != "[YOURS A OTHER]" {
+	if fmt.Sprint(groupHeads(gs)) != "[Yours A Other]" {
 		t.Fatalf("heads %v", groupHeads(gs))
 	}
 	if fmt.Sprint(skillNames(gs[0].Skills)) != "[team:review]" {
@@ -502,7 +502,7 @@ func TestGroupSkillsOddNames(t *testing.T) {
 
 func TestGroupSkillsNoProject(t *testing.T) {
 	gs := groupSkills([]skills.Skill{{Name: "x", Scope: skills.User}, {Name: "p:y", Scope: skills.Plugin}})
-	if fmt.Sprint(groupHeads(gs)) != "[YOURS P]" {
+	if fmt.Sprint(groupHeads(gs)) != "[Yours P]" {
 		t.Fatalf("heads %v", groupHeads(gs))
 	}
 	if gs := groupSkills(nil); gs != nil {
@@ -581,7 +581,7 @@ func TestPluginGroupsNeverShareAKey(t *testing.T) {
 	add("devbox:", skills.Plugin)
 	in := palInput{Query: "/", Skills: list, Groups: groupSkills(list)}
 	got := buildPalette(in)
-	if h := palHeaders(got); fmt.Sprint(h) != "[DEVBOX DEVBOX OTHER OTHER]" {
+	if h := palHeaders(got); fmt.Sprint(h) != "[Devbox Devbox Other Other]" {
 		t.Fatalf("headers %v", h)
 	}
 	keys := map[string]bool{}

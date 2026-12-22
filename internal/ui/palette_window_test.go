@@ -445,7 +445,7 @@ func TestTypingSlashEntersSkills(t *testing.T) {
 	win, _, r, _ := palWindow(t)
 	openPal(t, win, r)
 	palType(t, win, r, "/")
-	if g := selected(win).Group; g != "YOURS" && g != palHeadRecent {
+	if g := selected(win).Group; g != "Yours" && g != palHeadRecent {
 		t.Fatalf("first row under %q: %v", g, palKeys(win))
 	}
 }
@@ -512,7 +512,7 @@ func TestMoreInPluginOpensAndSelects(t *testing.T) {
 	win, _, r, _ := palWindow(t)
 	openPal(t, win, r)
 	palType(t, win, r, "/")
-	devbox := func() int { return len(palOf(win.palette.items, "DEVBOX", palSkill)) }
+	devbox := func() int { return len(palOf(win.palette.items, "Devbox", palSkill)) }
 	if devbox() != palFoldAt {
 		t.Fatalf("%d devbox rows folded", devbox())
 	}
@@ -587,7 +587,7 @@ func TestPaletteGroupsFollowALateScan(t *testing.T) {
 	}
 	builds := win.palette.groupBuilds
 	palType(t, win, r, "/")
-	if len(palOf(win.palette.items, "DEVBOX", palSkill)) == 0 {
+	if len(palOf(win.palette.items, "Devbox", palSkill)) == 0 {
 		t.Fatalf("no DEVBOX group: %v", palKeys(win))
 	}
 	for range 10 {
