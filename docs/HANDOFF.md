@@ -1,6 +1,18 @@
 # kaze handoff
 
-Last updated: 2026-12-23, the soft redesign (PR #235) is merged and ships in 0.50 with the restyled lander.
+Last updated: 2026-12-23, the Kaze bird replaces the folded K (branch feat/bird-logo), next release 0.51.
+
+## The Kaze bird (branch feat/bird-logo)
+
+The logo is now a lilac bird in level flight with a rounded "kaze" wordmark, replacing the folded K everywhere.
+The owner approved it as good enough for now and does not love it, so expect another change.
+
+- **To swap the logo:** edit `kaze-mark.svg`, `kaze-mark-16.svg` and `kaze-wordmark.svg` in `assets/branding`, run the
+  export, then go-winres (`assets/branding/README.md`). Colours also live in `internal/ui/settings_about.go`.
+- **Two drawings:** the 16 px one, with a larger eye, is used at 20 px and under in the app and icons.
+- **Lookalikes:** a quick web search found no terminal or coding tool with a similar bird. Closest: Dove, the Swift
+  language and Sendbird (a purple bird). No trademark check was done. Don't call it "Swift" in public.
+- **Not seen on Windows:** the taskbar, exe and title bar icons.
 
 ## Soft redesign: one rounded sheet (merged in PR #235, ships in 0.50)
 
@@ -320,7 +332,7 @@ PR #208 review follow-up: scrolling a rail clears the old hovered tile and toolt
 list moves; the next pointer move identifies the new tile. A bounded router regression failed
 on both sides before the fix and passes afterward.
 
-**Folded terminal K branding merged in PR #206; release 0.42 is prepared (2026-11-16).**
+**Folded terminal K branding merged in PR #206; release 0.42 is prepared (2026-11-16). Replaced by the bird above.**
 The owner approved the enhanced violet folded K with terminal underscore, the hand-built SVG
 pack, and the rollout plan `docs/superpowers/plans/2026-11-16-kaze-folded-dev-branding.md`.
 Canonical artwork is now under `assets/branding/`; About, the title bar and Settings footer

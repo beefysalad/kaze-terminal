@@ -1,23 +1,33 @@
 # Kaze branding
 
-The approved identity is the folded K with a terminal underscore. SVGs are real
-paths and gradients, with outlined lettering and no fonts or embedded bitmaps.
+The logo is the Kaze bird, flying level, with a rounded "kaze" wordmark. SVGs are
+flat paths with outlined lettering: no gradients, fonts or embedded bitmaps.
 
-- `kaze-mark.svg`: standalone violet mark on transparent background.
+Three files are the source. Edit these, then run the export below:
+
+- `kaze-mark.svg`: the bird, in a 64 by 64 box.
+- `kaze-mark-16.svg`: the same bird tuned for 20 px and under, with a larger eye
+  and heavier tail tips. The app embeds it for the title bar on 1x screens.
+- `kaze-wordmark.svg`: the lettering and the "by Patrick" byline.
+
+The export writes the rest:
+
 - `kaze-logo.svg` and `kaze-logo-light.svg`: README/full logo with attribution.
 - `kaze-lockup.svg` and `kaze-lockup-light.svg`: compact logo without attribution.
   The app embeds the dark SVG, reads the `mark` and `word` groups once, and draws
-  its own attribution and the matching purple gradient for its current theme.
+  its own attribution and theme colors.
 - `kaze-icon.svg`: full tile for Windows and the website favicon.
 - `kaze-app-icon-macos.svg`: icon artwork with macOS canvas margins.
+- `windows/kaze-icon-<px>.png` and `kaze.icns`: platform icons.
 
-The dark gradient runs from `#b9a6ff` to `#8b7bff` in mark coordinates
-(0, 0) to (100, 112). The light contrast variant is `#7962d8` to `#6048bd`.
-Keep these coordinates and colors in step with `internal/ui/lockup.go` and
-`internal/ui/settings_about.go`. The three mark paths include the separate
-underscore; keep the same geometry across all variants.
+The bird is `#aa99ff` on dark, `#6651bd` on light and `#bcacff` on the `#19172a`
+icon tile. Keep the first two in step with `internal/ui/settings_about.go`.
 
-To regenerate the Windows PNG, all macOS ICNS sizes and website SVG copies:
+The app's reader (`internal/ui/lockup.go`) takes absolute M, L, H, V, C, Q and Z
+commands only, so no arcs. It fills by winding: holes (the eye, the inside of the
+a and e) must run the opposite way to the outer shape.
+
+To regenerate the logo SVGs, Windows PNGs, macOS ICNS and website copies:
 
 ```sh
 npm ci --prefix tools/branding
@@ -30,6 +40,6 @@ Then regenerate the Windows executable resources from `cmd/kaze`:
 go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64,arm64
 ```
 
-`go test ./assets/branding ./internal/ui` checks platform exports and the actual
-Gio gradient and terminal underscore. Do not change resource version metadata
+`go test ./assets/branding ./internal/ui` checks platform exports and what
+Gio actually draws. Do not change resource version metadata
 for an artwork update; version bumps belong to the release workflow.

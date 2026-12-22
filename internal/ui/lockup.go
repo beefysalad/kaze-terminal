@@ -47,6 +47,8 @@ func (b lockBox) Union(o lockBox) lockBox {
 type lockup struct {
 	mark, word             []lockPath
 	markBounds, wordBounds lockBox
+	small                  []lockPath // the bird hand-tuned for 20 px and under
+	smallBounds            lockBox
 	bounds                 lockBox // mark and word together
 }
 
@@ -57,9 +59,13 @@ var (
 	lockToken = regexp.MustCompile(`[MLHVCQZ]|-?(?:\d+\.?\d*|\.\d+)`)
 )
 
-// lockupShapes parses the embedded lockup once.
+// lockupShapes parses the embedded lockup and small mark once.
 func lockupShapes() *lockup {
-	lockOnce.Do(func() { lockData = parseLockup(string(branding.Lockup)) })
+	lockOnce.Do(func() {
+		lockData = parseLockup(string(branding.Lockup))
+		small := parseLockup(string(branding.MarkSmall))
+		lockData.small, lockData.smallBounds = small.mark, small.markBounds
+	})
 	return &lockData
 }
 
@@ -185,9 +191,9 @@ func pathBounds(ps []lockPath) lockBox {
 
 // lockupGeom is where a lockup drawn at a width lands, in pixels.
 type lockupGeom struct {
-	rect              image.Rectangle
-	wordX, markBottom int
-	scale             float32
+	rect  image.Rectangle
+	wordX int
+	scale float32
 }
 
 // placeLockup sizes the lockup to w pixels wide with its top-left at at.
@@ -195,10 +201,9 @@ func (lk *lockup) place(at image.Point, w int) lockupGeom {
 	s := float32(w) / lk.bounds.Dx()
 	h := int(math.Round(float64(lk.bounds.Dy() * s)))
 	return lockupGeom{
-		rect:       image.Rectangle{Min: at, Max: at.Add(image.Pt(w, h))},
-		wordX:      at.X + int(math.Round(float64((lk.wordBounds.Min.X-lk.bounds.Min.X)*s))),
-		markBottom: at.Y + int(math.Round(float64((lk.markBounds.Max.Y-lk.bounds.Min.Y)*s))),
-		scale:      s,
+		rect:  image.Rectangle{Min: at, Max: at.Add(image.Pt(w, h))},
+		wordX: at.X + int(math.Round(float64((lk.wordBounds.Min.X-lk.bounds.Min.X)*s))),
+		scale: s,
 	}
 }
 
@@ -206,39 +211,36 @@ func (lk *lockup) place(at image.Point, w int) lockupGeom {
 func (lk *lockup) draw(ops *op.Ops, g lockupGeom, markCol, wordCol color.NRGBA) {
 	o := f32.Pt(float32(g.rect.Min.X), float32(g.rect.Min.Y))
 	at := func(p f32.Point) f32.Point { return p.Sub(lk.bounds.Min).Mul(g.scale).Add(o) }
-	lk.fillMark(ops, at, markCol)
+	fillLock(ops, lk.mark, at, markCol)
 	fillLock(ops, lk.word, at, wordCol)
+}
+
+// smallMarkPx is the tallest the mark is drawn from its small-size tuning.
+const smallMarkPx = 20
+
+// markFor is the bird to draw h pixels tall.
+func (lk *lockup) markFor(h int) ([]lockPath, lockBox) {
+	if h <= smallMarkPx && len(lk.small) > 0 {
+		return lk.small, lk.smallBounds
+	}
+	return lk.mark, lk.markBounds
 }
 
 // drawMark fills the mark alone, h pixels tall and centred in box.
 func (lk *lockup) drawMark(ops *op.Ops, box image.Rectangle, h int, col color.NRGBA) {
-	if len(lk.mark) == 0 || lk.markBounds.Dy() <= 0 {
+	mark, b := lk.markFor(h)
+	if len(mark) == 0 || b.Dy() <= 0 {
 		return
 	}
-	s := min(float32(h)/lk.markBounds.Dy(), float32(box.Dx())/lk.markBounds.Dx())
-	o := f32.Pt(float32(box.Min.X)+(float32(box.Dx())-lk.markBounds.Dx()*s)/2, float32(box.Min.Y)+(float32(box.Dy())-lk.markBounds.Dy()*s)/2)
-	lk.fillMark(ops, func(p f32.Point) f32.Point { return p.Sub(lk.markBounds.Min).Mul(s).Add(o) }, col)
+	s := min(float32(h)/b.Dy(), float32(box.Dx())/b.Dx())
+	o := f32.Pt(float32(box.Min.X)+(float32(box.Dx())-b.Dx()*s)/2, float32(box.Min.Y)+(float32(box.Dy())-b.Dy()*s)/2)
+	fillLock(ops, mark, func(p f32.Point) f32.Point { return p.Sub(b.Min).Mul(s).Add(o) }, col)
 }
 
-// fillMark uses the same gradient coordinates as the canonical SVG. Light
-// themes use the deeper contrast variant of the same purple palette.
-func (lk *lockup) fillMark(ops *op.Ops, at func(f32.Point) f32.Point, col color.NRGBA) {
-	end := aboutMarkDarkEnd
-	if col == aboutMarkLight {
-		end = aboutMarkLightEnd
-	}
-	paint.LinearGradientOp{Stop1: at(lk.markBounds.Min), Color1: col,
-		Stop2: at(lk.markBounds.Min.Add(f32.Pt(100, 112))), Color2: end}.Add(ops)
-	fillLockPaths(ops, lk.mark, at)
-}
-
-// fillLock fills each path, its points mapped through at.
+// fillLock fills each path, its points mapped through at. Gio fills by winding,
+// so holes (the eye, the letters' counters) run the other way in the SVG.
 func fillLock(ops *op.Ops, ps []lockPath, at func(f32.Point) f32.Point, col color.NRGBA) {
 	paint.ColorOp{Color: col}.Add(ops)
-	fillLockPaths(ops, ps, at)
-}
-
-func fillLockPaths(ops *op.Ops, ps []lockPath, at func(f32.Point) f32.Point) {
 	for _, lp := range ps {
 		var p clip.Path
 		p.Begin(ops)

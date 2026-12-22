@@ -98,8 +98,8 @@ func aboutButton(t *testing.T, win *window, id string) image.Rectangle {
 
 func near(a, b, tol int) bool { return a-b <= tol && b-a <= tol }
 
-// "by Patrick" starts under the wordmark and sits on the bottom of the mark;
-// the lockup is centred in the pane.
+// "by Patrick" starts under the wordmark and sits just below it, clear
+// of the letters; the lockup is centred in the pane.
 func TestAboutBylineSitsUnderTheWordmark(t *testing.T) {
 	for _, r := range []image.Rectangle{image.Rect(218, 60, 772, 576), image.Rect(160, 60, 520, 576)} {
 		_, g := aboutAt(t, r)
@@ -109,8 +109,8 @@ func TestAboutBylineSitsUnderTheWordmark(t *testing.T) {
 		if !near(g.by.Min.X, g.wordX, 1) {
 			t.Errorf("%v: byline starts at %d, wordmark at %d", r, g.by.Min.X, g.wordX)
 		}
-		if !near(g.byBase, g.markBottom, 1) {
-			t.Errorf("%v: byline baseline %d, mark bottom %d", r, g.byBase, g.markBottom)
+		if gap := g.by.Min.Y - g.lockup.Max.Y; gap < 0 || gap > 8 {
+			t.Errorf("%v: byline is %d px below the lockup, want 0 to 8", r, gap)
 		}
 		mid := (r.Min.X + r.Max.X) / 2
 		if !near((g.lockup.Min.X+g.lockup.Max.X)/2, mid, 2) {

@@ -3,11 +3,17 @@ package branding
 
 import _ "embed"
 
-// Lockup is the approved folded terminal K and outlined "kaze" wordmark as
-// SVG paths (see README.md in this directory).
+// Lockup is the approved bird and outlined "kaze" wordmark as SVG paths
+// (see README.md in this directory).
 //
 //go:embed kaze-lockup.svg
 var Lockup []byte
+
+// MarkSmall is the bird redrawn for 20 px and under: a larger eye and heavier
+// tail tips.
+//
+//go:embed kaze-mark-16.svg
+var MarkSmall []byte
 
 // ClaudeLogo and OpenAILogo are the agents' marks, white on transparent,
 // 96x96 (see agents/SOURCES.txt); kaze tints them when it draws them.

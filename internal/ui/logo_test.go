@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The settings sidebar footer draws the approved K from the lockup's vector
+// The settings sidebar footer draws the approved bird from the lockup's vector
 // mark, 22dp tall, just before "kaze <version>".
 func TestSettingsFooterDrawsTheVectorMark(t *testing.T) {
 	win, _ := alertWindow(t, 1)
@@ -20,26 +20,39 @@ func TestSettingsFooterDrawsTheVectorMark(t *testing.T) {
 	}
 }
 
-// The lockup is the approved SVG's mark (three shapes) and wordmark (four
-// letters), read once into the SVG's own coordinates.
+// The lockup is the approved SVG's mark (one shape, with the eye cut out) and
+// wordmark (four letters), read once into the SVG's own coordinates.
 func TestLockupShapesMatchTheSVG(t *testing.T) {
 	lk := lockupShapes()
-	if len(lk.mark) != 3 || len(lk.word) != 4 {
-		t.Fatalf("mark %d shapes, word %d, want 3 and 4", len(lk.mark), len(lk.word))
+	if len(lk.mark) != 1 || len(lk.word) != 4 {
+		t.Fatalf("mark %d shapes, word %d, want 1 and 4", len(lk.mark), len(lk.word))
 	}
 	mb, wb := lk.markBounds, lk.wordBounds
-	if !nearF(mb.Min.X, 24) || !nearF(mb.Min.Y, 28) || !nearF(mb.Max.X, 168) || !nearF(mb.Max.Y, 140) {
-		t.Errorf("mark bounds %v, want about (24,28)-(168,140)", mb)
+	if !nearF(mb.Min.X, 2.4) || !nearF(mb.Min.Y, 8) || !nearF(mb.Max.X, 62) || !nearF(mb.Max.Y, 57) {
+		t.Errorf("mark bounds %v, want about (2.4,8)-(62,57)", mb)
 	}
-	// The k's stem starts 139 font units in at scale 0.056; the e ends near 397.
-	if !nearF(wb.Min.X, 198+139*0.056) || wb.Max.X < 424 || wb.Max.X > 430 {
-		t.Errorf("word x %v..%v", wb.Min.X, wb.Max.X)
-	}
-	if wb.Max.Y < 118 || wb.Max.Y > 122 {
-		t.Errorf("word bottom %v, want near the 119 baseline", wb.Max.Y)
+	if !nearF(wb.Min.X, 78) || !nearF(wb.Max.X, 227) {
+		t.Errorf("word x %v..%v, want about 78..227", wb.Min.X, wb.Max.X)
 	}
 	if lockupShapes().mark[0].segs[0] != lk.mark[0].segs[0] {
 		t.Error("parsed twice with different results")
+	}
+}
+
+// At 20 px and under the bird is the hand-tuned small drawing.
+func TestSmallMarkUsesTheTunedDrawing(t *testing.T) {
+	lk := lockupShapes()
+	small, _ := lk.markFor(18)
+	big, _ := lk.markFor(22)
+	if len(small) != 1 || len(big) != 1 {
+		t.Fatalf("shapes: small %d, big %d, want 1 and 1", len(small), len(big))
+	}
+	same := len(small[0].segs) == len(big[0].segs)
+	for i := 0; same && i < len(small[0].segs); i++ {
+		same = small[0].segs[i] == big[0].segs[i]
+	}
+	if same {
+		t.Error("18 px and 22 px draw the same shape")
 	}
 }
 
