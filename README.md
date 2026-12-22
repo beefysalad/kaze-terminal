@@ -1374,6 +1374,7 @@ scrolling, idle CPU, memory), including the goals it missed:
 
 Done:
 
+- 0.51: a new logo. The Kaze bird replaces the folded K across the app, macOS and Windows icons, website and README, with a separate drawing for small sizes.
 - 0.50: a softer look. Rounded surfaces told apart by shade instead of lines in every theme, gentle glides and fades (`motion = "off"` stops them), a close button on Settings, and safer layouts in short windows.
 - 0.49.1: Ctrl+T, Cmd+T and the sidebar plus open new sessions in the current space and join it at once.
 - 0.49: Settings, Workspaces draws each workspace as one card with tabs on two lines, tab names on the collapsed card, and no leftover click ring.

@@ -1,9 +1,7 @@
 ## What's changed
 
-- The whole window has a softer look. The terminal, its tabs, the panel, the agents board and documents sit on rounded surfaces told apart by shade instead of lines, in all ten themes.
-- Selections glide and menus, cards and Settings fade in. Turn this off in Settings, Appearance, Motion.
-- Settings has a close button, and the window behind it is dimmed.
-- Short windows work better: worker requests always show Allow and Deny, a long workers list scrolls, and alerts stay clear of the find bar.
+- The folded K is now a lilac bird in level flight, in the title bar, Settings, About, the Dock and the taskbar.
+- Small icons have their own drawing with a larger eye, so the bird stays clear in the Windows taskbar and title bar.
 
 ## Download
 
