@@ -320,3 +320,9 @@ every product capture the lander opens. The board was taken with the sidebar at 
 The lander's crops (`--x`, `--y`, `--w`, `--h` in `docs/index.html`) and the sidebar highlights (`.stage-dim` in
 `lander.css`) are measured on these pictures. Realign them whenever a picture is retaken. The crops leave out the
 status bar on purpose, because of the RAM figure.
+
+## Kaze bird retake (December 23, 2026)
+
+All 14 captures were retaken from commit fbd719c for the new logo, with the same helper, demo projects and scenes as
+the soft redesign retake above. The version shown is 0.50, because the logo was merged before the 0.51 version bump.
+The layout did not move, so the lander's crops and highlights still fit.
