@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gioui.org/io/input"
@@ -82,6 +83,32 @@ func TestFloatRenders(t *testing.T) {
 			sizedFrame(t, win, r, size.X, size.Y)
 			sizedFrame(t, win, r, size.X, size.Y)
 			sideShot(t, win, r, size, filepath.Join(dir, key+"-board-"+state+".png"))
+		}
+	}
+	for _, key := range []string{"midnight", "washi"} {
+		for _, state := range []string{"doc", "doc-narrow", "doc-scrolled", "empty", "empty-narrow"} {
+			size := image.Pt(1100, 700)
+			if strings.HasSuffix(state, "narrow") {
+				size = image.Pt(520, 420)
+			}
+			var (
+				win *window
+				r   *input.Router
+			)
+			if strings.HasPrefix(state, "empty") {
+				win, _ = sideWindow(t, true)
+				win.applyTheme(softTheme(t, key))
+				r = new(input.Router)
+			} else {
+				var d *docView
+				win, r, d = softDoc(t, key)
+				if state == "doc-scrolled" {
+					d.scroll = 140
+				}
+			}
+			sizedFrame(t, win, r, size.X, size.Y)
+			sizedFrame(t, win, r, size.X, size.Y)
+			sideShot(t, win, r, size, filepath.Join(dir, key+"-"+state+".png"))
 		}
 	}
 }

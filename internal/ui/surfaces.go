@@ -15,6 +15,7 @@ type surfaces struct {
 	Lift  color.NRGBA // selected tab, buttons on the sheet
 	Side  color.NRGBA // selected row on the shell, meter tracks
 	Hover color.NRGBA // hovered rows, settings cards
+	Code  color.NRGBA // code blocks and table heads in documents and reports
 }
 
 // surfacesFor derives them from any theme; no theme has values of its own.
@@ -33,5 +34,6 @@ func surfacesFor(t theme.Theme) surfaces {
 		Lift:  mix(bg, fg, 0.09),
 		Side:  mix(shell, fg, 0.12),
 		Hover: mix(bg, fg, 0.045),
+		Code:  mix(bg, fg, 0.07),
 	}
 }

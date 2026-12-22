@@ -32,7 +32,7 @@ func (win *window) drawDoc(gtx layout.Context, d *docView, r image.Rectangle) {
 	label := func(s string, size unit.Sp, notice bool) {
 		col := win.docColor(roleMuted)
 		if notice {
-			col = win.ui.th.Needs
+			col = win.ui.inks.sheet.needs
 		}
 		face := font.Typeface(chromeFace)
 		if d.path != "" && s == tildeHome(d.path, win.home) {
@@ -93,20 +93,20 @@ func (win *window) drawMarkdown(gtx layout.Context, l *docLayout, view image.Rec
 		if !rr.Overlaps(view) {
 			continue
 		}
-		col := win.ui.th.Border
+		col := win.ui.surf.Lift // rules, quote bars and table lines
 		switch b.kind {
 		case boxCode:
-			paint.FillShape(ops, mix(win.pal.BG, win.pal.FG, .07), clip.UniformRRect(rr, gtx.Dp(unit.Dp(l.code))).Op(ops))
+			paint.FillShape(ops, win.ui.surf.Code, clip.UniformRRect(rr, gtx.Dp(unit.Dp(l.code))).Op(ops))
 			continue
 		case boxTableHead:
-			col = tint(win.ui.th.Accent, 0x14)
+			paint.FillShape(ops, win.ui.surf.Code, clip.UniformRRect(rr, gtx.Dp(8)).Op(ops))
+			continue
 		case boxTaskOpen, boxTaskDone:
-			col = win.ui.th.Muted
 			if b.kind == boxTaskDone {
-				paint.FillShape(ops, win.ui.th.Accent, clip.Rect(rr).Op())
+				paint.FillShape(ops, win.ui.th.Accent, clip.UniformRRect(rr, gtx.Dp(3)).Op(ops))
 				win.ui.icon(gtx, "check", rr, win.pal.BG)
 			} else {
-				paint.FillShape(ops, col, clip.Stroke{Path: clip.Rect(rr).Path(), Width: 1}.Op())
+				paint.FillShape(ops, win.ui.inks.docMuted, clip.Stroke{Path: clip.UniformRRect(rr, gtx.Dp(3)).Path(ops), Width: 1}.Op())
 			}
 			continue
 		}
@@ -121,7 +121,7 @@ func (win *window) drawMarkdown(gtx layout.Context, l *docLayout, view image.Rec
 		for _, run := range line.runs {
 			at := offset.Add(image.Pt(run.x, line.y))
 			if run.code {
-				paint.FillShape(ops, mix(win.pal.BG, win.pal.FG, .07), clip.Rect(image.Rect(at.X, at.Y, at.X+run.w, at.Y+line.h)).Op())
+				paint.FillShape(ops, win.ui.surf.Code, clip.UniformRRect(image.Rect(at.X, at.Y, at.X+run.w, at.Y+line.h), gtx.Dp(4)).Op(ops))
 			}
 		}
 	}

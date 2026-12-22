@@ -29,9 +29,9 @@ const (
 func (win *window) docColor(r docRole) color.NRGBA {
 	switch r {
 	case roleMuted:
-		return win.ui.th.Muted
+		return win.ui.inks.docMuted
 	case roleLink:
-		return win.pal.ANSI[4]
+		return win.ui.inks.docLink
 	}
 	return win.pal.FG
 }
@@ -147,7 +147,7 @@ type mdStyle struct {
 }
 
 var (
-	readerStyle = mdStyle{scale: 1, code: 6}
+	readerStyle = mdStyle{scale: 1, code: 10}
 	panelStyle  = mdStyle{scale: 12.0 / 14, paths: true, code: 10} // body text 12 sp instead of the reader's 14
 )
 
@@ -416,12 +416,8 @@ func (win *window) layoutMarkdown(gtx layout.Context, doc *mdoc.Doc, width int, 
 				if ri == 0 {
 					l.boxes = append(l.boxes, docBox{image.Rect(x0, top, x0+available, bottom), boxTableHead})
 				}
-				x = x0
-				for _, w := range colW {
-					l.boxes = append(l.boxes, docBox{image.Rect(x, top, x+1, bottom), boxTableLine})
-					x += w
-				}
-				l.boxes = append(l.boxes, docBox{image.Rect(x-1, top, x, bottom), boxTableLine}, docBox{image.Rect(x0, top, x, top+1), boxTableLine}, docBox{image.Rect(x0, bottom-1, x, bottom), boxTableLine})
+				// A level line under each row parts them; there is no grid.
+				l.boxes = append(l.boxes, docBox{image.Rect(x0, bottom-1, x, bottom), boxTableLine})
 				y = bottom
 			}
 			y += dp(10)
