@@ -139,10 +139,10 @@ func shownSurfaces(win *window, size image.Point, scale float32) []surface {
 
 	if bd := &win.board; bd.open {
 		sheet := image.Rect(win.strip.rect.Min.X-m.Dp(stripInsetDp), win.strip.rect.Min.Y, win.strip.rect.Max.X+m.Dp(stripInsetDp), size.Y-m.Dp(statusDp))
-		// The header does not scroll: a very short sheet cuts it off at the bottom.
-		open := sheet
-		open.Max.Y = 1 << 20
-		tools := surface{name: "board header", in: open, rects: boardTools(win)}
+		tools := surface{name: "board header", in: sheet}
+		for _, c := range boardTools(win) { // a short sheet scrolls some out of sight
+			tools.add(c.name, c.r)
+		}
 		tools.add("open in session", bd.openIn)
 		tools.add("copy report", bd.copy)
 		tools.add("open in reader", bd.reader)

@@ -71,7 +71,7 @@ func TestSettingsControlsNeverOverlap(t *testing.T) {
 				all.add(fmt.Sprintf("%s %d #%d", c.id, c.arg, j), c.rect.Intersect(st.pane))
 			}
 			for _, n := range st.nav {
-				// A very short sheet cuts the menu off at the bottom (it does not scroll).
+				// A very short sheet scrolls the menu: what shows stays inside it.
 				all.add(fmt.Sprintf("section %d", n.section), n.rect.Intersect(image.Rectangle{Max: image.Pt(size.X, size.Y)}))
 			}
 			all.add("close", st.closeBtn)
