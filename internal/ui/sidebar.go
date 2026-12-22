@@ -299,11 +299,16 @@ func (c *chrome) runningMark(gtx layout.Context, slot image.Rectangle) {
 // lineEditor draws a sidebar text field's editor in r, gap in from its left, and ph
 // while it is empty.
 func (c *chrome) lineEditor(gtx layout.Context, ed *widget.Editor, r image.Rectangle, ph string, phCol color.NRGBA, gap int) {
+	c.lineEditorSize(gtx, ed, r, ph, phCol, gap, 12)
+}
+
+// lineEditorSize is lineEditor with the text size of what it stands in for.
+func (c *chrome) lineEditorSize(gtx layout.Context, ed *widget.Editor, r image.Rectangle, ph string, phCol color.NRGBA, gap int, size unit.Sp) {
 	ops, th := gtx.Ops, c.sideTheme()
-	_, line := c.label(gtx, "Ag", 12, th.ActiveFG)
+	_, line := c.label(gtx, "Ag", size, th.ActiveFG)
 	at := image.Pt(r.Min.X+gap, r.Min.Y+(r.Dy()-line.Y)/2)
 	if ed.Len() == 0 && ph != "" {
-		call, _ := c.fitSide(gtx, ph, 12, r.Dx()-2*gap, phCol)
+		call, _ := c.fitSide(gtx, ph, size, r.Dx()-2*gap, phCol)
 		place(ops, call, at)
 	}
 	rec := op.Record(ops)
@@ -315,7 +320,7 @@ func (c *chrome) lineEditor(gtx layout.Context, ed *widget.Editor, r image.Recta
 	eg := gtx
 	eg.Constraints = layout.Exact(image.Pt(max(r.Dx()-2*gap, 1), line.Y))
 	t := op.Offset(at).Push(ops)
-	ed.Layout(eg, c.shaper, font.Font{Typeface: chromeFace}, 12, fg, sel)
+	ed.Layout(eg, c.shaper, font.Font{Typeface: chromeFace}, size, fg, sel)
 	t.Pop()
 }
 

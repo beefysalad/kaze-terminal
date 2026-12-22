@@ -13,10 +13,10 @@ const (
 	statusDp      = 36 // status bar
 	gutterDp      = 10 // shell left and right of the body
 	sheetRadiusDp = 16
-	termPadXDp    = 14 // sideways, so no cell reaches a rounded corner
-	termPadYDp    = 4  // above and below the grid
-	stripInsetDp  = 6  // the sheet's side padding round the tab strip
-	lightsLeftDp  = 18 // the first macOS traffic light's left edge
+	termPadXDp    = 14               // sideways, so no cell reaches a rounded corner
+	termPadYDp    = 4                // above and below the grid
+	stripInsetDp  = 6 - stripGapDp/2 // the strip's sides: the first tab starts 6 inside the sheet
+	lightsLeftDp  = 18               // the first macOS traffic light's left edge
 )
 
 // frameRects is where the frame puts the body, in window pixels. The body is

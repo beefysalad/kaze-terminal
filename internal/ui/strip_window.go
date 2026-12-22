@@ -2,7 +2,6 @@ package ui
 
 import (
 	"image"
-	"image/color"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,7 +17,6 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 
-	"github.com/beefysalad/kaze-terminal/internal/render"
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
 	"github.com/beefysalad/kaze-terminal/internal/theme"
 )
@@ -41,7 +39,7 @@ type stripDrawKey struct {
 	hover     stripHitKind
 	hoverID   tabs.TabID
 	theme     theme.Chrome
-	termBG    color.NRGBA
+	surf      surfaces
 	shaper    *text.Shaper
 	metric    unit.Metric
 	locale    string
@@ -306,7 +304,8 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 		case i < 0:
 			win.endRename(true) // its tab left the strip: another space, or scrolled away
 		default:
-			s.rename = renameRect(gtx, r.Size(), s.lay.Tabs[i])
+			row, _ := rowByID(c.base, id)
+			s.rename = renameRect(gtx, r.Size(), s.lay.Tabs[i], row.Worker)
 		}
 	}
 	if s.hover == hitTab || s.hover == hitClose {
@@ -314,7 +313,7 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 			s.hover, s.hoverID = hitNone, 0 // the hovered tab is gone
 		}
 	}
-	key := stripDrawKey{lay: s.layKey, renaming: win.side.renaming, hover: s.hover, hoverID: s.hoverID, theme: win.ui.th, termBG: win.pal.BG,
+	key := stripDrawKey{lay: s.layKey, renaming: win.side.renaming, hover: s.hover, hoverID: s.hoverID, theme: win.ui.th, surf: win.ui.surf,
 		shaper: win.ui.shaper, metric: gtx.Metric, locale: gtx.Locale.Language, generated: true}
 	if !s.keyOK || key != s.key {
 		s.ops.Reset()
@@ -322,7 +321,7 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 		cg.Ops = &s.ops
 		cg.Constraints = layout.Exact(r.Size())
 		rec := op.Record(cg.Ops)
-		win.ui.layoutStrip(cg, c.base, s.lay, active, s.hover, s.hoverID, win.pal.BG, win.side.renaming)
+		win.ui.layoutStrip(cg, c.base, s.lay, active, s.hover, s.hoverID, win.side.renaming)
 		s.call = rec.Stop()
 		s.key, s.keyOK = key, true
 		s.draws++
@@ -332,9 +331,9 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 	s.call.Add(ops)
 	if win.side.renaming != 0 && !s.rename.Empty() {
 		// The editor is live over the retained strip, like the sidebar's filter field.
-		cl := clip.Rect(s.rename.Intersect(image.Rect(0, 0, s.lay.ViewW, r.Dy())).Inset(1)).Push(ops)
-		paint.FillShape(ops, win.pal.BG, clip.Rect(s.rename).Op())
-		win.ui.lineEditor(gtx, &win.side.ren, s.rename, "", win.ui.th.Muted, gtx.Dp(4))
+		in := s.rename.Inset(gtx.Dp(renameRingDp)).Intersect(image.Rect(0, 0, s.lay.ViewW, r.Dy()))
+		cl := clip.Rect(in).Push(ops)
+		win.ui.lineEditorSize(gtx, &win.side.ren, s.rename, "", win.ui.th.Muted, gtx.Dp(renameGapDp), stripTitleSp)
 		cl.Pop()
 	}
 	area := clip.Rect{Max: r.Size()}.Push(ops)
@@ -343,27 +342,54 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 	off.Pop()
 }
 
-// renameRect is the rename editor's place in tab t, in strip-local pixels: where
-// the title is, a little wider so the field frame clears the text.
-func renameRect(gtx layout.Context, size image.Point, t stripTab) image.Rectangle {
-	gap := gtx.Dp(8)
-	mid := size.Y / 2
-	x := t.Rect.Min.X + gtx.Dp(1) + gtx.Dp(12) + gtx.Dp(14) + gap - gtx.Dp(4)
-	right := t.Close.Min.X - gap/2
-	h := gtx.Dp(22)
-	return image.Rect(x, mid-h/2, max(right, x), mid-h/2+h)
+const (
+	stripTitleSp = 12.5
+	stripLogoDp  = 14
+	renameGapDp  = 6 // the field's edge to its text
+	renameHighDp = 26
+	renameRingDp = 2 // the focus ring
+)
+
+// stripSpacing is a tab's left padding and the space between its parts; a
+// narrow tab closes both up to keep room for its title.
+func stripSpacing(gtx layout.Context, body image.Rectangle) (pad, gap int) {
+	if body.Dx() < gtx.Dp(150) {
+		return gtx.Dp(10), gtx.Dp(6)
+	}
+	return gtx.Dp(12), gtx.Dp(8)
+}
+
+// stripTitleX is where a tab's title starts: after the logo and, on a worker,
+// its mark.
+func stripTitleX(gtx layout.Context, body image.Rectangle, worker bool) int {
+	pad, gap := stripSpacing(gtx, body)
+	x := body.Min.X + pad + gtx.Dp(stripLogoDp) + gap
+	if worker {
+		x += gtx.Dp(12) + gap
+	}
+	return x
+}
+
+// renameRect is the rename editor's place in tab t, in strip-local pixels: a
+// field whose text starts where the title does, up to the close button.
+func renameRect(gtx layout.Context, size image.Point, t stripTab, worker bool) image.Rectangle {
+	body := stripBody(newStripMetrics(gtx.Metric.PxPerDp), t.Rect)
+	x := stripTitleX(gtx, body, worker) - gtx.Dp(renameGapDp)
+	right := t.Close.Min.X - gtx.Dp(4)
+	h := gtx.Dp(renameHighDp)
+	y := size.Y/2 - h/2
+	return image.Rect(x, y, max(right, x), y+h)
 }
 
 // layoutStrip draws the strip's tabs and + in strip-local coordinates.
-func (c *chrome) layoutStrip(gtx layout.Context, m sideModel, lay tabStripLayout, active tabs.TabID, hover stripHitKind, hoverID tabs.TabID, termBG color.NRGBA, renaming tabs.TabID) {
-	ops, th := gtx.Ops, c.sideTheme()
+func (c *chrome) layoutStrip(gtx layout.Context, m sideModel, lay tabStripLayout, active tabs.TabID, hover stripHitKind, hoverID tabs.TabID, renaming tabs.TabID) {
+	ops, th := gtx.Ops, c.th
 	size := gtx.Constraints.Max
-	paint.FillShape(ops, termBG, clip.Rect(image.Rectangle{Max: size}).Op())
-	th.Muted = render.Readable(th.Muted, c.surf.Hover) // quiet titles sit on the sheet, not the shell
+	paint.FillShape(ops, c.surf.Sheet, clip.Rect(image.Rectangle{Max: size}).Op())
 
 	metrics := newStripMetrics(gtx.Metric.PxPerDp)
-	inset, rad, gap := gtx.Dp(1), gtx.Dp(10), gtx.Dp(8)
-	logoPx, dot := gtx.Dp(14), gtx.Dp(7)
+	rad := gtx.Dp(10)
+	logoPx, slot := gtx.Dp(stripLogoDp), gtx.Dp(14)
 	cl := clip.Rect(image.Rect(0, 0, lay.ViewW, size.Y)).Push(ops)
 	for _, t := range lay.Tabs {
 		if t.Rect.Max.X <= 0 || t.Rect.Min.X >= lay.ViewW {
@@ -371,71 +397,74 @@ func (c *chrome) layoutStrip(gtx layout.Context, m sideModel, lay tabStripLayout
 		}
 		on := t.ID == active
 		hot := t.ID == hoverID && (hover == hitTab || hover == hitClose)
-		body := stripBody(metrics, image.Rect(t.Rect.Min.X+inset, 0, t.Rect.Max.X-inset, size.Y))
-		fg := th.Muted
+		body := stripBody(metrics, t.Rect)
+		under, ink := c.surf.Sheet, c.inks.sheet
+		fg := ink.muted
 		switch {
 		case on: // a fill marks the selection
-			fg = th.ActiveFG
-			paint.FillShape(ops, c.surf.Lift, clip.UniformRRect(body, rad).Op(ops))
+			under, ink = c.surf.Lift, c.inks.lift
+			fg = ink.text
 		case hot:
-			fg = th.ActiveFG
-			paint.FillShape(ops, c.surf.Hover, clip.UniformRRect(body, rad).Op(ops))
+			under, ink = c.surf.Hover, c.inks.hover
+			fg = ink.text
+		}
+		if on || hot {
+			paint.FillShape(ops, under, clip.UniformRRect(body, rad).Op(ops))
 		}
 		row, _ := rowByID(m, t.ID)
 		mid := size.Y / 2
-		x := body.Min.X + gtx.Dp(12)
+		pad, gap := stripSpacing(gtx, body)
+		x := body.Min.X + pad
 		if logo, img := agentLogo(row.Agent, logoPx, agentLogoColor(row.Agent, fg)); img != nil {
 			o := op.Offset(image.Pt(x, mid-logoPx/2)).Push(ops)
 			logo.Add(ops)
 			paint.PaintOp{}.Add(ops)
 			o.Pop()
-			x += logoPx + gap
 		} else {
 			c.icon(gtx, "terminal", image.Rect(x, mid-logoPx/2, x+logoPx, mid+logoPx/2), fg)
-			x += logoPx + gap
 		}
 		if row.Worker {
-			c.workerMark(gtx, image.Rect(x, mid-gtx.Dp(6), x+gtx.Dp(12), mid+gtx.Dp(6)), fg)
-			x += gtx.Dp(16)
+			w := x + logoPx + gap
+			c.workerMark(gtx, image.Rect(w, mid-gtx.Dp(6), w+gtx.Dp(12), mid+gtx.Dp(6)), fg)
 		}
-		right := t.Close.Min.X - gap/2
+		x = stripTitleX(gtx, body, row.Worker)
+		right := t.Close.Min.X - gtx.Dp(4)
 		if t.ID == renaming {
-			// The editor is drawn live over this frame, which only holds its field.
-			rr := clip.UniformRRect(renameRect(gtx, size, t), gtx.Dp(4))
-			paint.FillShape(ops, th.Accent, clip.Stroke{Path: rr.Path(ops), Width: float32(max(gtx.Dp(1), 1))}.Op())
+			// The field is here; its editor is drawn live over this frame.
+			rr := renameRect(gtx, size, t, row.Worker)
+			ring := gtx.Dp(renameRingDp)
+			paint.FillShape(ops, th.Accent, clip.UniformRRect(rr, gtx.Dp(8)).Op(ops))
+			paint.FillShape(ops, c.surf.Sheet, clip.UniformRRect(rr.Inset(ring), gtx.Dp(8)-ring).Op(ops))
 			right = x
 		} else if row.Mark != markNone || row.Running {
-			d := image.Rect(right-dot, mid-dot/2, right, mid-dot/2+dot)
-			c.sideDot(gtx, d, row.Mark, row.Running)
+			d := image.Rect(right-slot, mid-slot/2, right, mid-slot/2+slot)
+			c.sideMark(gtx, d, row.Mark, row.Running, under)
 			right = d.Min.X - gap
 		}
 		if room := right - x; room > 0 {
-			w := font.Normal
+			w := font.Medium
 			if on {
-				w = font.Bold
+				w = font.SemiBold
 			}
-			call, sz := c.fitSideWeight(gtx, row.Title, 12, room, fg, w)
+			call, sz := c.fitSideWeight(gtx, row.Title, stripTitleSp, room, fg, w)
 			place(ops, call, image.Pt(x, mid-sz.Y/2))
 		}
-		cr := image.Rect(t.Close.Min.X, mid-t.Close.Dy()/2, t.Close.Max.X, mid-t.Close.Dy()/2+t.Close.Dy()) // centred on the tab body
 		if hover == hitClose && hoverID == t.ID {
-			paint.FillShape(ops, mix(c.surf.Lift, th.ActiveFG, 0.08), clip.UniformRRect(cr, gtx.Dp(7)).Op(ops))
+			paint.FillShape(ops, mix(under, th.ActiveFG, 0.10), clip.UniformRRect(t.Close, gtx.Dp(7)).Op(ops))
+			c.icon(gtx, "close", t.Close.Inset(gtx.Dp(4)), ink.text)
+		} else {
+			c.icon(gtx, "close", t.Close.Inset(gtx.Dp(4)), ink.muted)
 		}
-		ix := gtx.Dp(5)
-		c.icon(gtx, "close", cr.Inset(ix), fg)
 	}
 	cl.Pop()
 
-	pr := lay.Plus
+	pr := stripBody(metrics, lay.Plus)
+	fg := c.inks.sheet.muted
 	if hover == hitPlus {
-		// As tall as a tab body.
-		paint.FillShape(ops, c.surf.Hover, clip.UniformRRect(stripBody(metrics, pr).Inset(gtx.Dp(1)), rad).Op(ops))
+		fg = c.inks.hover.text
+		paint.FillShape(ops, c.surf.Hover, clip.UniformRRect(pr, rad).Op(ops))
 	}
-	pi := min(gtx.Dp(14), pr.Dx(), pr.Dy())
+	pi := min(gtx.Dp(15), pr.Dx(), pr.Dy())
 	cx, cy := (pr.Min.X+pr.Max.X)/2, size.Y/2 // level with the tab titles
-	fg := th.Muted
-	if hover == hitPlus {
-		fg = th.ActiveFG
-	}
 	c.icon(gtx, "plus", image.Rect(cx-pi/2, cy-pi/2, cx-pi/2+pi, cy-pi/2+pi), fg)
 }

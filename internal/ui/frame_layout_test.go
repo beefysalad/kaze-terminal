@@ -83,7 +83,7 @@ func TestWindowPartsSitOnTheSheet(t *testing.T) {
 		if win.side.at != sideAt && !win.side.hidden {
 			t.Errorf("%s: sidebar at %v, want %v", name, win.side.at, sideAt)
 		}
-		if want := image.Rect(sheet.Min.X+6, 48, sheet.Max.X-6, 96); win.strip.rect != want {
+		if want := image.Rect(sheet.Min.X+4, 48, sheet.Max.X-4, 96); win.strip.rect != want {
 			t.Errorf("%s: strip %v, want %v", name, win.strip.rect, want)
 		}
 		if want := image.Rect(sheet.Min.X+14, 100, sheet.Max.X-14, h-36-4); win.gridRect != want || win.gridMin != want.Min {

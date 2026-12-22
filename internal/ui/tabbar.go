@@ -38,6 +38,7 @@ type chrome struct {
 	th        theme.Chrome
 	surf      surfaces        // the current theme's shades, derived once per theme
 	bars      barInks         // the bars' and popovers' colours, likewise
+	inks      fillInks        // the strip's and dock's text on each fill, likewise
 	ansi      [16]color.NRGBA // the terminal's ANSI colors, for workspace members
 
 	faces     []font.FontFace
@@ -75,7 +76,7 @@ func newChrome() *chrome {
 		}
 	}
 	def := theme.Default()
-	return &chrome{
+	c := &chrome{
 		shaper:  text.NewShaper(text.NoSystemFonts(), text.WithCollection(faces)),
 		faces:   faces,
 		covered: map[rune]bool{},
@@ -85,6 +86,8 @@ func newChrome() *chrome {
 		bars:    barInksFor(def.UI, surfacesFor(def)),
 		ansi:    def.Term.ANSI,
 	}
+	c.inks = fillInksFor(c)
+	return c
 }
 
 // setTheme switches the colors the next frame draws with.
@@ -92,6 +95,7 @@ func (c *chrome) setTheme(t theme.Theme) {
 	c.th, c.ansi = t.UI, t.Term.ANSI
 	c.surf = surfacesFor(t)
 	c.bars = barInksFor(t.UI, c.surf)
+	c.inks = fillInksFor(c)
 	c.palK = nil
 }
 

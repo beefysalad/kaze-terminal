@@ -22,13 +22,13 @@ func TestStripFewTabsFillAtMax(t *testing.T) {
 	if len(l.Tabs) != 2 {
 		t.Fatalf("tabs=%d", len(l.Tabs))
 	}
-	if l.Tabs[0].Rect.Dx() != 230 || l.Tabs[0].Rect.Dy() != 48 {
+	if l.Tabs[0].Rect.Dx() != 204 || l.Tabs[0].Rect.Dy() != 48 {
 		t.Fatalf("rect %v", l.Tabs[0].Rect)
 	}
-	if l.Tabs[1].Rect.Min.X != 230 {
+	if l.Tabs[1].Rect.Min.X != 204 {
 		t.Fatalf("second tab x=%d", l.Tabs[1].Rect.Min.X)
 	}
-	if l.Plus.Min.X != 460 || l.Plus.Dx() != 28 {
+	if l.Plus.Min.X != 408 || l.Plus.Dx() != 40 {
 		t.Fatalf("plus follows the tabs: %v", l.Plus)
 	}
 	if l.Scrolls() || l.Scroll != 0 {
@@ -37,15 +37,15 @@ func TestStripFewTabsFillAtMax(t *testing.T) {
 }
 
 func TestStripShrinksBeforeScrolling(t *testing.T) {
-	// 4 tabs in 600-28=572 px -> 143 each, between min and max.
+	// 4 tabs in 600-40=560 px -> 140 each, between min and max.
 	l := layoutTabStrip(m1, 600, ids(4), 1, 0)
-	if w := l.Tabs[0].Rect.Dx(); w != 143 {
+	if w := l.Tabs[0].Rect.Dx(); w != 140 {
 		t.Fatalf("w=%d", w)
 	}
 	if l.Scrolls() {
 		t.Fatal("should fit")
 	}
-	if l.Plus.Max.X != 600 || l.Plus.Min.X != 572 {
+	if l.Plus.Max.X != 600 || l.Plus.Min.X != 560 {
 		t.Fatalf("plus %v", l.Plus)
 	}
 }
@@ -61,7 +61,7 @@ func TestStripOverflowScrollsAndPinsPlus(t *testing.T) {
 	if l.Plus.Max.X != 500 {
 		t.Fatalf("plus pinned right: %v", l.Plus)
 	}
-	if l.MaxScroll != 10*120-(500-28) {
+	if l.MaxScroll != 10*120-(500-40) {
 		t.Fatalf("max scroll %d", l.MaxScroll)
 	}
 }
@@ -97,9 +97,9 @@ func TestStripNoRevealWhenActiveUnknown(t *testing.T) {
 
 func TestStripHitTests(t *testing.T) {
 	l := layoutTabStrip(m1, 1000, ids(2), 1, 0)
-	// close x is 18 wide, inside the tab's right edge, centred vertically.
+	// close x is 22 wide, inside the tab's right edge, centred vertically.
 	c := l.Tabs[0].Close
-	if c.Dx() != 18 || c.Dy() != 18 || !c.In(l.Tabs[0].Rect) {
+	if c.Dx() != 22 || c.Dy() != 22 || !c.In(l.Tabs[0].Rect) {
 		t.Fatalf("close %v", c)
 	}
 	if h := l.Hit(c.Min.Add(image.Pt(2, 2))); h.Kind != hitClose || h.Index != 0 {
@@ -108,7 +108,7 @@ func TestStripHitTests(t *testing.T) {
 	if h := l.Hit(image.Pt(10, 10)); h.Kind != hitTab || h.Index != 0 {
 		t.Fatalf("tab hit %+v", h)
 	}
-	if h := l.Hit(image.Pt(235, 10)); h.Kind != hitTab || h.Index != 1 {
+	if h := l.Hit(image.Pt(209, 10)); h.Kind != hitTab || h.Index != 1 {
 		t.Fatalf("tab1 hit %+v", h)
 	}
 	if h := l.Hit(l.Plus.Min.Add(image.Pt(3, 3))); h.Kind != hitPlus {
@@ -140,11 +140,11 @@ func TestStripHitIgnoresTabsUnderPlus(t *testing.T) {
 func TestStripScaleAndBounds(t *testing.T) {
 	m := newStripMetrics(2)
 	l := layoutTabStrip(m, 2000, ids(1), 1, 0)
-	if l.Tabs[0].Rect.Dy() != 96 || l.Tabs[0].Rect.Dx() != 460 {
+	if l.Tabs[0].Rect.Dy() != 96 || l.Tabs[0].Rect.Dx() != 408 {
 		t.Fatalf("scaled %v", l.Tabs[0].Rect)
 	}
 	// Degenerate inputs stay bounded and do not panic.
-	for _, w := range []int{-5, 0, 1, 27, 28, 29} {
+	for _, w := range []int{-5, 0, 1, 39, 40, 41} {
 		l := layoutTabStrip(m1, w, ids(3), 2, 100)
 		if l.Scroll < 0 || l.Scroll > l.MaxScroll {
 			t.Fatalf("w=%d scroll %d max %d", w, l.Scroll, l.MaxScroll)
