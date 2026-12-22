@@ -991,7 +991,12 @@ func (win *window) frame(gtx layout.Context) error {
 	if win.dialogShown() {
 		win.ui.toastHits = win.ui.toastHits[:0] // the confirm dialog answers every click; toasts wait
 	} else {
-		win.drawToasts(gtx, termRect)
+		// A pane too narrow for a card lends it the sheet's gutter.
+		cards := termRect
+		if cards.Dx() < gtx.Dp(cardMinDp+2*cardMarginDp) {
+			cards.Min.X, cards.Max.X = cards.Min.X-gtx.Dp(stripInsetDp), cards.Max.X+gtx.Dp(stripInsetDp)
+		}
+		win.drawToasts(gtx, cards)
 	}
 	for _, h := range win.ui.toastHits {
 		area := clip.Rect(h.rect).Push(ops)

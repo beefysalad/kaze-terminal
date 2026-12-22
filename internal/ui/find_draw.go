@@ -114,6 +114,9 @@ func (win *window) drawFind(gtx layout.Context, pane image.Rectangle) {
 	if width() > room {
 		countW = 0
 	}
+	if over := width() - room; over > 0 && over <= dp(8) {
+		fieldW -= over // a little more from the field keeps every button
+	}
 	w, compact := width(), false
 	if w > room {
 		compact = true

@@ -148,6 +148,7 @@ func (win *window) cardInk() cardInk {
 const (
 	cardWidthDp  = 380
 	cardMinDp    = 260
+	cardMarginDp = 12
 	cardRadiusDp = 16
 )
 
@@ -274,7 +275,7 @@ func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 		return
 	}
 	dp := gtx.Dp
-	margin, gap := dp(12), dp(8)
+	margin, gap := dp(cardMarginDp), dp(8)
 	w := min(dp(cardWidthDp), area.Dx()-2*margin)
 	if w < dp(cardMinDp) {
 		a.fx = nil
