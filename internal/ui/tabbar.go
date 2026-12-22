@@ -37,6 +37,7 @@ type chrome struct {
 	toastHits []toastHit
 	th        theme.Chrome
 	surf      surfaces        // the current theme's shades, derived once per theme
+	bars      barInks         // the bars' and popovers' colours, likewise
 	ansi      [16]color.NRGBA // the terminal's ANSI colors, for workspace members
 
 	faces     []font.FontFace
@@ -73,14 +74,16 @@ func newChrome() *chrome {
 			faces = append(faces, atChromeWeights(ff)...)
 		}
 	}
+	def := theme.Default()
 	return &chrome{
 		shaper:  text.NewShaper(text.NoSystemFonts(), text.WithCollection(faces)),
 		faces:   faces,
 		covered: map[rune]bool{},
 		loaded:  map[string]bool{},
-		th:      theme.Default().UI,
-		surf:    surfacesFor(theme.Default()),
-		ansi:    theme.Default().Term.ANSI,
+		th:      def.UI,
+		surf:    surfacesFor(def),
+		bars:    barInksFor(def.UI, surfacesFor(def)),
+		ansi:    def.Term.ANSI,
 	}
 }
 
@@ -88,6 +91,7 @@ func newChrome() *chrome {
 func (c *chrome) setTheme(t theme.Theme) {
 	c.th, c.ansi = t.UI, t.Term.ANSI
 	c.surf = surfacesFor(t)
+	c.bars = barInksFor(t.UI, c.surf)
 	c.palK = nil
 }
 

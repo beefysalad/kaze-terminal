@@ -53,7 +53,7 @@ func (c *chrome) resourceColor(level int) color.NRGBA {
 }
 
 // Keep small card details readable on every theme's popup surface.
-func (c *chrome) resourceMuted() color.NRGBA { return mix(c.th.Muted, c.th.ToastFG, 0.2) }
+func (c *chrome) resourceMuted() color.NRGBA { return c.bars.popMuted }
 
 type resourceCardState struct {
 	tag                   int
@@ -117,10 +117,11 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 		return
 	}
 	s := win.stat.m.Resources
-	c, ops, th := win.ui, gtx.Ops, win.ui.th
-	muted := c.resourceMuted()
-	pad, gap := gtx.Dp(14), gtx.Dp(8)
-	w := min(gtx.Dp(360), gtx.Constraints.Max.X-2*gap)
+	c, ops := win.ui, gtx.Ops
+	k := &c.bars
+	muted, fg := c.resourceMuted(), k.popFG
+	pad, gap, edge := gtx.Dp(14), gtx.Dp(8), gtx.Dp(popEdgeDp)
+	w := min(gtx.Dp(360), gtx.Constraints.Max.X-2*edge)
 	if w < gtx.Dp(180) {
 		win.clearResourceCard()
 		return
@@ -150,7 +151,7 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 	whole := available < headerH+footerH+2*pad+rowH
 	visible := min(len(s.Rows), max(1, (available-headerH-footerH-2*pad)/rowH))
 	h := min(available, headerH+visible*rowH+footerH+2*pad)
-	x := max(gap, min(anchor.Max.X-w, gtx.Constraints.Max.X-w-gap))
+	x := max(edge, min(anchor.Max.X-w, gtx.Constraints.Max.X-w-edge))
 	box := image.Rect(x, anchor.Min.Y-gap-h, x+w, anchor.Min.Y-gap)
 	cs.box = box
 	cs.bridge = image.Rect(min(box.Min.X, anchor.Min.X), box.Max.Y, max(box.Max.X, anchor.Max.X), anchor.Max.Y)
@@ -160,9 +161,8 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 		cs.maxScroll = max(0, headerH+len(s.Rows)*rowH+footerH+2*pad-h)
 	}
 	cs.scroll = min(max(cs.scroll, 0), cs.maxScroll)
-	paint.FillShape(ops, th.ToastBG, clip.UniformRRect(box, gtx.Dp(11)).Op(ops))
-	stroke(ops, box, gtx.Dp(11), th.ToastLine)
-	cl := clip.Rect(box.Inset(1)).Push(ops)
+	c.popSurface(gtx, box)
+	cl := clip.UniformRRect(box.Inset(1), gtx.Dp(popRadiusDp)-1).Push(ops)
 	y := box.Min.Y + pad
 	if whole {
 		y -= cs.scroll
@@ -173,12 +173,12 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 		place(ops, call, image.Pt(box.Min.X+pad, y))
 		y += sz.Y + gtx.Dp(6)
 	}
-	text("Kaze resource usage", 12.5, th.ToastFG, font.SemiBold)
+	text("Kaze resource usage", 12.5, fg, font.SemiBold)
 	cpu, ram := resourceValues(s.Total, s.Partial)
 	value := func(label, v string, meter bool) {
 		call, sz := c.labelW(gtx, label, 11.5, muted, font.Medium)
 		place(ops, call, image.Pt(box.Min.X+pad, y))
-		vc, vs := c.label(gtx, v, 11, th.ToastFG)
+		vc, vs := c.label(gtx, v, 11, fg)
 		place(ops, vc, image.Pt(box.Max.X-pad-vs.X, y))
 		if meter && inner > gtx.Dp(180) {
 			pct := 0
@@ -186,7 +186,7 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 				pct = int(s.Total.CPU)
 			}
 			mx := box.Min.X + pad + gtx.Dp(48)
-			c.meter(gtx, mx, y+max(sz.Y, vs.Y)/2, max(1, inner-gtx.Dp(110)), pct, c.resourceColor(s.Level))
+			c.meterOn(gtx, mx, y+max(sz.Y, vs.Y)/2, max(1, inner-gtx.Dp(110)), pct, c.resourceColor(s.Level), k.raised)
 		}
 		y += max(sz.Y, vs.Y) + gtx.Dp(6)
 	}
@@ -196,7 +196,7 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 		text(line, 10.5, muted, font.Normal)
 	}
 	y = top + headerH - rowH
-	text("BY SESSION", 9.5, muted, font.Bold)
+	text("By session", 10.5, muted, font.SemiBold)
 	// Column headers and values use the same anchors.
 	ramRight, cpuRight := box.Max.X-pad, box.Max.X-pad-gtx.Dp(86)
 	for _, col := range []struct {
@@ -235,16 +235,16 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 				a += "*"
 			}
 		}
-		bc, bs := c.label(gtx, b, 11, th.ToastFG)
+		bc, bs := c.label(gtx, b, 11, fg)
 		place(ops, bc, image.Pt(ramRight-bs.X, yy))
-		ac, as := c.label(gtx, a, 11, th.ToastFG)
+		ac, as := c.label(gtx, a, 11, fg)
 		place(ops, ac, image.Pt(cpuRight-as.X, yy))
-		nc, _ := c.labelW(gtx, p.fitSans(name, 11.5, max(1, inner-gtx.Dp(156)), font.Medium), 11.5, th.ToastFG, font.Medium)
+		nc, _ := c.labelW(gtx, p.fitSans(name, 11.5, max(1, inner-gtx.Dp(156)), font.Medium), 11.5, fg, font.Medium)
 		place(ops, nc, image.Pt(box.Min.X+pad, yy))
 	}
 	rowClip.Pop()
 	y = footerTop + gtx.Dp(8)
-	paint.FillShape(ops, th.ToastLine, clip.Rect(image.Rect(box.Min.X+pad, footerTop, box.Max.X-pad, footerTop+1)).Op())
+	paint.FillShape(ops, k.line, clip.Rect(image.Rect(box.Min.X+pad, footerTop, box.Max.X-pad, footerTop+1)).Op())
 	for _, line := range lines {
 		fc, _ := c.labelW(gtx, line, 10.5, muted, font.Normal)
 		place(ops, fc, image.Pt(box.Min.X+pad, y))
@@ -257,7 +257,7 @@ func (win *window) drawResourceCard(gtx layout.Context) {
 		}
 		thumbH := max(gtx.Dp(18), track.Dy()*track.Dy()/max(1, track.Dy()+cs.maxScroll))
 		thumbY := track.Min.Y + (track.Dy()-thumbH)*cs.scroll/cs.maxScroll
-		paint.FillShape(ops, th.ToastLine, clip.UniformRRect(image.Rect(box.Max.X-gtx.Dp(6), thumbY, box.Max.X-gtx.Dp(3), thumbY+thumbH), gtx.Dp(2)).Op(ops))
+		paint.FillShape(ops, k.raised, clip.UniformRRect(image.Rect(box.Max.X-gtx.Dp(6), thumbY, box.Max.X-gtx.Dp(3), thumbY+thumbH), gtx.Dp(2)).Op(ops))
 	}
 
 	cl.Pop()

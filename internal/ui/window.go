@@ -168,6 +168,7 @@ type window struct {
 	lights     *macBridge  // the native traffic lights on a frameless Mac window; nil elsewhere
 	bar        titleLayout // where the last frame put the title bar's parts
 	titleCache titleLayoutCache
+	crumbGeom  crumbGeom // where the crumb's parts were last drawn
 	caption    captionState
 	capTag     *int
 	maximized  bool                // from the last ConfigEvent, so the button shows the real state
@@ -299,7 +300,7 @@ func Run(w *app.Window, opt Options) error {
 	win.initSystemNotifications(sysnotify.New)
 	win.initDiscord()
 	if !win.custom {
-		win.lights = newMacBridge(win.nativeRunner(), win.w.Invalidate, barDp, lightsLeftDp) // nil off macOS
+		win.lights = newMacBridge(win.nativeRunner(), win.w.Invalidate) // nil off macOS
 	}
 	if c := opt.Config; c.ChimeNeeds || c.ChimeDone {
 		if warn := win.ensureChime(); warn != "" {

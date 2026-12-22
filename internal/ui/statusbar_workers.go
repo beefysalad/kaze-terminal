@@ -120,18 +120,18 @@ func (win *window) drawWorkerPopover(gtx layout.Context) {
 
 func (win *window) buildWorkerPopover(gtx layout.Context) {
 	s := &win.stat.workers
-	c, ops, th := win.ui, gtx.Ops, win.ui.th
-	w := min(gtx.Dp(340), gtx.Constraints.Max.X-gtx.Dp(16))
+	c, ops := win.ui, gtx.Ops
+	k := &c.bars
+	edge := gtx.Dp(popEdgeDp)
+	w := min(gtx.Dp(340), gtx.Constraints.Max.X-2*edge)
 	pad, rowH := gtx.Dp(12), gtx.Dp(42)
 	anchor := win.statusRect(grpWorkers)
-	x := max(gtx.Dp(8), min(anchor.Max.X-w, gtx.Constraints.Max.X-w-gtx.Dp(8)))
+	x := max(edge, min(anchor.Max.X-w, gtx.Constraints.Max.X-w-edge))
 	bottom := anchor.Min.Y - gtx.Dp(8)
 	h := pad*2 + win.workerCount()*rowH + gtx.Dp(36)
 	s.box = image.Rect(x, max(gtx.Dp(8), bottom-h), x+w, bottom)
-	paint.FillShape(ops, th.ToastBG, clip.UniformRRect(s.box, gtx.Dp(8)).Op(ops))
-	rr := clip.UniformRRect(s.box, gtx.Dp(8))
-	paint.FillShape(ops, th.ToastLine, clip.Stroke{Path: rr.Path(ops), Width: float32(max(gtx.Dp(1), 1))}.Op())
-	cl := clip.Rect(s.box).Push(ops)
+	c.popSurface(gtx, s.box)
+	cl := clip.UniformRRect(s.box, gtx.Dp(popRadiusDp)).Push(ops)
 	y := s.box.Min.Y + pad
 	s.rows = s.rows[:0]
 	for _, in := range s.inputs {
@@ -141,20 +141,20 @@ func (win *window) buildWorkerPopover(gtx layout.Context) {
 		}
 		agent, state := in.agent, in.state
 		rect := image.Rect(x+pad, y, x+w-pad, y+rowH)
-		col := th.ToastFG
+		col := k.popFG
 		if state == "needs you" {
-			col = th.Needs
+			col = k.popNeeds
 		}
 		call, sz, shownName := c.fitWorkerName(gtx, name, 12, rect.Dx(), col)
 		place(ops, call, rect.Min)
-		call, _ = c.fitSide(gtx, agent+" · "+state, 11, rect.Dx(), th.Muted)
+		call, _ = c.fitSide(gtx, agent+" · "+state, 11, rect.Dx(), k.popMuted)
 		place(ops, call, image.Pt(rect.Min.X, y+sz.Y+gtx.Dp(3)))
 		s.rows = append(s.rows, workerPopoverRow{in.id, rect, shownName})
 		y += rowH
 	}
 	s.stop = image.Rect(x+pad, y, x+w-pad, y+gtx.Dp(32))
-	paint.FillShape(ops, th.Active, clip.UniformRRect(s.stop, gtx.Dp(5)).Op(ops))
-	call, sz := c.fitSideWeight(gtx, "Stop all workers", 12, s.stop.Dx()-pad, th.ToastFG, font.Bold)
+	paint.FillShape(ops, k.raised, clip.UniformRRect(s.stop, gtx.Dp(10)).Op(ops))
+	call, sz := c.fitSideWeight(gtx, "Stop all workers", 12, s.stop.Dx()-pad, k.capText, font.Bold)
 	place(ops, call, image.Pt(s.stop.Min.X+pad/2, s.stop.Min.Y+(s.stop.Dy()-sz.Y)/2))
 	cl.Pop()
 	area := clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Push(ops)

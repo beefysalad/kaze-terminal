@@ -20,7 +20,7 @@ const (
 	capClose
 	capGear   // opens settings; sits left of minimize, outside Buttons
 	capToggle // shows or hides the sidebar; at the bar's left end
-	capSearch // opens the palette; centred between the mark and the gear
+	capSearch // opens the palette; left of the agents button
 	capAgents // opens or closes the agents board; left of the gear
 )
 
@@ -75,6 +75,7 @@ type titleDims struct {
 	Pad, LeadPad, Gap           int // outer padding, padding inside the lead strip, gap between parts
 	SearchMin, SearchMax        int
 	SearchH, KeyPad             int // search field height; padding around the key cap text
+	LightsGap                   int // between the traffic lights and the mark
 }
 
 // crumbParts are the session crumb's texts. State is "", "running", "needs" or "done".
@@ -134,7 +135,7 @@ func crumbWidth(c crumbParts, d titleDims, m func(string, bool) int) int {
 		w += px
 	}
 	if c.State != "" {
-		add(10) // the state mark
+		add(12) // the state mark
 	}
 	if c.Repo != "" {
 		add(m(c.Repo, false) + d.Gap + m("/", false))
@@ -146,7 +147,7 @@ func crumbWidth(c crumbParts, d titleDims, m func(string, bool) int) int {
 		add(m(c.Cmd, true))
 	}
 	if p := statePill(c.State); p != "" {
-		add(m(p, false) + 2*d.KeyPad)
+		add(m(p, false) + 2*d.KeyPad + 4) // a pill pads a little more than a key cap
 	}
 	return w
 }
@@ -177,7 +178,7 @@ func layoutTitle(in titleIn) titleLayout {
 	}
 	l.Gear = btn(r - d.Btn)
 	l.Agents = btn(l.Gear.Min.X - 2 - d.Btn)
-	hi := l.Agents.Min.X - d.Gap
+	hi := l.Agents.Min.X - d.Gap - 2
 	if in.Right {
 		// The lead strip over the right sidebar holds the buttons; it is never
 		// narrower than they need (a rail is narrower than the caption buttons).
@@ -191,7 +192,7 @@ func layoutTitle(in titleIn) titleLayout {
 	// Left: the lights (macOS), the mark and the name, the toggle, and the lead strip.
 	x := d.Pad
 	if in.Mac && in.LightsW > 0 {
-		x = in.LightsW + d.Gap
+		x = in.LightsW + max(d.LightsGap, d.Gap)
 	}
 	my := (h - d.Mark) / 2
 	l.Mark = image.Rect(x, my, x+d.Mark, my+d.Mark)
@@ -200,7 +201,7 @@ func layoutTitle(in titleIn) titleLayout {
 		// The name fits in the sidebar column, or leaves the crumb and search
 		// their room when the sidebar is hidden; otherwise it gives way first.
 		wx := l.Mark.Max.X + d.Gap/4
-		tx := wx + in.WordW + d.Gap
+		tx := wx + in.WordW + d.Gap*3/2
 		var fits bool
 		if in.SideW > 0 && !in.Right {
 			fits = tx+d.Btn+d.LeadPad <= in.SideW
@@ -223,8 +224,8 @@ func layoutTitle(in titleIn) titleLayout {
 		l.Toggle = btn(x)
 		l.Lead = image.Rect(0, 0, max(in.SideW, l.Toggle.Max.X+d.LeadPad), h)
 	}
-	if !in.Right {
-		lo = l.Lead.Max.X + d.Pad
+	if !in.Right { // at the sheet's left edge, or just past the buttons
+		lo = max(l.Toggle.Max.X+d.Gap+2, in.SideW)
 	}
 
 	// The middle: the crumb and the search field share what is left.
@@ -265,16 +266,12 @@ func layoutTitle(in titleIn) titleLayout {
 	}
 	cw := min(crumbWidth(c, d, in.Measure), room)
 	l.Crumb = image.Rect(lo, 0, lo+cw, h)
-	// Centre the search in the space between the crumb and the right buttons.
-	left := l.Crumb.Max.X + d.Gap
-	if cw == 0 {
-		left = lo
-	}
-	sx := left + max(hi-left-sw, 0)/2
+	// The search field sits against the right buttons.
+	sx := max(hi-sw, lo)
 	sy := (h - d.SearchH) / 2
 	if in.SideFull { // no search field in the bar; the palette key still works
 		l.SearchIconOnly, l.SearchKey = false, false
-	} else if sx+sw <= hi+d.Gap { // never over the right buttons; the palette key still works
+	} else if sx+sw <= l.Agents.Min.X { // never over the right buttons; the palette key still works
 		l.Search = image.Rect(sx, sy, sx+sw, sy+d.SearchH)
 	} else {
 		l.SearchIconOnly, l.SearchKey = true, false

@@ -37,11 +37,14 @@ type statusState struct {
 	cache   statusLayoutCache
 	locale  system.Locale
 	bat     batteryInkCache
+
+	usageBox image.Rectangle // where the usage card was last drawn
 }
 
 func statusDimsFor(gtx layout.Context) statusDims {
-	return statusDims{H: gtx.Dp(statusDp), Pad: gtx.Dp(6), ItemPad: gtx.Dp(9), Sep: gtx.Dp(9), Icon: gtx.Dp(13),
-		Gap: gtx.Dp(6), Meter: gtx.Dp(38), PillPad: gtx.Dp(7), Dot: gtx.Dp(6), Battery: gtx.Dp(22)}
+	// 20 from the window's edge to the first group, 18 between groups.
+	return statusDims{H: gtx.Dp(statusDp), Pad: gtx.Dp(11), ItemPad: gtx.Dp(9), Icon: gtx.Dp(14),
+		Gap: gtx.Dp(6), Tie: gtx.Dp(5), Meter: gtx.Dp(38), PillPad: gtx.Dp(8), Dot: gtx.Dp(6), Battery: gtx.Dp(22)}
 }
 
 // clickable reports whether a status group does something when clicked (spec 6.2).
@@ -65,7 +68,7 @@ func (c *chrome) statusMeasure(gtx layout.Context) func(string, bool) int {
 		if mono {
 			face = font.Font{Typeface: monoFace}
 		}
-		return c.textWidth(gtx, s, 11, face)
+		return c.textWidth(gtx, s, 11.5, face)
 	}
 }
 
@@ -90,21 +93,18 @@ func (win *window) drawStatus(gtx layout.Context, y int, now time.Time) {
 	off := op.Offset(image.Pt(0, y)).Push(ops)
 	paint.FillShape(ops, c.surf.Shell, clip.Rect{Max: image.Pt(width, d.H)}.Op())
 	mid := d.H / 2
-	ip, gap := d.ItemPad, d.Gap
+	ip, gap, tie := d.ItemPad, d.Gap, d.Tie
 	if l.Tight {
-		ip, gap = d.ItemPad/2, d.Gap/2
+		ip, gap, tie = d.ItemPad/2, d.Gap/2, d.Tie/2
 	}
-	for _, x := range l.Seps {
-		h := gtx.Dp(14)
-		paint.FillShape(ops, th.Border, clip.Rect(image.Rect(x, mid-h/2, x+max(gtx.Dp(1), 1), mid+h/2)).Op())
-	}
+	k := &c.bars
 	text := func(x int, s string, mono bool, col color.NRGBA) int {
 		var call op.CallOp
 		var sz image.Point
 		if mono {
-			call, sz = c.labelMono(gtx, s, 11, col)
+			call, sz = c.labelMono(gtx, s, 11.5, col)
 		} else {
-			call, sz = c.labelW(gtx, s, 11, col, font.SemiBold)
+			call, sz = c.labelW(gtx, s, 11.5, col, font.SemiBold)
 		}
 		place(ops, call, image.Pt(x, mid-sz.Y/2))
 		return x + sz.X
@@ -113,52 +113,56 @@ func (win *window) drawStatus(gtx layout.Context, y int, now time.Time) {
 		c.icon(gtx, name, image.Rect(x, mid-d.Icon/2, x+d.Icon, mid-d.Icon/2+d.Icon), col)
 		return x + d.Icon
 	}
-	pill := func(r image.Rectangle, col color.NRGBA) image.Rectangle {
-		h := gtx.Dp(18)
+	pill := func(r image.Rectangle, ink pillInk) image.Rectangle {
+		h := gtx.Dp(20)
 		box := image.Rect(r.Min.X+ip, mid-h/2, r.Max.X-ip, mid-h/2+h)
-		paint.FillShape(ops, tint(col, 0x24), clip.UniformRRect(box, h/2).Op(ops))
+		paint.FillShape(ops, ink.fill, clip.UniformRRect(box, h/2).Op(ops))
 		return box
 	}
 	for g, r := range l.Groups {
 		if g == win.stat.hover && (clickable(g) || g == grpMem) {
-			hr := image.Rect(r.Min.X+gtx.Dp(2), mid-gtx.Dp(12), r.Max.X-gtx.Dp(2), mid+gtx.Dp(12))
-			paint.FillShape(ops, th.Active, clip.UniformRRect(hr, gtx.Dp(7)).Op(ops))
+			in := gtx.Dp(1)
+			if l.Tight {
+				in = 0
+			}
+			hr := image.Rect(r.Min.X+in, mid-gtx.Dp(13), r.Max.X-in, mid+gtx.Dp(13))
+			paint.FillShape(ops, c.surf.Hover, clip.UniformRRect(hr, gtx.Dp(9)).Op(ops))
 		}
 		x := r.Min.X + ip
 		switch g {
 		case grpFolder:
-			x = icon(x, "folder", th.Muted) + gap
-			text(x, l.FolderText, true, th.Folder)
+			x = icon(x, "folder", k.muted) + gap
+			text(x, l.FolderText, true, k.folder)
 		case grpBranch:
-			x = icon(x, "branch", th.Branch) + gap
-			x = text(x, l.BranchText, true, th.Branch)
+			x = icon(x, "branch", k.branch) + gap
+			x = text(x, l.BranchText, true, k.branch)
 			if !l.Compact.BranchCounts {
 				if m.Add > 0 {
-					x = text(x+gap, "+"+strconv.Itoa(m.Add), true, th.Done)
+					x = text(x+gap, "+"+strconv.Itoa(m.Add), true, k.done)
 				}
 				if m.Del > 0 {
-					text(x+gap/2, "−"+strconv.Itoa(m.Del), true, th.UsageHigh)
+					text(x+gap/2, "−"+strconv.Itoa(m.Del), true, k.high)
 				}
 			}
 		case grpUpdate:
-			box := pill(r, th.Accent)
-			x = icon(box.Min.X+d.PillPad, "up", th.Accent)
+			box := pill(r, k.run)
+			x = icon(box.Min.X+d.PillPad, "up", k.run.text)
 			if !l.Compact.Update {
-				text(x+gap/2, "Update "+m.Update, false, th.Accent)
+				text(x+tie, "Update "+m.Update, false, k.run.text)
 			}
 		case grpAgents:
-			col := th.Accent
+			ink := k.run
 			if m.Waiting > 0 {
-				col = th.Needs
+				ink = k.wait
 			}
-			box := pill(r, col)
+			box := pill(r, ink)
 			dot := image.Rect(box.Min.X+d.PillPad, mid-d.Dot/2, box.Min.X+d.PillPad+d.Dot, mid-d.Dot/2+d.Dot)
 			if m.Waiting > 0 {
-				paint.FillShape(ops, col, clip.Ellipse(dot).Op(ops))
+				paint.FillShape(ops, th.Needs, clip.Ellipse(dot).Op(ops))
 			} else {
 				c.runningMark(gtx, centeredMarkBox(dot, gtx.Dp(12)))
 			}
-			text(dot.Max.X+gap, agentsPill(m, l.Compact.Agents), false, col)
+			text(dot.Max.X+gap, agentsPill(m, l.Compact.Agents), false, ink.text)
 		case grpServers:
 			dots := m.Servers
 			if l.Compact.AggregateServers {
@@ -170,7 +174,7 @@ func (win *window) drawStatus(gtx layout.Context, y int, now time.Time) {
 				dots = []serverDot{agg}
 			}
 			for _, s := range dots {
-				col := th.Muted
+				col := k.muted
 				switch {
 				case s.Down:
 					col = th.UsageHigh
@@ -181,63 +185,72 @@ func (win *window) drawStatus(gtx layout.Context, y int, now time.Time) {
 				x += d.Dot + d.Dot*2/3
 			}
 			if !l.Compact.ServersLabel {
-				x = text(x-d.Dot*2/3+gap, serversCount(m.Servers), true, th.ActiveFG)
+				x = text(x-d.Dot*2/3+gap, serversCount(m.Servers), true, k.value)
 				c.statusLabel(gtx, x+gap, mid, "UP")
 			}
 		case grpModel:
-			text(x, l.ModelText, true, th.ActiveFG)
+			text(x, l.ModelText, true, k.value)
 		case grpUsage:
-			for i, k := range l.UsageKeys {
-				u := usageByKey(m.Usage, k)
+			for i, key := range l.UsageKeys {
+				u := usageByKey(m.Usage, key)
 				if i > 0 {
-					x += gap
+					x += 2 * gap
 				}
 				if !l.Compact.UsageLabels {
-					x = c.statusLabel(gtx, x, mid, strings.ToUpper(u.Key)) + gap/2
+					x = c.statusLabel(gtx, x, mid, strings.ToUpper(u.Key)) + tie
 				}
-				col := c.levelColor(u.Level)
 				if !l.Compact.UsageMeters {
-					x = c.meter(gtx, x, mid, d.Meter, u.Pct, col) + gap/2
+					x = c.meter(gtx, x, mid, d.Meter, u.Pct, c.levelColor(u.Level)) + tie
 				}
-				pc := th.ActiveFG
-				if u.Level != usage.Normal {
-					pc = col
+				pc := k.value
+				switch u.Level {
+				case usage.Warn:
+					pc = k.needs
+				case usage.High:
+					pc = k.high
 				}
 				x = text(x, strconv.Itoa(u.Pct)+"%", true, pc)
 			}
 		case grpMem:
 			cpu, ram := resourceValues(m.Resources.Total, m.Resources.Partial)
 			col := c.resourceColor(m.Resources.Level)
+			ink := k.goInk
+			switch m.Resources.Level {
+			case 1:
+				ink = k.needs
+			case 2:
+				ink = k.high
+			}
 			if !l.Compact.ResourcesLabel {
-				x = c.statusLabel(gtx, x, mid, "CPU") + gap/2
+				x = c.statusLabel(gtx, x, mid, "CPU") + tie
 			}
 			if !l.Compact.ResourcesMeter {
 				if m.Resources.Total.CPUValid {
-					x = c.meter(gtx, x, mid, d.Meter, int(m.Resources.Total.CPU), col) + gap/2
+					x = c.meter(gtx, x, mid, d.Meter, int(m.Resources.Total.CPU), col) + tie
 				} else {
-					x = c.meter(gtx, x, mid, d.Meter, 0, th.Muted) + gap/2
+					x = c.meter(gtx, x, mid, d.Meter, 0, col) + tie
 				}
 			}
-			x = text(x, cpu, true, col)
+			x = text(x, cpu, true, ink)
 			if l.Compact.ResourcesLabel {
-				x = text(x+gap, "·", false, th.Muted)
+				x = text(x+gap, "·", false, k.muted)
 				x += gap
 			} else {
-				x = c.statusLabel(gtx, x+2*gap, mid, "RAM") + gap/2
+				x = c.statusLabel(gtx, x+2*gap, mid, "RAM") + tie
 			}
-			text(x, ram, true, c.statusValueColor())
+			text(x, ram, true, k.value)
 		case grpWorkers:
-			c.workerMark(gtx, image.Rect(x, mid-d.Icon/2, x+d.Icon, mid+d.Icon/2), th.Accent)
-			text(x+d.Icon+gap, workerCounter(m.Workers), true, c.statusValueColor())
+			c.workerMark(gtx, image.Rect(x, mid-d.Icon/2, x+d.Icon, mid+d.Icon/2), k.goInk)
+			text(x+d.Icon+gap, workerCounter(m.Workers), true, k.value)
 		case grpTabs:
-			x = icon(x, "tabs", th.Muted) + gap
+			x = icon(x, "tabs", k.muted) + gap
 			unit := " tabs"
 			if m.Tabs == 1 {
 				unit = " tab"
 			}
-			text(x, strconv.Itoa(m.Tabs)+unit, true, c.statusValueColor())
+			text(x, strconv.Itoa(m.Tabs)+unit, true, k.value)
 		case grpNotice:
-			text(x, l.NoticeText, true, c.statusValueColor())
+			text(x, l.NoticeText, true, k.value)
 		case grpBattery:
 			ink := win.stat.bat.get(c, m.Battery.Percent, m.Battery.Charging)
 			c.batteryGlyph(gtx, x, mid, m.Battery.Percent, ink)
@@ -259,16 +272,21 @@ func (win *window) drawStatus(gtx layout.Context, y int, now time.Time) {
 
 // statusLabel draws a small uppercase label and returns its right edge.
 func (c *chrome) statusLabel(gtx layout.Context, x, mid int, s string) int {
-	call, sz := c.labelW(gtx, s, 9.5, c.statusLabelColor(), font.Bold)
+	call, sz := c.labelW(gtx, s, 10.5, c.statusLabelColor(), font.SemiBold)
 	place(gtx.Ops, call, image.Pt(x, mid-sz.Y/2))
 	return x + sz.X
 }
 
-// meter draws a w px usage meter at pct and returns its right edge.
+// meter draws a w px usage meter at pct on the shell and returns its right edge.
 func (c *chrome) meter(gtx layout.Context, x, mid, w, pct int, col color.NRGBA) int {
+	return c.meterOn(gtx, x, mid, w, pct, col, c.surf.Side)
+}
+
+// meterOn is meter with the track's colour, for other surfaces.
+func (c *chrome) meterOn(gtx layout.Context, x, mid, w, pct int, col, trackCol color.NRGBA) int {
 	h := max(gtx.Dp(4), 2)
 	track := image.Rect(x, mid-h/2, x+w, mid-h/2+h)
-	paint.FillShape(gtx.Ops, mix(c.th.Border, c.th.Chrome, 0.2), clip.UniformRRect(track, h/2).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, trackCol, clip.UniformRRect(track, h/2).Op(gtx.Ops))
 	if fill := w * min(max(pct, 0), 100) / 100; fill > 0 {
 		paint.FillShape(gtx.Ops, col, clip.UniformRRect(image.Rect(x, track.Min.Y, x+fill, track.Max.Y), h/2).Op(gtx.Ops))
 	}
@@ -370,53 +388,54 @@ func (win *window) drawUsageCard(gtx layout.Context) {
 	if win.stat.hover != grpUsage || len(win.stat.m.Usage) == 0 {
 		return
 	}
-	c, ops, th := win.ui, gtx.Ops, win.ui.th
+	c, ops := win.ui, gtx.Ops
 	r := win.statusRect(grpUsage)
 	w := gtx.Dp(290)
 	pad, lh := gtx.Dp(14), gtx.Dp(22)
 	rows := len(win.stat.m.Usage)
 	h := pad + gtx.Dp(22) + rows*(lh+gtx.Dp(14)) + gtx.Dp(30)
-	x := max(min(max(r.Max.X-w, gtx.Dp(8)), gtx.Constraints.Max.X-w-gtx.Dp(8)), 0)
+	edge := gtx.Dp(popEdgeDp)
+	x := max(min(max(r.Max.X-w, edge), gtx.Constraints.Max.X-w-edge), 0)
 	box := image.Rect(x, r.Min.Y-gtx.Dp(8)-h, x+w, r.Min.Y-gtx.Dp(8))
-	rad := gtx.Dp(11)
-	paint.FillShape(ops, th.ToastBG, clip.UniformRRect(box, rad).Op(ops))
-	rr := clip.UniformRRect(box, rad)
-	paint.FillShape(ops, th.ToastLine, clip.Stroke{Path: rr.Path(ops), Width: float32(max(gtx.Dp(1), 1))}.Op())
+	win.stat.usageBox = box
+	k := &c.bars
+	c.popSurface(gtx, box)
 	y := box.Min.Y + pad
-	call, sz := c.labelW(gtx, "Claude usage", 12.5, th.ToastFG, font.SemiBold)
+	call, sz := c.labelW(gtx, "Claude usage", 12.5, k.popFG, font.SemiBold)
 	place(ops, call, image.Pt(box.Min.X+pad, y))
 	y += sz.Y + gtx.Dp(8)
 	for _, u := range win.stat.m.Usage {
 		mid := y + lh/2
-		call, sz := c.labelW(gtx, u.Name, 11.5, th.Muted, font.Medium)
+		call, sz := c.labelW(gtx, u.Name, 11.5, k.popMuted, font.Medium)
 		place(ops, call, image.Pt(box.Min.X+pad, mid-sz.Y/2))
-		col := c.levelColor(u.Level)
 		mx := box.Min.X + pad + gtx.Dp(72)
-		c.meter(gtx, mx, mid, box.Max.X-pad-gtx.Dp(48)-mx, u.Pct, col)
-		pc := th.ToastFG
-		if u.Level != usage.Normal {
-			pc = col
+		c.meterOn(gtx, mx, mid, box.Max.X-pad-gtx.Dp(48)-mx, u.Pct, c.levelColor(u.Level), k.raised)
+		pc := k.popFG
+		switch u.Level {
+		case usage.Warn:
+			pc = k.popNeeds
+		case usage.High:
+			pc = k.popHigh
 		}
-		pcall, psz := c.label(gtx, strconv.Itoa(u.Pct)+"%", 11, pc)
+		pcall, psz := c.labelMono(gtx, strconv.Itoa(u.Pct)+"%", 11, pc)
 		place(ops, pcall, image.Pt(box.Max.X-pad-psz.X, mid-psz.Y/2))
 		y += lh
 		if u.Reset != "" {
-			rc, rs := c.labelW(gtx, u.Reset, 10.5, mix(th.Muted, th.ToastBG, 0.3), font.Normal)
+			rc, _ := c.labelW(gtx, u.Reset, 10.5, k.popMuted, font.Normal)
 			place(ops, rc, image.Pt(mx, y-gtx.Dp(4)))
-			_ = rs
 		}
 		y += gtx.Dp(14)
 	}
-	paint.FillShape(ops, th.ToastLine, clip.Rect(image.Rect(box.Min.X+pad, y, box.Max.X-pad, y+1)).Op())
-	fc, fs := c.labelW(gtx, "From Claude Code's status line.", 10.5, th.Muted, font.Normal)
+	paint.FillShape(ops, k.line, clip.Rect(image.Rect(box.Min.X+pad, y, box.Max.X-pad, y+1)).Op())
+	fc, fs := c.labelW(gtx, "From Claude Code's status line.", 10.5, k.popMuted, font.Normal)
 	place(ops, fc, image.Pt(box.Min.X+pad, y+(box.Max.Y-y-fs.Y)/2))
 }
 
 // statusLabelColor is the small uppercase labels' colour (5H, SERVERS).
-func (c *chrome) statusLabelColor() color.NRGBA { return c.th.Muted }
+func (c *chrome) statusLabelColor() color.NRGBA { return c.bars.muted }
 
 // statusValueColor is the plain readouts' colour (memory, tabs, the notice).
-func (c *chrome) statusValueColor() color.NRGBA { return c.th.Folder }
+func (c *chrome) statusValueColor() color.NRGBA { return c.bars.value }
 
 // batteryTexts are "0%" to "100%", made once so a frame never builds one.
 var batteryTexts = func() (t [101]string) {

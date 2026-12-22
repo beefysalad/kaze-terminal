@@ -187,3 +187,9 @@ func (win *window) nativeRunner() func(func()) {
 	}()
 	return func(f func()) { q <- f }
 }
+
+// kazeBridge is Kaze's bridge: the buttons are centred in its title bar, inset
+// as the mockup draws them.
+func kazeBridge(nat lightsNative, run func(func()), invalidate func()) *macBridge {
+	return &macBridge{nat: nat, run: run, invalidate: invalidate, barH: barDp, left: lightsLeftDp}
+}
