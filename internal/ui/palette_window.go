@@ -53,6 +53,9 @@ type paletteUI struct {
 	edShift     int                    // rune offset for edit ranges taken before a scope switch this frame
 	redraws     int                    // frames the palette's pointer input asked for; tests count them
 	groupBuilds int                    // groupSkills runs; tests count them
+	rowFill     glider                 // the highlighted row
+	scopeFill   glider                 // the scope switch's chosen cell
+	motion      palMotion
 }
 
 // selIndex is the selected item's index: its Key's, else the first; -1 for none.
@@ -418,6 +421,7 @@ func (win *window) palettePointer(gtx layout.Context, e pointer.Event) {
 			return
 		}
 		p.hover, p.sel = i, p.items[i].Key
+		p.motion.jumps++ // the pointer's choice is shown at once
 		win.paletteRedraw()
 	case pointer.Scroll:
 		if !at.In(p.hits.list) {
@@ -559,7 +563,8 @@ func (win *window) drawPalette(gtx layout.Context) {
 	// The palette hangs from the title bar, over the whole window: not on it,
 	// where Windows takes a press for dragging the window.
 	under := image.Rectangle{Min: image.Pt(0, gtx.Dp(barDp)), Max: gtx.Constraints.Max}
-	p.hits = win.ui.layoutPalette(eg, palState{items: p.items, sel: sel, scroll: p.scroll, hover: p.hover, reveal: p.reveal, ed: &p.ed,
+	p.motion.gate, p.motion.row, p.motion.scope = &win.motion, &p.rowFill, &p.scopeFill
+	p.hits = win.ui.layoutPalette(eg, palState{motion: &p.motion, items: p.items, sel: sel, scroll: p.scroll, hover: p.hover, reveal: p.reveal, ed: &p.ed,
 		skills: palSkillScope(q), query: q, footSkill: sel >= 0 && p.items[sel].Kind == palSkill, noSkills: len(p.skills) == 0}, under)
 	win.syncPaletteEditor(gtx)
 	p.scroll, p.reveal = p.hits.scroll, false

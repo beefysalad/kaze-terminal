@@ -108,6 +108,17 @@ func (m *motionGate) glide(g *glider, to image.Rectangle, key uint64, sig sigHas
 	return at
 }
 
+// segment is c.segmented with the chosen cell on its way to on. cell names the
+// choice; cells are all the control's cells, so a relayout snaps.
+func (win *window) segment(gtx layout.Context, g *glider, track, on image.Rectangle, cell int, cells ...image.Rectangle) {
+	var sig sigHash
+	sig.rect(track)
+	for _, r := range cells {
+		sig.rect(r)
+	}
+	win.ui.segmented(gtx, track, win.motion.glide(g, on, uint64(cell), sig))
+}
+
 // sigHash is an FNV-1a hash of what places a selection, built without
 // allocating. The zero value is ready.
 type sigHash uint64

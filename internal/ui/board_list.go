@@ -139,7 +139,7 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 		}
 		x += sw + dp(2)
 	}
-	c.segmented(gtx, box, on)
+	win.segment(gtx, &b.fill, box, on, int(b.filter), b.seg[:]...)
 	for i := range segs {
 		s := &segs[i]
 		sr := b.seg[i]

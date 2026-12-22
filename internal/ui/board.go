@@ -35,6 +35,7 @@ type boardState struct {
 	copy     image.Rectangle // the preview's "Copy report"; empty unless done
 	reader   image.Rectangle // the preview's "Open in reader"; empty unless done
 	seg      [4]image.Rectangle
+	fill     glider // the selected segment
 	rows     []boardRowHit
 	cardHits []boardCardHit
 	texts    []string // drawn text, for tests

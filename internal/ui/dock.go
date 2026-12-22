@@ -111,6 +111,8 @@ type dockState struct {
 	top        image.Rectangle // the terminal's part of the area while a panel shows
 	refocus    bool            // the member with the keyboard was just drawn: focus it once its filters are up
 	focusCard  image.Rectangle // the pane ringed for the keyboard, while a member tab shows
+
+	viewFill, modeFill glider // the selected cells of Activity/Report and Readable/Every step
 }
 
 // dockSplit divides term into the terminal (top) and the panel below it.

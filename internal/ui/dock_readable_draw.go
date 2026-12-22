@@ -293,7 +293,11 @@ func (win *window) drawActMode(gtx layout.Context, s *dockSession, a *subagents.
 	if win.actEvery {
 		on = h.modeEvery
 	}
-	c.segmented(gtx, seg, on)
+	every := 0
+	if win.actEvery {
+		every = 1
+	}
+	win.segment(gtx, &win.dock.modeFill, seg, on, every, h.modeRead, h.modeEvery)
 	put(rCall, rSize, h.modeRead.Min.X+(h.modeRead.Dx()-rSize.X)/2, "Readable")
 	put(eCall, eSize, h.modeEvery.Min.X+(h.modeEvery.Dx()-eSize.X)/2, "Every step")
 	return image.Rect(inner.Min.X, h.mode.Max.Y+dp(4), inner.Max.X, inner.Max.Y)

@@ -471,7 +471,7 @@ func (win *window) drawDockAgent(gtx layout.Context, s *dockSession, a *subagent
 		if s.tab == dockReport {
 			on = h.repTab
 		}
-		c.segmented(gtx, seg, on)
+		win.segment(gtx, &win.dock.viewFill, seg, on, int(s.tab), h.actTab, h.repTab)
 		text(aCall, aSize, h.actTab.Min.X+dp(9), "Activity")
 		text(rCall, rSize, h.repTab.Min.X+dp(9), "Report")
 	}

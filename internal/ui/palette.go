@@ -68,6 +68,15 @@ type palState struct {
 	query       string // the text, for the empty list's line
 	footSkill   bool   // the selected row is a skill: the footer's skill keys
 	noSkills    bool   // no skills at all: none found, or the scan has not answered
+	motion      *palMotion
+}
+
+// palMotion lets the highlight and the scope switch's cell glide; nil paints
+// them on their targets.
+type palMotion struct {
+	gate       *motionGate
+	row, scope *glider
+	jumps      int // counts selections that are not keyboard moves
 }
 
 // palHits is where the last frame drew the palette, in window pixels.
@@ -182,6 +191,31 @@ func (c *chrome) layoutPalette(gtx layout.Context, st palState, main image.Recta
 	h.scroll = sc
 	inset := gtx.Dp(palInset)
 	lc := clip.Rect(h.list).Push(ops)
+	// The highlight goes under the rows, on its way from the last one.
+	var to image.Rectangle
+	var key, sig sigHash
+	sig.rect(h.list)
+	sig.add(sc, len(st.items))
+	for _, it := range st.items {
+		sig.str(it.Key)
+	}
+	for _, e := range entries {
+		if e.index != st.sel || e.index < 0 {
+			continue
+		}
+		rr := image.Rect(box.Min.X+inset, h.list.Min.Y+e.y-sc, box.Max.X-inset, h.list.Min.Y+e.y-sc+e.h)
+		if rr.Overlaps(h.list) {
+			to = rr
+			key.str(st.items[e.index].Key)
+		}
+	}
+	if m := st.motion; m != nil {
+		sig.add(m.jumps)
+		to = m.gate.glide(m.row, to, uint64(key), sig)
+	}
+	if !to.Empty() {
+		paint.FillShape(ops, ink.sel, clip.UniformRRect(to, gtx.Dp(palRowRadius)).Op(ops))
+	}
 	for _, e := range entries {
 		if e.header != "" {
 			h.headers = append(h.headers, e.header)
@@ -220,7 +254,7 @@ func (c *chrome) palField(gtx layout.Context, st palState, h *palHits, ink *palI
 	x := f.Min.X + pad + g + gap
 	right := f.Max.X - pad
 	if h.box.Dx() >= gtx.Dp(palSwitchMinW) {
-		right = c.palSwitch(gtx, st.skills, right, mid, h, ink) - gap
+		right = c.palSwitch(gtx, st.skills, st.motion, right, mid, h, ink) - gap
 	}
 	if st.skills {
 		x = c.palChip(gtx, x, right, mid, h, ink)
@@ -281,7 +315,7 @@ func (c *chrome) palChip(gtx layout.Context, x, right, mid int, h *palHits, ink 
 
 // palSwitch draws Sessions | Skills / ending at right, centred on mid, and
 // returns its left edge.
-func (c *chrome) palSwitch(gtx layout.Context, skills bool, right, mid int, h *palHits, ink *palInk) int {
+func (c *chrome) palSwitch(gtx layout.Context, skills bool, m *palMotion, right, mid int, h *palHits, ink *palInk) int {
 	ops := gtx.Ops
 	p2, px, py := gtx.Dp(2), gtx.Dp(10), gtx.Dp(5)
 	sessInk, skillInk := c.inks.sel, c.inks.track // the chosen cell and the track
@@ -308,9 +342,16 @@ func (c *chrome) palSwitch(gtx layout.Context, skills bool, right, mid int, h *p
 	outer := image.Rect(right-(p2+sw+p2+kw+p2), top-p2, right, top+ph+p2)
 	h.switchSessions = image.Rect(outer.Min.X+p2, top, outer.Min.X+p2+sw, top+ph)
 	h.switchSkills = image.Rect(h.switchSessions.Max.X+p2, top, h.switchSessions.Max.X+p2+kw, top+ph)
-	onPart := h.switchSessions
+	onPart, cellNo := h.switchSessions, uint64(0)
 	if skills {
-		onPart = h.switchSkills
+		onPart, cellNo = h.switchSkills, 1
+	}
+	if m != nil {
+		var sig sigHash
+		sig.rect(outer)
+		sig.rect(h.switchSessions)
+		sig.rect(h.switchSkills)
+		onPart = m.gate.glide(m.scope, onPart, cellNo, sig)
 	}
 	c.segmented(gtx, outer, onPart)
 	place(ops, sess, image.Pt(h.switchSessions.Min.X+px, mid-ssz.Y/2))
@@ -514,10 +555,6 @@ func palInitial(s string) string {
 // palRow draws one item in r (mockup .row): the selected fill, then
 // the kind's own parts. Every text is cut to its room; nothing leaves r.
 func (c *chrome) palRow(gtx layout.Context, it palItem, r image.Rectangle, selected bool, ink *palInk, h *palHits) {
-	ops := gtx.Ops
-	if selected {
-		paint.FillShape(ops, ink.sel, clip.UniformRRect(r, gtx.Dp(palRowRadius)).Op(ops))
-	}
 	ink.under = ink.bg
 	if selected {
 		ink.under = ink.sel
