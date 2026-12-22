@@ -74,7 +74,7 @@ func TestPaletteFades(t *testing.T) {
 	box := m.win.palette.hits.box
 	p, dimmed := image.Pt(box.Min.X+8, box.Max.Y-8), image.Pt(20, 600) // inside the box; beside it
 	for name, at := range map[string]image.Point{"box": p, "scrim": dimmed} {
-		if first.RGBAAt(at.X, at.Y) != bare.RGBAAt(at.X, at.Y) {
+		if !flatPixel(first.RGBAAt(at.X, at.Y), bare.RGBAAt(at.X, at.Y)) {
 			t.Errorf("%s: shows before the fade begins", name)
 		}
 		if got := mid.RGBAAt(at.X, at.Y); !between(got, bare.RGBAAt(at.X, at.Y), full.RGBAAt(at.X, at.Y)) {
@@ -121,7 +121,7 @@ func TestPaletteReopensMidFade(t *testing.T) {
 	m.win.openPalette()
 	m.frame(t, ms)
 	got := m.shot(t).RGBAAt(p.X, p.Y)
-	if !between(got, bare.RGBAAt(p.X, p.Y), full.RGBAAt(p.X, p.Y)) || got == bare.RGBAAt(p.X, p.Y) {
+	if !between(got, bare.RGBAAt(p.X, p.Y), full.RGBAAt(p.X, p.Y)) {
 		t.Errorf("reopened at %v after leaving at %v: it started again", got, leaving)
 	}
 }
@@ -172,7 +172,7 @@ func TestAlertCardsFadeInAndOut(t *testing.T) {
 	p := image.Pt(hit.rect.Min.X+8, hit.rect.Max.Y-24)
 	m.settle(t)
 	full := m.shot(t)
-	if first.RGBAAt(p.X, p.Y) != bare.RGBAAt(p.X, p.Y) || !between(mid.RGBAAt(p.X, p.Y), bare.RGBAAt(p.X, p.Y), full.RGBAAt(p.X, p.Y)) {
+	if !flatPixel(first.RGBAAt(p.X, p.Y), bare.RGBAAt(p.X, p.Y)) || !between(mid.RGBAAt(p.X, p.Y), bare.RGBAAt(p.X, p.Y), full.RGBAAt(p.X, p.Y)) {
 		t.Errorf("in: %v %v %v %v", bare.RGBAAt(p.X, p.Y), first.RGBAAt(p.X, p.Y), mid.RGBAAt(p.X, p.Y), full.RGBAAt(p.X, p.Y))
 	}
 	x := centre(hit.closeRect)

@@ -30,7 +30,7 @@ func TestSettingsDimsAsMuchAsThePalette(t *testing.T) {
 		m.settle(t)
 		m.win.openSettings()
 		m.settle(t)
-		if got := m.shot(t).RGBAAt(5, 300); got != pal {
+		if got := m.shot(t).RGBAAt(5, 300); !flatPixel(got, pal) {
 			t.Errorf("%s: behind Settings %v, behind the palette %v", key, got, pal)
 		}
 	}
@@ -64,7 +64,7 @@ func TestAnUnpaintedCardTakesNoClicks(t *testing.T) {
 	m.frame(t, time.Second)
 	corner := image.Rect(600, 400, 1000, 660) // where the card goes
 	first := m.shot(t)
-	if n, at := samePixels(bare.SubImage(corner).(*image.RGBA), first.SubImage(corner).(*image.RGBA)); n != 0 {
+	if n, at := changedPixels(bare, first, corner); n != 0 {
 		t.Fatalf("the first frame already paints %d pixels of the card, first %v", n, at)
 	}
 	if n := len(m.win.ui.toastHits); n != 0 {
@@ -188,10 +188,7 @@ func TestStillFieldLooksLikeTheLiveOne(t *testing.T) {
 	}
 	live, field := shot(false)
 	still, _ := shot(true)
-	// samePixels leaves the bottom statusDp rows out, so the crop goes further down.
-	crop := field.Inset(3)
-	crop.Max.Y += statusDp
-	if n, at := samePixels(live.SubImage(crop).(*image.RGBA), still.SubImage(crop).(*image.RGBA)); n != 0 {
+	if n, at := changedPixels(live, still, field.Inset(3)); n != 0 {
 		t.Errorf("%d pixels differ in the field, first %v", n, at)
 	}
 }

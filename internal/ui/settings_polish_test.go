@@ -118,7 +118,7 @@ func TestSettingsDialogDimsThePageInsideTheSheet(t *testing.T) {
 			sheet.Min.Add(image.Pt(2, 2)), {X: sheet.Max.X - 3, Y: sheet.Min.Y + 2},
 			{X: sheet.Min.X + 2, Y: sheet.Max.Y - 3}, sheet.Max.Sub(image.Pt(3, 3)),
 		} {
-			if before.RGBAAt(p.X, p.Y) != after.RGBAAt(p.X, p.Y) {
+			if !flatPixel(before.RGBAAt(p.X, p.Y), after.RGBAAt(p.X, p.Y)) {
 				t.Errorf("%s: the dim reaches the corner at %v", key, p)
 			}
 		}

@@ -70,7 +70,13 @@ func TestSettingsNoContentUnderTheCloseButton(t *testing.T) {
 				img := frameShot(t, win, size, 1)
 				for y := home.Min.Y; y < home.Max.Y; y++ {
 					for x := home.Min.X; x < home.Max.X; x++ {
-						if img.RGBAAt(x, y) != first.RGBAAt(x, y) {
+						// The cross's edges antialias differently from frame to frame on
+						// some renderers; everything else in the button is flat.
+						tol := flatNoise
+						if !flatPixel(first.RGBAAt(x, y), first.RGBAAt(home.Min.X+2, home.Min.Y+2)) {
+							tol = renderNoise
+						}
+						if !nearPixel(img.RGBAAt(x, y), first.RGBAAt(x, y), tol) {
 							t.Fatalf("%v %s scrolled %d: the button changed at %d,%d", size, sec.title, s, x, y)
 						}
 					}
@@ -81,7 +87,7 @@ func TestSettingsNoContentUnderTheCloseButton(t *testing.T) {
 				bg := img.RGBAAt(home.Min.X-4, home.Min.Y+2)
 				for y := home.Min.Y; y < home.Max.Y; y++ {
 					for x := win.set.pane.Min.X; x < win.set.sheet.Max.X-2; x++ {
-						if !image.Pt(x, y).In(home) && img.RGBAAt(x, y) != bg && !onCorner(win, image.Pt(x, y)) {
+						if !image.Pt(x, y).In(home) && !flatPixel(img.RGBAAt(x, y), bg) && !onCorner(win, image.Pt(x, y)) {
 							t.Fatalf("%v %s scrolled %d: page content at %d,%d beside the button %v", size, sec.title, s, x, y, home)
 						}
 					}

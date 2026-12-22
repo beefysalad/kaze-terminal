@@ -17,6 +17,11 @@ import (
 
 type sheetShades struct{ back, menu color.RGBA }
 
+// same is whether both samples match, give or take render noise.
+func (s sheetShades) same(o sheetShades) bool {
+	return flatPixel(s.back, o.back) && flatPixel(s.menu, o.menu)
+}
+
 func (m *motionRig) shades(t *testing.T, sheet image.Rectangle) sheetShades {
 	t.Helper()
 	img := m.shot(t)
@@ -35,7 +40,7 @@ func openRig(t *testing.T, key string) (*motionRig, sheetShades, sheetShades, im
 	m.win.openSettings()
 	m.settle(t)
 	open := m.shades(t, sheet)
-	if open.back == closed.back || open.menu == closed.menu {
+	if flatPixel(open.back, closed.back) || flatPixel(open.menu, closed.menu) {
 		t.Fatalf("the samples do not tell open %v from closed %v", open, closed)
 	}
 	return m, closed, open, sheet
@@ -55,7 +60,7 @@ func TestSettingsSheetFadesInAndOut(t *testing.T) {
 			t.Fatalf("%s leaving: %v between %v and %v, asks %v", key, mid, closed, open, m.asks())
 		}
 		m.settle(t)
-		if got := m.shades(t, sheet); got != closed || m.asks() {
+		if got := m.shades(t, sheet); !got.same(closed) || m.asks() {
 			t.Fatalf("%s left: %v, want %v, asks %v", key, got, closed, m.asks())
 		}
 		m.win.openSettings()
@@ -69,7 +74,7 @@ func TestSettingsSheetFadesInAndOut(t *testing.T) {
 			t.Fatalf("%s arriving: %v between %v and %v", key, mid, closed, open)
 		}
 		m.settle(t)
-		if got := m.shades(t, sheet); got != open || m.asks() {
+		if got := m.shades(t, sheet); !got.same(open) || m.asks() {
 			t.Fatalf("%s arrived: %v, want %v, asks %v", key, got, open, m.asks())
 		}
 	}
@@ -83,11 +88,11 @@ func TestSettingsSheetReopensMidFade(t *testing.T) {
 	leaving := m.shades(t, sheet)
 	m.win.openSettings()
 	m.frame(t, 0)
-	if got := m.shades(t, sheet); got.back != leaving.back {
+	if got := m.shades(t, sheet); !flatPixel(got.back, leaving.back) {
 		t.Fatalf("reopening jumped from %v to %v (closed %v, open %v)", leaving, got, closed, open)
 	}
 	m.settle(t)
-	if got := m.shades(t, sheet); got != open {
+	if got := m.shades(t, sheet); !got.same(open) {
 		t.Fatalf("%v, want %v", got, open)
 	}
 }

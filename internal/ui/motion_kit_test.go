@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"testing"
 	"time"
 
@@ -91,15 +92,29 @@ func (m *motionRig) tabRect(t *testing.T, id tabs.TabID) image.Rectangle {
 // fade or glide left part way, or anything moved, is much further off.
 const renderNoise = 6
 
-// samePixels counts the pixels further apart than renderNoise above the status
-// bar, whose readings change by themselves, and gives the first.
-func samePixels(a, b *image.RGBA) (int, image.Point) {
+// flatNoise is how far a channel of a flat fill may round apart between
+// renders. Several fills here are only a few levels from their ground, so a
+// probe of one must not allow all of renderNoise.
+const flatNoise = 2
+
+// samePixel is whether two rendered pixels differ by no more than renderNoise:
+// for text and curves.
+func samePixel(p, q color.RGBA) bool { return nearPixel(p, q, renderNoise) }
+
+// flatPixel is samePixel for a flat fill.
+func flatPixel(p, q color.RGBA) bool { return nearPixel(p, q, flatNoise) }
+
+func nearPixel(p, q color.RGBA, tol int) bool {
+	near := func(u, v uint8) bool { return max(int(u)-int(v), int(v)-int(u)) <= tol }
+	return near(p.R, q.R) && near(p.G, q.G) && near(p.B, q.B)
+}
+
+// changedPixels counts the pixels of r that are not samePixel, and gives the first.
+func changedPixels(a, b *image.RGBA, r image.Rectangle) (int, image.Point) {
 	n, first := 0, image.Point{}
-	for y := a.Rect.Min.Y; y < a.Rect.Max.Y-statusDp; y++ {
-		for x := a.Rect.Min.X; x < a.Rect.Max.X; x++ {
-			p, q := a.RGBAAt(x, y), b.RGBAAt(x, y)
-			far := func(u, v uint8) bool { return max(int(u)-int(v), int(v)-int(u)) > renderNoise }
-			if far(p.R, q.R) || far(p.G, q.G) || far(p.B, q.B) {
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			if !samePixel(a.RGBAAt(x, y), b.RGBAAt(x, y)) {
 				if n == 0 {
 					first = image.Pt(x, y)
 				}
@@ -108,6 +123,14 @@ func samePixels(a, b *image.RGBA) (int, image.Point) {
 		}
 	}
 	return n, first
+}
+
+// samePixels is changedPixels above the status bar, whose readings change by
+// themselves. A crop is compared with changedPixels, which keeps all of it.
+func samePixels(a, b *image.RGBA) (int, image.Point) {
+	r := a.Rect
+	r.Max.Y -= statusDp
+	return changedPixels(a, b, r)
 }
 
 func TestSamePixelsAllowsOnlyRenderNoise(t *testing.T) {
