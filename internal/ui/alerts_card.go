@@ -261,9 +261,10 @@ func (win *window) nextWaitingCaps() []string {
 }
 
 // cardRoom is where alert cards may go in area, the terminal's part of the
-// window. A pending decision and the find bar come first, so a card starts
-// under them: above the panel, or, over true, down over the panel's content.
-// A room with no height holds no card.
+// window: above the panel, or, over true, down over the panel's content. A
+// pending decision and the find bar come first, so a card starts under the
+// decision and takes the taller of the bands over and under the find bar. A
+// room with no height holds no card.
 func (win *window) cardRoom(gtx layout.Context, area image.Rectangle, over bool) image.Rectangle {
 	dp := gtx.Dp
 	d := win.dockRect()
@@ -275,15 +276,20 @@ func (win *window) cardRoom(gtx layout.Context, area image.Rectangle, over bool)
 		}
 	}
 	top := area.Min.Y
-	// A find bar below the room, the docked member's, is not in the way.
 	if b := win.decision; !b.Empty() && b.Min.Y < limit {
 		top = max(top, b.Max.Y)
 	}
-	if b := win.findBar; !b.Empty() && b.Min.Y < limit {
-		top = max(top, b.Max.Y-dp(6)) // the card's own gap follows
+	// A find bar below the room, the docked member's, is not in the way.
+	bar := win.findBar
+	if bar.Min.Y >= limit {
+		bar = image.Rectangle{}
+	}
+	under := top
+	if !bar.Empty() {
+		under = max(top, bar.Max.Y-dp(6)) // the card's own gap follows
 	}
 	bottom := area.Max.Y - dp(cardMarginDp)
-	if area.Max.Y-min(top, area.Max.Y) < dp(cardShortDp) {
+	if area.Max.Y-min(under, area.Max.Y) < dp(cardShortDp) {
 		bottom = area.Max.Y - dp(4) // a short area: the card sits lower
 	}
 	if !d.Empty() && d.Min.Y-dp(8) < bottom {
@@ -293,7 +299,14 @@ func (win *window) cardRoom(gtx layout.Context, area image.Rectangle, over bool)
 		}
 	}
 	// Not image.Rect, which would turn a room with no height inside out.
-	return image.Rectangle{Min: image.Pt(area.Min.X, top+dp(8)), Max: image.Pt(area.Max.X, bottom)}
+	room := image.Rectangle{Min: image.Pt(area.Min.X, under+dp(8)), Max: image.Pt(area.Max.X, bottom)}
+	if !bar.Empty() {
+		above := image.Rectangle{Min: image.Pt(area.Min.X, top+dp(8)), Max: image.Pt(area.Max.X, min(bar.Min.Y-dp(8), bottom))}
+		if above.Dy() > room.Dy() {
+			return above
+		}
+	}
+	return room
 }
 
 // drawToasts draws the alert cards bottom right of area, the terminal's part of
@@ -335,7 +348,7 @@ func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 			return h
 		}
 		h := draw()
-		if h == 0 && newest && bottom < low.Max.Y {
+		if h == 0 && newest && low != room {
 			// A short window has no room above the panel: the newest
 			// card floats over it rather than not show at all.
 			room, bottom, over = low, low.Max.Y, true

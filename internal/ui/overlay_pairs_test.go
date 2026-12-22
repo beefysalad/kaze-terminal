@@ -85,15 +85,15 @@ func overlayPairs() []overlayScene {
 }
 
 type overlayRig struct {
-	t            *testing.T
-	win          *window
-	r            input.Router
-	a, m1, m2    *tabs.Tab
-	ks           map[tabs.TabID]subagents.Key
-	toasts       []toast
-	w, h         int
-	req          *controlWorkerRequest
-	decisionOpen bool
+	t         *testing.T
+	win       *window
+	r         input.Router
+	a, m1, m2 *tabs.Tab
+	ks        map[tabs.TabID]subagents.Key
+	toasts    []toast
+	w, h      int
+	req       *controlWorkerRequest
+	heights   map[int]int // the newest card's height, by how many are listed
 }
 
 func newOverlayRig(t *testing.T, mode string) *overlayRig {
@@ -318,6 +318,43 @@ func (g *overlayRig) press(s overlayScene, h bannerHit) string {
 	return got
 }
 
+// cardHeight is the newest card's height at the rig's width, measured in a
+// window tall enough for it; 0 in one too narrow for cards.
+func (g *overlayRig) cardHeight(n int) int {
+	if h, ok := g.heights[n]; ok {
+		return h
+	}
+	hgt := g.h
+	g.h = 720
+	g.set(overlayScene{cards: n})
+	h := 0
+	if len(g.win.ui.toastHits) > 0 {
+		h = g.win.ui.toastHits[0].rect.Dy()
+	}
+	g.h = hgt
+	if g.heights == nil {
+		g.heights = map[int]int{}
+	}
+	g.heights[n] = h
+	return h
+}
+
+// roomFor is whether a card h high fits in the sheet clear of the decision and
+// the find bar: under the strip, over the status bar, the panel's content
+// included.
+func (g *overlayRig) roomFor(h int, decision, bar image.Rectangle) bool {
+	top, end := g.win.strip.rect.Max.Y, g.h-statusDp-cardMarginDp
+	if !decision.Empty() {
+		top = max(top, decision.Max.Y)
+	}
+	if bar.Empty() {
+		return end-(top+8) >= h
+	}
+	above := bar.Min.Y - 8 - (top + 8)
+	below := end - (max(top, bar.Max.Y-6) + 8)
+	return max(above, below) >= h
+}
+
 func (g *overlayRig) check(p *problems, s overlayScene, at string) {
 	win := g.win
 	sheet := image.Rect(0, 0, g.w, g.h-statusDp)
@@ -326,6 +363,12 @@ func (g *overlayRig) check(p *problems, s overlayScene, at string) {
 	var cards []image.Rectangle
 	for _, c := range win.ui.toastHits {
 		cards = append(cards, c.rect)
+	}
+	if s.cards > 0 && len(cards) == 0 {
+		// Measuring draws another scene, so set this one up again.
+		if h, ok := g.heights[s.cards]; ok && h > 0 && g.roomFor(h, body, bar) {
+			p.add(s.String()+": no card where one fits", "%s: %d high, decision %v, bar %v", at, h, body, bar)
+		}
 	}
 	var menu image.Rectangle
 	if win.stat.workers.open {
@@ -447,6 +490,9 @@ func TestOverlayPairs(t *testing.T) {
 		g := newOverlayRig(t, v.mode)
 		for _, h := range heights {
 			g.w, g.h = v.w, h
+			g.heights = nil
+			g.cardHeight(1)
+			g.cardHeight(3)
 			for _, s := range overlayPairs() {
 				g.set(s)
 				g.check(&p, s, fmt.Sprintf("%s %dx%d", v.mode, v.w, h))
@@ -488,5 +534,64 @@ func TestCardLeftOutReturns(t *testing.T) {
 	g.draw()
 	if len(g.win.ui.toastHits) != 1 {
 		t.Fatalf("%d cards once there is room", len(g.win.ui.toastHits))
+	}
+}
+
+// A member's find bar low in the window leaves room above it: the card goes
+// there when that holds it, and both it and the bar answer their own presses.
+func TestCardAroundMemberFind(t *testing.T) {
+	var p problems
+	s := overlayScene{panel: "member", find: "member", cards: 1}
+	widths := underRace([]int{480, 560, 800, 1000}, []int{800})
+	heights := underRace([]int{365, 370, 375, 380, 385, 390}, []int{370})
+	g := newOverlayRig(t, "full")
+	shown := 0
+	for _, w := range widths {
+		g.w = w
+		g.heights = nil
+		high := g.cardHeight(1)
+		for _, h := range heights {
+			g.h = h
+			g.set(s)
+			win := g.win
+			at, bar := fmt.Sprintf("%dx%d", w, h), win.find.hits.bar
+			if len(win.ui.toastHits) == 0 {
+				if high > 0 && g.roomFor(high, image.Rectangle{}, bar) {
+					p.add("no card where one fits", "%s: %d high, bar %v", at, high, bar)
+				}
+				continue
+			}
+			shown++
+			card := win.ui.toastHits[0]
+			if card.rect.Overlaps(bar) || !card.rect.In(image.Rect(0, 0, w, h-statusDp)) {
+				p.add("card over the bar or outside", "%s: %v, bar %v", at, card.rect, bar)
+			}
+			var open image.Rectangle
+			for _, x := range win.alerts.texts {
+				if x.s == "Open session" {
+					open = x.r
+				}
+			}
+			g.pointer(pointer.Press, open.Min.Add(open.Size().Div(2)))
+			if got := win.mgr.Active().ID; open.Empty() || got != card.id {
+				p.add("Open session not reached", "%s: %v, shown tab %d", at, open, got)
+			}
+			g.set(s)
+			card = win.ui.toastHits[0]
+			g.pointer(pointer.Press, card.closeRect.Min.Add(card.closeRect.Size().Div(2)))
+			if len(win.alerts.toasts) != 0 || win.mgr.Active().ID != g.a.ID {
+				p.add("close not reached", "%s: %v", at, card.closeRect)
+			}
+			g.set(s)
+			x := win.find.hits.close
+			g.pointer(pointer.Press, x.Min.Add(x.Size().Div(2)))
+			if win.find.open {
+				p.add("find close not reached", "%s: %v", at, x)
+			}
+		}
+	}
+	p.report(t)
+	if shown == 0 {
+		t.Fatal("no card was shown beside the member's find bar")
 	}
 }
