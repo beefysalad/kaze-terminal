@@ -134,13 +134,21 @@ func (win *window) buildWorkerPopover(gtx layout.Context) {
 	anchor := win.statusRect(grpWorkers)
 	x := max(edge, min(anchor.Max.X-w, gtx.Constraints.Max.X-w-edge))
 	bottom := anchor.Min.Y - gtx.Dp(8)
-	h := pad*2 + win.workerCount()*rowH + gtx.Dp(36)
+	n, stopH := win.workerCount(), gtx.Dp(36)
+	h, rows := pad*2+n*rowH+stopH, n
+	// A short window lists what fits and counts the rest, so Stop all
+	// workers stays in the window.
+	if room := bottom - gtx.Dp(8); h > room {
+		moreH := gtx.Dp(18)
+		rows = max((room-2*pad-stopH-moreH)/rowH, 1)
+		h = 2*pad + rows*rowH + moreH + stopH
+	}
 	s.box = image.Rect(x, max(gtx.Dp(8), bottom-h), x+w, bottom)
 	c.popSurface(gtx, s.box)
 	cl := clip.UniformRRect(s.box, gtx.Dp(popRadiusDp)).Push(ops)
 	y := s.box.Min.Y + pad
 	s.rows = s.rows[:0]
-	for _, in := range s.inputs {
+	for _, in := range s.inputs[:min(rows, len(s.inputs))] {
 		name := in.name
 		if name == "" {
 			name = "t" + strconv.Itoa(int(in.id))
@@ -157,6 +165,11 @@ func (win *window) buildWorkerPopover(gtx layout.Context) {
 		place(ops, call, image.Pt(rect.Min.X, y+sz.Y+gtx.Dp(3)))
 		s.rows = append(s.rows, workerPopoverRow{in.id, rect, shownName})
 		y += rowH
+	}
+	if rest := len(s.inputs) - rows; rest > 0 {
+		call, _ := c.fitSide(gtx, "+"+strconv.Itoa(rest)+" more", 11, w-2*pad, k.popMuted)
+		place(ops, call, image.Pt(x+pad, y))
+		y += gtx.Dp(18)
 	}
 	s.stop = image.Rect(x+pad, y, x+w-pad, y+gtx.Dp(32))
 	paint.FillShape(ops, k.raised, clip.UniformRRect(s.stop, gtx.Dp(10)).Op(ops))

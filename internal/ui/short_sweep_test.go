@@ -439,10 +439,20 @@ func TestShortWindowWorkersPopover(t *testing.T) {
 			break
 		}
 	}
-	if len(win.workers) < 4 {
+	// A second session's workers: more rows than a short window holds.
+	tab, err := win.mgr.NewOpts(tabs.StartOpts{Dir: win.opt.Dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	win.publishControl()
+	for range 4 {
+		if !win.applyWorker(ctl.Request{Op: "spawn", From: fmt.Sprintf("t%d", tab.ID), Agent: "claude", Task: "review"}).OK {
+			break
+		}
+	}
+	if len(win.workers) < 6 {
 		t.Fatalf("only %d workers", len(win.workers))
 	}
-	t.Logf("%d workers", len(win.workers))
 	var r input.Router
 	for _, hgt := range shortHeights {
 		for _, w := range shortWidths {
