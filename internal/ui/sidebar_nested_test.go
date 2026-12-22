@@ -22,7 +22,7 @@ func TestSidebarNestedOwnership(t *testing.T) {
 	}
 	rows := buildAgents(side).Rows
 	gtx := layout.Context{}
-	base := gtx.Dp(sideHeadH + sideAgentLabelH + sideAgentRowH + 6)
+	base := gtx.Dp(sideAgentHeadH + sideAgentLabelH + sideAgentRowH + sideAgentPad)
 	if agentsSpan(gtx, rows) <= base {
 		t.Fatal("agent height omits nested tray and document")
 	}

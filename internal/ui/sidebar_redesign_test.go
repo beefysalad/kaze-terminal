@@ -29,8 +29,8 @@ func TestSidebarRedesignNamePriority(t *testing.T) {
 }
 
 func TestSidebarLinesStayCalm(t *testing.T) {
-	if sideSpaceH != 34 || sideAgentRowH > 32 {
-		t.Fatalf("a space line is %ddp and an agent row %ddp tall, want 34 and at most 32", sideSpaceH, sideAgentRowH)
+	if sideSpaceH != 40 || sideAgentRowH != 34 {
+		t.Fatalf("a space line is %ddp and an agent row %ddp tall, want 40 and 34", sideSpaceH, sideAgentRowH)
 	}
 }
 

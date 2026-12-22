@@ -13,7 +13,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/widget"
 
 	kinput "github.com/beefysalad/kaze-terminal/internal/input"
@@ -227,7 +226,7 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 			room = r.Min.X
 		}
 		s.st.tipRoom = max(room, 1) // the tooltip stays inside the window
-		key := sideDrawKey{trayFolds: trayFoldKey(s.st.trayFolded), openAgent: s.st.openAgent, activeRepo: s.st.activeRepo, space: s.st.space, hoverSpace: s.st.hoverSpace, hoverBtn: s.st.hoverBtn, filterOpen: s.st.filterOpen, ages: agentAges(gtx.Now, m.Agents), size: r.Size(), metric: sg.Metric, locale: sg.Locale, shown: s.st.shown, doc: s.st.doc, hoverDoc: s.st.hoverDoc, hover: s.st.hover, scroll: s.st.scroll, settings: s.st.settings, settingsOn: s.st.settingsOn, right: s.st.right, tipRoom: s.st.tipRoom, mode: s.mode, docked: s.st.docked, theme: win.ui.th, shaper: win.ui.shaper, generation: s.cache.builds}
+		key := sideDrawKey{surf: win.ui.surf, trayFolds: trayFoldKey(s.st.trayFolded), openAgent: s.st.openAgent, activeRepo: s.st.activeRepo, space: s.st.space, hoverSpace: s.st.hoverSpace, hoverBtn: s.st.hoverBtn, filterOpen: s.st.filterOpen, ages: agentAges(gtx.Now, m.Agents), size: r.Size(), metric: sg.Metric, locale: sg.Locale, shown: s.st.shown, doc: s.st.doc, hoverDoc: s.st.hoverDoc, hover: s.st.hover, scroll: s.st.scroll, settings: s.st.settings, settingsOn: s.st.settingsOn, right: s.st.right, tipRoom: s.st.tipRoom, mode: s.mode, docked: s.st.docked, theme: win.ui.th, shaper: win.ui.shaper, generation: s.cache.builds}
 		if !s.cache.drawValid || s.cache.drawKey != key || s.reveal {
 			s.cache.ops.Reset()
 			cg := sg
@@ -591,21 +590,19 @@ func revealScroll(gtx layout.Context, m sideModel, st sideState, h sideHits) (in
 		y += spaceSpan(gtx, s)
 	}
 	if st.doc != 0 && !found {
-		total := y + agentsSpanState(gtx, m.Agents, st)
+		var total int
+		y, total = sideContent(gtx, m, st)
 		if total <= h.list.Dy() {
 			y = h.list.Dy() - agentsSpanState(gtx, m.Agents, st)
 		}
-		y += gtx.Dp(sideHeadH)
+		y += gtx.Dp(sideAgentHeadH)
 		last := agentGroup(-1)
 		for _, r := range m.Agents {
 			if !r.Worker && r.State != last {
 				last = r.State
 				y += gtx.Dp(sideAgentLabelH)
 			}
-			y += gtx.Dp(sideAgentRowH)
-			if workerAttention(r) {
-				y += gtx.Dp(16)
-			}
+			y += agentRowHeight(gtx, r)
 			if !st.trayFolded[r.ID] {
 				y += agentTrayHeight(gtx, r)
 			}
@@ -797,9 +794,10 @@ func (win *window) drawSideEditors(gtx layout.Context) {
 	s, c := &win.side, win.ui
 	if s.filtering && !s.hits.filter.Empty() {
 		r := s.hits.filter
-		cl := clip.Rect(r.Inset(1)).Push(gtx.Ops)
-		paint.FillShape(gtx.Ops, c.surf.Shell, clip.Rect(r).Op())
-		c.lineEditor(gtx, &s.ed, r, "Filter spaces and agents…", c.th.Muted, gtx.Dp(8))
+		// The focus ring, then the field's text clipped inside it.
+		outlined(gtx, r, gtx.Dp(sideRadius), c.surf.Sheet, c.th.Accent)
+		cl := clip.Rect(r.Inset(max(gtx.Dp(1), 1))).Push(gtx.Ops)
+		c.lineEditor(gtx, &s.ed, r, "Filter spaces and agents…", c.sideTheme().Muted, gtx.Dp(sidePad))
 		cl.Pop()
 	}
 }

@@ -46,7 +46,7 @@ func (c *chrome) workerMark(gtx layout.Context, r image.Rectangle, col color.NRG
 
 // workerBranch joins adjacent worker rows; the last sibling ends at its elbow.
 func (c *chrome) workerBranch(gtx layout.Context, x, top, bottom, mid, end int) {
-	col := c.sideTheme().Border
+	col := c.sideInk().line
 	paint.FillShape(gtx.Ops, col, clip.Rect(image.Rect(x, top, x+1, bottom+1)).Op())
 	paint.FillShape(gtx.Ops, col, clip.Rect(image.Rect(x, mid, end, mid+1)).Op())
 }

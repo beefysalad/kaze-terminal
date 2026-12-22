@@ -32,8 +32,9 @@ func TestRightSidebarRects(t *testing.T) {
 	}
 }
 
-// No line divides the sidebar from the sheet; the accent bar mirrors.
-func TestRightSidebarMirrorsAccentWithNoDivider(t *testing.T) {
+// No line divides the sidebar from the sheet, and the selected space has no
+// accent bar on either side.
+func TestRightSidebarHasNoDividerOrAccent(t *testing.T) {
 	for _, right := range []bool{false, true} {
 		size := image.Pt(sidebarW, 400)
 		gtx := pageContext(size.X, size.Y)
@@ -58,12 +59,10 @@ func TestRightSidebarMirrorsAccentWithNoDivider(t *testing.T) {
 			t.Fatalf("right %v: the selected space has no rect", right)
 		}
 		mid := (row.Min.Y + row.Max.Y) / 2
-		on, off := image.Pt(row.Min.X, mid), image.Pt(row.Max.X-1, mid)
-		if right {
-			on, off = off, on
-		}
-		if !nearColor(img, on, th.Accent) || nearColor(img, off, th.Accent) {
-			t.Fatalf("right %v: accent at %v is %v, other side %v is %v", right, on, img.RGBAAt(on.X, on.Y), off, img.RGBAAt(off.X, off.Y))
+		for _, p := range []image.Point{{X: row.Min.X, Y: mid}, {X: row.Max.X - 1, Y: mid}} {
+			if nearColor(img, p, th.Accent) || !nearColor(img, p, c.surf.Side) {
+				t.Fatalf("right %v: the selected row at %v is %v, want the plain fill", right, p, img.RGBAAt(p.X, p.Y))
+			}
 		}
 	}
 }
