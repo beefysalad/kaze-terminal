@@ -8,7 +8,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
 	"github.com/beefysalad/kaze-terminal/internal/theme"
@@ -52,8 +51,7 @@ func (win *window) buildConsentBanner(gtx layout.Context, c *workerConsent, term
 	s := &win.consent
 	chrome, ops := win.ui, gtx.Ops
 	s.hits = s.hits[:0]
-	margin, pad, gap := gtx.Dp(8), gtx.Dp(12), gtx.Dp(8)
-	line, radius := max(gtx.Dp(1), 1), gtx.Dp(8)
+	margin, pad, gap := gtx.Dp(8), gtx.Dp(14), gtx.Dp(8)
 	r := image.Rect(termRect.Min.X+margin, termRect.Min.Y+margin, termRect.Max.X-margin, termRect.Min.Y+margin)
 	if r.Dx() <= 2*pad {
 		return
@@ -68,24 +66,22 @@ func (win *window) buildConsentBanner(gtx layout.Context, c *workerConsent, term
 	}
 	var lines []textLine
 	for _, str := range titleLines {
-		call, size := chrome.fitLabel(gtx, str, room, chrome.th.ToastTitle)
+		call, size := chrome.fitLabel(gtx, str, room, chrome.bars.popFG)
 		lines = append(lines, textLine{call, size})
 	}
-	task, ts := chrome.fitLabel(gtx, c.task, room, chrome.th.Muted)
+	task, ts := chrome.fitLabel(gtx, c.task, room, chrome.bars.popMuted)
 	lines = append(lines, textLine{task, ts})
-	question, qs := chrome.fitLabel(gtx, c.question, room, chrome.th.ToastTitle)
+	question, qs := chrome.fitLabel(gtx, c.question, room, chrome.bars.popFG)
 	lines = append(lines, textLine{question, qs})
 	y := r.Min.Y + pad
 	for _, l := range lines {
 		y += l.size.Y + gtx.Dp(4)
 	}
-	allow, as := chrome.label(gtx, c.allow, 12, chrome.th.ToastGo)
-	deny, ds := chrome.label(gtx, "Deny", 12, chrome.th.ToastGo)
-	buttonH := max(as.Y, ds.Y) + gtx.Dp(12)
+	allow, as := chrome.softButton(gtx, c.allow, chrome.bars.primary)
+	deny, ds := chrome.softButton(gtx, "Deny", chrome.bars.soft)
 	y += gap
-	r.Max.Y = y + buttonH + pad
-	paint.FillShape(ops, chrome.th.ToastLine, clip.UniformRRect(r, radius).Op(ops))
-	paint.FillShape(ops, chrome.th.ToastBG, clip.UniformRRect(r.Inset(line), max(radius-line, 0)).Op(ops))
+	r.Max.Y = y + max(as.Y, ds.Y) + pad
+	chrome.floatSurface(gtx, r, gtx.Dp(floatRadiusDp))
 	textClip := clip.Rect(r.Inset(pad)).Push(ops)
 	ty := r.Min.Y + pad
 	for _, l := range lines {
@@ -96,10 +92,8 @@ func (win *window) buildConsentBanner(gtx layout.Context, c *workerConsent, term
 	s.hits = append(s.hits, bannerHit{r, bannerBody})
 	x := r.Min.X + pad
 	for i, b := range []textLine{{allow, as}, {deny, ds}} {
-		br := image.Rect(x, y, x+b.size.X+2*pad, y+buttonH)
-		paint.FillShape(ops, chrome.th.ToastLine, clip.UniformRRect(br, radius/2).Op(ops))
-		paint.FillShape(ops, chrome.th.ToastBG, clip.UniformRRect(br.Inset(line), max(radius/2-line, 0)).Op(ops))
-		place(ops, b.call, image.Pt(br.Min.X+pad, br.Min.Y+(buttonH-b.size.Y)/2))
+		br := image.Rect(x, y, x+b.size.X, y+b.size.Y)
+		place(ops, b.call, br.Min)
 		kind := bannerRun
 		if i == 1 {
 			kind = bannerShell

@@ -15,8 +15,8 @@ func TestFindBarTopRight(t *testing.T) {
 	findKey(t, win, r)
 	gtx := pageContext(1000, 600)
 	bar, pane := win.find.hits.bar, win.find.pane
-	if pane.Empty() || bar.Max.X != pane.Max.X-gtx.Dp(18) || bar.Min.Y != pane.Min.Y+gtx.Dp(8) || bar.Dy() != gtx.Dp(34) {
-		t.Fatalf("bar %v in pane %v, want top right, 8 dp down, 18 dp in, 34 dp high", bar, pane)
+	if pane.Empty() || bar.Max.X != pane.Max.X-gtx.Dp(18) || bar.Min.Y != pane.Min.Y+gtx.Dp(8) || bar.Dy() != gtx.Dp(40) {
+		t.Fatalf("bar %v in pane %v, want top right, 8 dp down, 18 dp in, 40 dp high", bar, pane)
 	}
 	// A workspace banner on the shown session: the bar sits under it.
 	win.closeFind(false)

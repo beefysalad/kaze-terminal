@@ -7,8 +7,8 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
 	"github.com/beefysalad/kaze-terminal/internal/workspaces"
@@ -80,52 +80,55 @@ func (win *window) drawWsBanner(gtx layout.Context, t *tabs.Tab, termRect image.
 	}
 	win.wsr.hitTab = t.ID
 	c, ops := win.ui, gtx.Ops
-	margin, padX, padY, gap := gtx.Dp(8), gtx.Dp(12), gtx.Dp(6), gtx.Dp(8)
-	radius, line := gtx.Dp(8), max(gtx.Dp(1), 1)
+	margin, padX, padY, gap := gtx.Dp(8), gtx.Dp(14), gtx.Dp(10), gtx.Dp(8)
+	line := max(gtx.Dp(1), 1)
 
 	btns := bannerButtons(&m.run)
 	r := image.Rect(termRect.Min.X+margin, termRect.Min.Y+margin, termRect.Max.X-margin, termRect.Min.Y+margin)
 	btnsW := 0
 	type placed struct {
-		bannerButton
-		w, h int
+		kind bannerKind
+		call op.CallOp
+		size image.Point
 	}
 	var bs []placed
 	for _, b := range btns {
-		_, sz := c.label(gtx, b.text, 12, c.th.ToastGo)
-		bs = append(bs, placed{b, sz.X + 2*padX, sz.Y + 2*padY})
-		btnsW += sz.X + 2*padX + gap
+		ink := c.bars.soft
+		if b.kind == bannerRun {
+			ink = c.bars.primary // the one main action
+		}
+		call, sz := c.softButton(gtx, b.text, ink)
+		bs = append(bs, placed{b.kind, call, sz})
+		btnsW += sz.X + gap
 	}
 	room := r.Dx() - 2*padX - btnsW
-	headCol := c.th.ToastTitle
+	headCol := c.bars.popFG
 	if m.run.State == workspaces.Failed {
-		headCol = c.th.Needs
+		headCol = c.bars.popNeeds
 	}
 	head, headSz := c.fitLabel(gtx, bannerText(&m.run), room, headCol)
-	body, bodySz := c.fitLabel(gtx, m.run.Line, room, c.th.Muted)
-	r.Max.Y = r.Min.Y + headSz.Y + bodySz.Y + 2*padY + line
+	body, bodySz := c.fitLabel(gtx, m.run.Line, room, c.bars.popMuted)
+	r.Max.Y = r.Min.Y + max(headSz.Y+bodySz.Y+2*padY+line, gtx.Dp(btnHDp)+2*gtx.Dp(8))
 	if r.Dx() <= 0 {
 		return
 	}
 	win.wsr.rect = r
-	paint.FillShape(ops, c.th.ToastLine, clip.UniformRRect(r, radius).Op(ops))
-	paint.FillShape(ops, c.th.ToastBG, clip.UniformRRect(r.Inset(line), max(radius-line, 0)).Op(ops))
+	c.floatSurface(gtx, r, gtx.Dp(floatRadiusDp))
+	ty := r.Min.Y + (r.Dy()-headSz.Y-bodySz.Y-line)/2
 	text := clip.Rect(image.Rect(r.Min.X+padX, r.Min.Y, r.Min.X+padX+max(room, 0), r.Max.Y)).Push(ops)
-	place(ops, head, image.Pt(r.Min.X+padX, r.Min.Y+padY))
-	place(ops, body, image.Pt(r.Min.X+padX, r.Min.Y+padY+headSz.Y+line))
+	place(ops, head, image.Pt(r.Min.X+padX, ty))
+	place(ops, body, image.Pt(r.Min.X+padX, ty+headSz.Y+line))
 	text.Pop()
 	win.wsr.hits = append(win.wsr.hits, bannerHit{rect: r, kind: bannerBody})
 
-	x := r.Max.X - padX
+	x := r.Max.X - gtx.Dp(10)
 	for i := len(bs) - 1; i >= 0; i-- {
 		b := bs[i]
-		br := image.Rect(x-b.w, r.Min.Y+(r.Dy()-b.h)/2, x, r.Min.Y+(r.Dy()-b.h)/2+b.h)
-		paint.FillShape(ops, c.th.ToastLine, clip.UniformRRect(br, radius/2).Op(ops))
-		paint.FillShape(ops, c.th.ToastBG, clip.UniformRRect(br.Inset(line), max(radius/2-line, 0)).Op(ops))
-		call, sz := c.label(gtx, b.text, 12, c.th.ToastGo)
-		place(ops, call, image.Pt(br.Min.X+(br.Dx()-sz.X)/2, br.Min.Y+(br.Dy()-sz.Y)/2))
+		y := r.Min.Y + (r.Dy()-b.size.Y)/2
+		br := image.Rect(x-b.size.X, y, x, y+b.size.Y)
+		place(ops, b.call, br.Min)
 		win.wsr.hits = append(win.wsr.hits, bannerHit{rect: br, kind: b.kind})
-		x -= b.w + gap
+		x -= b.size.X + gap
 	}
 	// Above the terminal's own area, so a click here never reaches the shell.
 	area := clip.Rect(r).Push(ops)
