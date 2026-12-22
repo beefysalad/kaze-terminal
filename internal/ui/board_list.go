@@ -103,6 +103,11 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 	}
 	y += ts.Y + dp(14)
 
+	// Tools and the hint are recorded: a short window scrolls them with the
+	// list, under the title line, which stays.
+	pinned := y
+	tools := op.Record(ops)
+
 	// Tools: the segments, the search field and the session token.
 	fh := dp(boardFieldDp)
 	sx := x0
@@ -227,27 +232,90 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 		y = b.setup.Max.Y + dp(12)
 	}
 
-	// Body: the cards, scrolled.
-	body := image.Rect(r.Min.X, y, r.Max.X, r.Max.Y)
-	bc := clip.Rect(body).Push(ops)
-	defer bc.Pop()
-	if len(v.needs) == 0 && len(v.cards) == 0 {
-		b.scroll = 0
-		head, line := "No agents match", "Try another filter, or clear the search."
+	call := tools.Stop()
+
+	// Where the first thing below the header ends: a row, or the empty
+	// message. A window too short for it is short of that much, and there the
+	// header scrolls with the list, resting with that much scrolled off.
+	empty := len(v.needs) == 0 && len(v.cards) == 0
+	var head, line string
+	var hc, lc op.CallOp
+	var hs, ls image.Point
+	msg, firstEnd := dp(56), 0
+	if empty {
+		head, line = "No agents match", "Try another filter, or clear the search."
 		if v.agents == 0 {
 			head, line = "No subagents yet", "They show here when Claude Code or Codex starts helpers."
 		}
+		hc, hs = c.labelW(gtx, head, 14, pg.text, font.SemiBold)
+		lc, ls = c.fitSans(gtx, line, 13, r.Dx()-2*dp(24), pg.muted, font.Normal)
+		if y+msg+hs.Y+dp(4)+ls.Y > r.Max.Y {
+			msg = dp(12)
+		}
+		firstEnd = y + msg + hs.Y
+	} else {
+		firstEnd = y + dp(2) + win.boardHeadH(gtx, len(v.needs) > 0) + dp(boardRowDp)
+	}
+	rest := max(firstEnd-r.Max.Y, 0)
+	show := b.showSearch || b.searching && !b.wasSearching
+	b.showSearch, b.wasSearching = false, b.searching
+
+	// off is how far the list is scrolled; b.scroll counts from the rest.
+	off, headOff, view := b.scroll, 0, r
+	if rest > 0 {
+		off = max(rest+b.scroll, 0)
+		if show { // the search field has just taken the keyboard, or changed
+			off = min(off, max(b.search.Min.Y-dp(4)-pinned, 0))
+			b.scroll = off - rest
+		}
+		headOff = off
+		view = image.Rect(r.Min.X, min(pinned, r.Max.Y), r.Max.X, r.Max.Y)
+	}
+	hcl := clip.Rect(view).Push(ops)
+	shift := op.Offset(image.Pt(0, -headOff)).Push(ops)
+	call.Add(ops)
+	shift.Pop()
+	hcl.Pop()
+	if rest > 0 { // the controls take clicks only where they show
+		at := func(q image.Rectangle) image.Rectangle { return q.Sub(image.Pt(0, headOff)).Intersect(view) }
+		b.search, b.token, b.setup = at(b.search), at(b.token), at(b.setup)
+		for i := range b.seg {
+			b.seg[i] = at(b.seg[i])
+		}
+	}
+
+	// Body: the cards, scrolled. It is empty, never reversed, when the header
+	// takes all the room.
+	top := y - headOff
+	if rest > 0 {
+		top = max(top, pinned)
+	}
+	body := image.Rect(r.Min.X, min(top, r.Max.Y), r.Max.X, r.Max.Y)
+	bcl := clip.Rect(body).Push(ops)
+	defer bcl.Pop()
+	// clamp keeps the scroll between the header's top and the content's end.
+	clamp := func(end int) {
+		before := b.scroll
+		b.scroll = min(max(b.scroll, -rest), max(-rest, end-r.Max.Y-rest))
+		if b.scroll != before {
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	if empty {
 		rec(head)
 		rec(line)
-		hc, hs := c.labelW(gtx, head, 14, pg.text, font.SemiBold)
-		lc, ls := c.fitSans(gtx, line, 13, body.Dx()-2*dp(24), pg.muted, font.Normal)
-		cy := body.Min.Y + dp(56)
+		cy := y + msg - off
 		place(ops, hc, image.Pt(body.Min.X+(body.Dx()-hs.X)/2, cy))
 		place(ops, lc, image.Pt(body.Min.X+(body.Dx()-ls.X)/2, cy+hs.Y+dp(4)))
+		if rest == 0 {
+			b.scroll = 0
+		} else {
+			clamp(y + msg + hs.Y + dp(4) + ls.Y + dp(12))
+		}
 		return
 	}
 	cx0, cx1 := r.Min.X+dp(16), r.Max.X-dp(16)
-	cy := y + dp(2) - b.scroll
+	cy := y + dp(2) - off
 	b.selY = [2]int{}
 	if len(v.needs) > 0 {
 		cy = win.drawBoardCard(gtx, cx0, cx1, cy, body, nil, v.needs, ink) + dp(12)
@@ -256,24 +324,36 @@ func (win *window) drawBoardList(gtx layout.Context, r image.Rectangle, v *board
 		g := &v.cards[i]
 		cy = win.drawBoardCard(gtx, cx0, cx1, cy, body, g, g.rows, ink) + dp(12)
 	}
-	before := b.scroll
 	if b.reveal {
 		// The keys moved the selection: bring its row into view on the next frame.
 		b.reveal = false
 		if s := b.selY; s != [2]int{} {
+			seen := body
+			if rest > 0 {
+				seen = view // the header scrolls away too
+			}
 			switch {
-			case s[0] < body.Min.Y:
-				b.scroll -= body.Min.Y - s[0]
-			case s[1] > body.Max.Y:
-				b.scroll += s[1] - body.Max.Y
+			case s[0] < seen.Min.Y:
+				b.scroll -= seen.Min.Y - s[0]
+				gtx.Execute(op.InvalidateCmd{})
+			case s[1] > seen.Max.Y:
+				b.scroll += s[1] - seen.Max.Y
+				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
 	}
-	end = cy - dp(12) + dp(24) + before
-	b.scroll = min(max(b.scroll, 0), max(0, end-body.Max.Y))
-	if b.scroll != before {
-		gtx.Execute(op.InvalidateCmd{})
+	clamp(cy - dp(12) + dp(24) + off)
+}
+
+// boardHeadH is a card's height above its first row: the head line and, on a
+// session's card, the meter.
+func (win *window) boardHeadH(gtx layout.Context, needs bool) int {
+	_, lh := win.ui.labelW(gtx, "Ag", 12.5, win.ui.th.ActiveFG, font.SemiBold)
+	h := gtx.Dp(10) + lh.Y + gtx.Dp(8)
+	if !needs {
+		h += gtx.Dp(3) + gtx.Dp(6)
 	}
+	return h
 }
 
 // drawBoardCard draws one card from y between x0 and x1: the Needs you card
@@ -287,10 +367,9 @@ func (win *window) drawBoardCard(gtx layout.Context, x0, x1, y int, body image.R
 		pal, fill, sel, hover = ink.onNeeds, ink.needsBG, ink.needsRaised, ink.needsHover
 	}
 	_, lh := c.labelW(gtx, "Ag", 12.5, pal.text, font.SemiBold)
-	headH := dp(10) + lh.Y + dp(8)
-	meterH := 0
+	headH, meterH := win.boardHeadH(gtx, true), 0
 	if !needs {
-		meterH = dp(3) + dp(6)
+		meterH = win.boardHeadH(gtx, false) - headH
 	}
 	foldH, unfolded := 0, false
 	if !needs && b.filter != boardDone && g.done > 0 {

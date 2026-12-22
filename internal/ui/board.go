@@ -39,9 +39,12 @@ type boardState struct {
 	rows     []boardRowHit
 	cardHits []boardCardHit
 	texts    []string // drawn text, for tests
-	scroll   int
-	missing  bool // the subagent hooks are not all set up
-	tag      int
+	scroll   int      // from where the list rests: its top, or in a short window past some header
+	// showSearch brings the search field into view on the next draw, as does
+	// its taking the keyboard; wasSearching is searching as last drawn.
+	showSearch, wasSearching bool
+	missing                  bool // the subagent hooks are not all set up
+	tag                      int
 
 	filter    boardFilter
 	ed        widget.Editor // the search field
@@ -345,7 +348,7 @@ func (win *window) boardSearchEvents(gtx layout.Context) {
 		switch ev.(type) {
 		case widget.ChangeEvent:
 			win.ui.fit(b.ed.Text()) // loads a fallback font for any rune the bundled ones lack
-			b.scroll = 0
+			b.scroll, b.showSearch = 0, true
 			win.invalidate()
 		case widget.SubmitEvent:
 			b.searching = false
