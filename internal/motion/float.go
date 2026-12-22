@@ -33,8 +33,8 @@ func (r *run) at(now time.Time) (float32, bool) {
 	return Ease(float32(float64(r.elapsed) / float64(r.span))), true
 }
 
-// Float glides a number towards its target. The zero value has no target yet.
-type Float struct {
+// number glides towards its target. The zero value has no target yet.
+type number struct {
 	from, to float32
 	set      bool
 	run      run
@@ -43,7 +43,7 @@ type Float struct {
 // Set aims at v, gliding over d from wherever the value is at now. The first
 // target and any d of zero or less snap; the current target again changes
 // nothing; NaN and infinities are ignored.
-func (f *Float) Set(v float32, now time.Time, d time.Duration) {
+func (f *number) Set(v float32, now time.Time, d time.Duration) {
 	if !finite(v) {
 		return
 	}
@@ -63,14 +63,14 @@ func (f *Float) Set(v float32, now time.Time, d time.Duration) {
 }
 
 // Snap puts the value on v at once.
-func (f *Float) Snap(v float32) {
+func (f *number) Snap(v float32) {
 	if finite(v) {
-		*f = Float{from: v, to: v, set: true}
+		*f = number{from: v, to: v, set: true}
 	}
 }
 
 // Value is the number at now, and whether another frame is needed.
-func (f *Float) Value(now time.Time) (float32, bool) {
+func (f *number) Value(now time.Time) (float32, bool) {
 	p, running := f.run.at(now)
 	if !running {
 		return f.to, false

@@ -290,13 +290,16 @@ func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 	for i := len(a.toasts) - 1; i >= 0; i-- { // newest first, lowest
 		t := &a.toasts[i]
 		fx := a.fadeOf(t.Tab, t.Run)
+		hits := len(c.toastHits)
 		h := win.drawCard(fx.fade.record(gtx), t, image.Rect(area.Max.X-margin-w, top, area.Max.X-margin, bottom), ink, caps, i == len(a.toasts)-1)
 		fx.fade.keep()
 		if h == 0 {
 			break // no room: the older cards are left out
 		}
 		fx.drawn = true
-		win.motion.paint(gtx, &fx.fade, true)
+		if win.motion.paint(gtx, &fx.fade, true) <= 0 {
+			c.toastHits = c.toastHits[:hits] // not on screen yet, so not clickable
+		}
 		bottom -= h + gap
 	}
 }
@@ -324,9 +327,7 @@ func (win *window) drawLeavingCards(gtx layout.Context) {
 		if slices.ContainsFunc(a.toasts, func(t toast) bool { return t.Tab == f.tab && t.Run == f.run }) {
 			return true
 		}
-		win.motion.paint(gtx, &f.fade, false)
-		a, _ := f.fade.p.Value(win.motion.now)
-		return a <= 0
+		return win.motion.paint(gtx, &f.fade, false) <= 0
 	})
 }
 

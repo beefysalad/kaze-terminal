@@ -10,7 +10,7 @@ var t0 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 const ms = time.Millisecond
 
-func want(t *testing.T, f *Float, at time.Duration, v float32, running bool) {
+func want(t *testing.T, f *number, at time.Duration, v float32, running bool) {
 	t.Helper()
 	got, r := f.Value(t0.Add(at))
 	if math.Abs(float64(got-v)) > 1e-4 || r != running {
@@ -19,14 +19,14 @@ func want(t *testing.T, f *Float, at time.Duration, v float32, running bool) {
 }
 
 func TestFloatFirstTargetSnaps(t *testing.T) {
-	var f Float
+	var f number
 	want(t, &f, 0, 0, false)
 	f.Set(40, t0, Glide)
 	want(t, &f, 0, 40, false)
 }
 
 func TestFloatGlides(t *testing.T) {
-	var f Float
+	var f number
 	f.Set(0, t0, Glide)
 	f.Set(100, t0, Glide)
 	want(t, &f, 0, 0, true)
@@ -41,7 +41,7 @@ func TestFloatGlides(t *testing.T) {
 }
 
 func TestFloatRetargetsFromWhereItIs(t *testing.T) {
-	var f Float
+	var f number
 	f.Set(0, t0, Glide)
 	f.Set(100, t0, Glide)
 	mid := 100 * Ease(.25)
@@ -52,7 +52,7 @@ func TestFloatRetargetsFromWhereItIs(t *testing.T) {
 }
 
 func TestFloatSnapAndOff(t *testing.T) {
-	var f Float
+	var f number
 	f.Snap(5)
 	want(t, &f, 0, 5, false)
 	f.Set(10, t0, Glide) // a snapped value has been set, so this glides
@@ -69,7 +69,7 @@ func TestFloatSnapAndOff(t *testing.T) {
 }
 
 func TestFloatOddClocks(t *testing.T) {
-	var f Float
+	var f number
 	f.Set(0, t0, Glide)
 	f.Set(100, t0, Glide)
 	for range 1000 { // standing still
@@ -81,7 +81,7 @@ func TestFloatOddClocks(t *testing.T) {
 	want(t, &f, 100*365*24*time.Hour, 100, false)
 	want(t, &f, 0, 100, false) // finished stays finished
 
-	var far Float
+	var far number
 	far.Snap(0)
 	far.Set(1, t0, Glide)
 	far.Value(t0.Add(ms))
@@ -91,7 +91,7 @@ func TestFloatOddClocks(t *testing.T) {
 }
 
 func TestFloatIgnoresNonFiniteAndNeverOvershoots(t *testing.T) {
-	var f Float
+	var f number
 	f.Set(float32(math.NaN()), t0, Glide)
 	f.Set(-math.MaxFloat32, t0, Glide) // still the first real target: snaps
 	want(t, &f, 0, -math.MaxFloat32, false)

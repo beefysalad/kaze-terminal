@@ -8,8 +8,8 @@ import (
 
 func TestDurations(t *testing.T) {
 	ms := time.Millisecond
-	if Glide != 240*ms || FadeIn != 180*ms || FadeOut != 110*ms || Slide != 200*ms {
-		t.Fatal(Glide, FadeIn, FadeOut, Slide)
+	if Glide != 240*ms || FadeIn != 180*ms || FadeOut != 110*ms {
+		t.Fatal(Glide, FadeIn, FadeOut)
 	}
 }
 

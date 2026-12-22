@@ -96,6 +96,7 @@ func TestSettingsSheetDrawsTheRendererAndResizesTabs(t *testing.T) {
 func TestToastsStayOffTheConfirmDialog(t *testing.T) {
 	f := newClaudeFixture(t, "", true)
 	win := claudeWindow(t, f, 800, 600)
+	win.opt.Config.Motion = "off" // a fading card takes no clicks on its first frame
 	target := win.mgr.Tabs()[1].ID
 	win.alerts.apply(notify.Msg{Tab: int(target), Kind: notify.KindNeeds}, win.mgr.Active().ID, false, only(2), t0)
 	var r input.Router

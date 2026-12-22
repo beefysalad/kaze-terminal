@@ -4,7 +4,7 @@ import "time"
 
 // Presence fades a surface in and out. The zero value is hidden, so the first
 // showing fades.
-type Presence struct{ f Float }
+type Presence struct{ f number }
 
 // Set shows or hides the surface, fading over in or out from the alpha it has
 // at now. A duration of zero or less changes it at once.

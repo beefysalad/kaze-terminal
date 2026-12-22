@@ -22,7 +22,6 @@ const motionEvery = 16 * time.Millisecond
 // animates, the settings sheet included, goes through it:
 //
 //	at := win.motion.glide(&g, target, key, sig)  // a selection fill
-//	v := win.motion.value(&f, target)             // a number, such as a knob
 //	a := win.motion.fade(&s.fade, shown)          // a surface's alpha (a fader)
 //	d := win.motion.dur(motion.FadeIn)            // for a motion.Presence
 //	win.motion.more(running)                      // of your own transition
@@ -69,14 +68,6 @@ func (m *motionGate) end(gtx layout.Context) {
 	if m.running {
 		gtx.Execute(op.InvalidateCmd{At: m.now.Add(motionEvery)})
 	}
-}
-
-// value glides f towards target and returns where it is now.
-func (m *motionGate) value(f *motion.Float, target float32) float32 {
-	f.Set(target, m.now, m.dur(motion.Glide))
-	v, running := f.Value(m.now)
-	m.more(running)
-	return v
 }
 
 // glider is one selection fill. The zero value is ready.
@@ -152,21 +143,23 @@ func (m *motionGate) fade(f *fader, shown bool) float32 {
 	return a
 }
 
-// paint fades f and draws its picture, rising into place as it arrives.
-func (m *motionGate) paint(gtx layout.Context, f *fader, shown bool) {
+// paint fades f and draws its picture, rising into place as it arrives, and
+// returns the alpha it was drawn at.
+func (m *motionGate) paint(gtx layout.Context, f *fader, shown bool) float32 {
 	a := m.fade(f, shown)
 	if a <= 0 || !f.kept {
-		return
+		return 0
 	}
 	if a >= 1 {
 		f.call.Add(gtx.Ops)
-		return
+		return a
 	}
 	o := paint.PushOpacity(gtx.Ops, a)
 	t := op.Offset(image.Pt(0, rise(gtx, a))).Push(gtx.Ops)
 	f.call.Add(gtx.Ops)
 	t.Pop()
 	o.Pop()
+	return a
 }
 
 // rise is how far below its place a surface at alpha a is painted.

@@ -11,7 +11,6 @@ const (
 	Glide   = 240 * time.Millisecond // selection fills, knobs, segmented cells
 	FadeIn  = 180 * time.Millisecond // a surface appearing
 	FadeOut = 110 * time.Millisecond // a surface leaving
-	Slide   = 200 * time.Millisecond // content sliding
 )
 
 // Ease is CSS cubic-bezier(.22,1,.36,1), clamped to 0..1.

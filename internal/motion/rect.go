@@ -13,7 +13,8 @@ type Rect struct {
 	run      run
 }
 
-// Set aims at to, with the same rules as Float.Set.
+// Set aims at to, gliding over d from wherever the rectangle is at now. The first
+// target and any d of zero or less snap; the current target again changes nothing.
 func (r *Rect) Set(to image.Rectangle, now time.Time, d time.Duration) {
 	if !r.set || d <= 0 {
 		r.Snap(to)

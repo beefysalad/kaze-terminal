@@ -440,6 +440,7 @@ func toastArea(w, h, statusH int) image.Rectangle {
 // Cards sit over the terminal, right of the sidebar, never over it.
 func TestCardsStayRightOfTheSidebar(t *testing.T) {
 	win, _ := sideWindow(t, true)
+	win.opt.Config.Motion = "off" // a fading card takes no clicks on its first frame
 	a := openIn(t, win, "")
 	b := openIn(t, win, "")
 	c := openIn(t, win, "")

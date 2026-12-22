@@ -8,7 +8,7 @@ import (
 
 func TestNoAllocations(t *testing.T) {
 	var (
-		f Float
+		f number
 		r Rect
 		p Presence
 		i int

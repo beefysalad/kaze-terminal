@@ -19,7 +19,7 @@ func TestPresenceFadesInAndOut(t *testing.T) {
 	wantAlpha(t, &p, 0, 0, false)
 	p.Set(false, t0, FadeIn, FadeOut)
 	wantAlpha(t, &p, 0, 0, false)
-	// Unlike a Float, the first showing fades: the zero value is hidden.
+	// Unlike a bare number, the first showing fades: the zero value is hidden.
 	var q Presence
 	q.Set(true, t0, FadeIn, FadeOut)
 	wantAlpha(t, &q, 0, 0, true)

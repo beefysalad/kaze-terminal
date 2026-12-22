@@ -159,14 +159,17 @@ func TestAlertCardsFadeInAndOut(t *testing.T) {
 	bare := m.shot(t)
 	m.alert(b)
 	m.frame(t, time.Second)
-	if len(m.win.ui.toastHits) != 1 || !m.win.motion.running {
-		t.Fatalf("hits %v running %v: the card takes clicks at once and fades", m.win.ui.toastHits, m.win.motion.running)
+	if len(m.win.ui.toastHits) != 0 || !m.win.motion.running {
+		t.Fatalf("hits %v running %v: an unpainted card takes no clicks, and fades", m.win.ui.toastHits, m.win.motion.running)
 	}
-	hit := m.win.ui.toastHits[0]
-	p := image.Pt(hit.rect.Min.X+8, hit.rect.Max.Y-24)
 	first := m.shot(t)
 	m.frame(t, 40*ms)
 	mid := m.shot(t)
+	if len(m.win.ui.toastHits) != 1 {
+		t.Fatalf("hits %v: a painted card takes clicks before it has arrived", m.win.ui.toastHits)
+	}
+	hit := m.win.ui.toastHits[0]
+	p := image.Pt(hit.rect.Min.X+8, hit.rect.Max.Y-24)
 	m.settle(t)
 	full := m.shot(t)
 	if first.RGBAAt(p.X, p.Y) != bare.RGBAAt(p.X, p.Y) || !between(mid.RGBAAt(p.X, p.Y), bare.RGBAAt(p.X, p.Y), full.RGBAAt(p.X, p.Y)) {
