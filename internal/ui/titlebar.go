@@ -71,7 +71,7 @@ func actionFor(c captionButton, maximized bool) system.Action {
 
 // titleDims are the shared title bar's fixed sizes, in px.
 type titleDims struct {
-	BarH, Btn, BtnH, CapW, Mark int // bar height, icon button width and height, caption button width, K mark box
+	BarH, Btn, BtnH, CapW, Mark int // bar height, icon button width and height, caption button width, logo mark box
 	Pad, LeadPad, Gap           int // outer padding, padding inside the lead strip, gap between parts
 	SearchMin, SearchMax        int
 	SearchH, KeyPad             int // search field height; padding around the key cap text

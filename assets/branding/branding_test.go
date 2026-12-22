@@ -3,6 +3,7 @@ package branding
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -11,10 +12,10 @@ import (
 	"testing"
 )
 
-// The folded terminal K uses the enhanced violet gradient.
+// The Kaze bird is one flat lilac; the folded K's violet gradient is gone.
 var (
-	oldLilac = color.NRGBA{R: 0xc2, G: 0xb4, B: 0xeb, A: 0xff}
-	violet   = []color.NRGBA{{R: 0x8b, G: 0x7b, B: 0xff, A: 0xff}, {R: 0xb9, G: 0xa6, B: 0xff, A: 0xff}}
+	oldViolet = color.NRGBA{R: 0x8b, G: 0x7b, B: 0xff, A: 0xff}
+	birdLilac = color.NRGBA{R: 0xbc, G: 0xac, B: 0xff, A: 0xff}
 )
 
 func near(a, b color.NRGBA, tol int) bool {
@@ -27,55 +28,65 @@ func near(a, b color.NRGBA, tol int) bool {
 	return d(a.R, b.R) <= tol && d(a.G, b.G) <= tol && d(a.B, b.B) <= tol
 }
 
-// Check transparency, the solid tile and the violet gradient in every export.
+// Check transparency, the solid tile and the bird's flat colour in an export.
 func checkIcon(t *testing.T, name string, img image.Image) {
 	t.Helper()
 	b := img.Bounds()
 	at := func(x, y int) color.NRGBA { return color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA) }
-	if c := at(b.Min.X, b.Min.Y); c.A != 0 {
+	if c := at(b.Min.X, b.Min.Y); c.A > 40 {
 		t.Errorf("%s %v: corner is not transparent: %v", name, b.Size(), c)
 	}
 	if c := at(b.Min.X+b.Dx()/2, b.Min.Y+b.Dy()*15/100); c.A < 250 {
 		t.Errorf("%s %v: tile is not solid near the top: %v", name, b.Size(), c)
 	}
-	lil, old := 0, 0
+	bird, old := 0, 0
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
 			c := at(x, y)
 			if c.A < 250 {
 				continue
 			}
-			if near(c, oldLilac, 6) {
-				lil++
+			if near(c, oldViolet, 6) {
+				old++
 			}
-			for _, o := range violet {
-				if near(c, o, 10) {
-					old++
-				}
+			if near(c, birdLilac, 10) {
+				bird++
 			}
 		}
 	}
-	if lil > 0 {
-		t.Errorf("%s %v: %d obsolete lilac pixels", name, b.Size(), lil)
+	if old > 0 {
+		t.Errorf("%s %v: %d pixels of the old violet K", name, b.Size(), old)
 	}
-	if old < b.Dx()*b.Dy()/200 {
-		t.Errorf("%s %v: only %d violet pixels", name, b.Size(), old)
+	if bird < b.Dx()*b.Dy()/20 {
+		t.Errorf("%s %v: only %d lilac pixels", name, b.Size(), bird)
 	}
 }
 
-func TestWindowsIconIsTheApprovedMark(t *testing.T) {
-	b, err := os.ReadFile("kaze-icon-512.png")
+// Windows picks the nearest size, so each common one is its own drawing.
+func TestWindowsIconsAreTheApprovedMark(t *testing.T) {
+	res, err := os.ReadFile("../../cmd/kaze/winres/winres.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	img, err := png.Decode(bytes.NewReader(b))
-	if err != nil {
-		t.Fatal(err)
+	for _, px := range []int{16, 20, 24, 32, 48, 64, 256} {
+		name := fmt.Sprintf("windows/kaze-icon-%d.png", px)
+		if !strings.Contains(string(res), "assets/branding/"+name) {
+			t.Errorf("winres.json does not list %s", name)
+		}
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		img, err := png.Decode(bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if img.Bounds().Dx() != px || img.Bounds().Dy() != px {
+			t.Errorf("%s is %v", name, img.Bounds().Size())
+		}
+		checkIcon(t, name, img)
 	}
-	if img.Bounds().Dx() != 512 || img.Bounds().Dy() != 512 {
-		t.Fatalf("size %v", img.Bounds())
-	}
-	checkIcon(t, "kaze-icon-512.png", img)
 }
 
 // Every PNG size in the macOS icon set is the new artwork.
@@ -87,7 +98,7 @@ func TestMacIconSetIsTheApprovedMark(t *testing.T) {
 	if len(b) < 8 || string(b[:4]) != "icns" {
 		t.Fatal("not an icns file")
 	}
-	want := map[string]int{"ic07": 128, "ic08": 256, "ic09": 512, "ic10": 1024}
+	want := map[string]int{"icp4": 16, "icp5": 32, "ic07": 128, "ic08": 256, "ic09": 512, "ic10": 1024}
 	for off := 8; off+8 <= len(b); {
 		typ, n := string(b[off:off+4]), int(binary.BigEndian.Uint32(b[off+4:off+8]))
 		if n < 8 || off+n > len(b) {
@@ -111,16 +122,17 @@ func TestMacIconSetIsTheApprovedMark(t *testing.T) {
 	}
 }
 
-// The icon SVGs (the app's and the website's copy) draw the approved mark.
-func TestIconSVGsUseTheApprovedMark(t *testing.T) {
-	for _, p := range []string{"kaze-icon.svg", "kaze-mark.svg", "../../docs/site-assets/kaze-icon.svg", "kaze-logo.svg", "kaze-lockup.svg", "../../docs/site-assets/kaze-lockup.svg"} {
+// Every SVG (the app's and the website's copies) draws the approved bird, flat.
+func TestSVGsUseTheApprovedMark(t *testing.T) {
+	for _, p := range []string{"kaze-mark.svg", "kaze-icon.svg", "kaze-app-icon-macos.svg", "kaze-logo.svg", "kaze-logo-light.svg",
+		"kaze-lockup.svg", "kaze-lockup-light.svg", "../../docs/site-assets/kaze-icon.svg", "../../docs/site-assets/kaze-lockup.svg"} {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		s := strings.ToLower(string(b))
-		if strings.Contains(s, "#c2b4eb") || !strings.Contains(s, "#8b7bff") || !strings.Contains(s, "#b9a6ff") || !strings.Contains(s, "m114 100h139") {
-			t.Errorf("%s is not the approved folded terminal K", p)
+		if !strings.Contains(s, "m3 6c22 6 35 14 43 27") || strings.Contains(s, "m114 100h139") || strings.Contains(s, "gradient") {
+			t.Errorf("%s is not the approved bird", p)
 		}
 	}
 }

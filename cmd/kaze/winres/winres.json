@@ -1,7 +1,15 @@
 {
   "RT_GROUP_ICON": {
     "#1": {
-      "0000": "../../../assets/branding/kaze-icon-512.png"
+      "0000": [
+        "../../../assets/branding/windows/kaze-icon-256.png",
+        "../../../assets/branding/windows/kaze-icon-64.png",
+        "../../../assets/branding/windows/kaze-icon-48.png",
+        "../../../assets/branding/windows/kaze-icon-32.png",
+        "../../../assets/branding/windows/kaze-icon-24.png",
+        "../../../assets/branding/windows/kaze-icon-20.png",
+        "../../../assets/branding/windows/kaze-icon-16.png"
+      ]
     }
   },
   "RT_VERSION": {

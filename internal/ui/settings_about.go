@@ -27,20 +27,17 @@ const (
 	aboutMeaning = "Kaze means “wind”."
 )
 
-// The canonical violet gradient, with a deeper variant for light pages.
+// The bird's flat lilac, with a deeper one for light pages.
 var (
-	aboutMarkDarkEnd  = color.NRGBA{R: 0x8b, G: 0x7b, B: 0xff, A: 0xff}
-	aboutMarkLightEnd = color.NRGBA{R: 0x60, G: 0x48, B: 0xbd, A: 0xff}
-	aboutMarkDark     = color.NRGBA{R: 0xb9, G: 0xa6, B: 0xff, A: 0xff}
-	aboutMarkLight    = color.NRGBA{R: 0x79, G: 0x62, B: 0xd8, A: 0xff}
+	aboutMarkDark  = color.NRGBA{R: 0xaa, G: 0x99, B: 0xff, A: 0xff}
+	aboutMarkLight = color.NRGBA{R: 0x66, G: 0x51, B: 0xbd, A: 0xff}
 )
 
 // aboutGeom is where the About page put things, for tests.
 type aboutGeom struct {
-	lockup, by, card  image.Rectangle
-	meaning           image.Rectangle // the kanji and the meaning, together
-	wordX, markBottom int
-	byBase            int // the byline's baseline
+	lockup, by, card image.Rectangle
+	meaning          image.Rectangle // the kanji and the meaning, together
+	wordX            int
 }
 
 func aboutSection() settingsSection {
@@ -121,7 +118,7 @@ func drawAbout(p *page, r image.Rectangle, win *window) int {
 	centerX := func(w int) int { return r.Min.X + (r.Dx()-w)/2 }
 	y := r.Min.Y + gtx.Dp(14)
 
-	// The lockup, with "by Patrick" under the wordmark on the mark's baseline.
+	// The lockup, with "by Patrick" just under the wordmark.
 	lw, bySize := gtx.Dp(208), unit.Sp(11)
 	if narrow {
 		lw, bySize = gtx.Dp(168), 10
@@ -133,11 +130,11 @@ func drawAbout(p *page, r image.Rectangle, win *window) int {
 		markCol = aboutMarkLight
 	}
 	lk.draw(ops, lg, markCol, col.title)
-	bc, bs, bb := p.monoBase("by Patrick", bySize, col.muted)
-	by := image.Rectangle{Min: image.Pt(lg.wordX, lg.markBottom-bb)}
+	bc, bs := p.mono("by Patrick", bySize, col.muted)
+	by := image.Rectangle{Min: image.Pt(lg.wordX, lg.rect.Max.Y+gtx.Dp(4))}
 	by.Max = by.Min.Add(bs)
 	place(ops, bc, by.Min)
-	geom.lockup, geom.by, geom.wordX, geom.markBottom, geom.byBase = lg.rect, by, lg.wordX, lg.markBottom, by.Min.Y+bb
+	geom.lockup, geom.by, geom.wordX = lg.rect, by, lg.wordX
 	y = max(lg.rect.Max.Y, by.Max.Y) + gtx.Dp(20)
 
 	// The tagline, then the meaning.

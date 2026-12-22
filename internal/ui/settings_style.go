@@ -36,13 +36,6 @@ func (p *page) mono(s string, size unit.Sp, col color.NRGBA) (op.CallOp, image.P
 	return p.c.labelMono(p.gtx, s, size, col)
 }
 
-// monoBase is mono text with its baseline, measured from the top.
-func (p *page) monoBase(s string, size unit.Sp, col color.NRGBA) (op.CallOp, image.Point, int) {
-	p.st.texts = append(p.st.texts, s)
-	call, d := p.c.labelFaceDims(p.gtx, s, size, col, font.Normal, monoFace)
-	return call, d.Size, d.Size.Y - d.Baseline
-}
-
 // sectionLabel draws a small label over a card and returns where the card starts.
 func (p *page) sectionLabel(r image.Rectangle, y int, s string) int {
 	call, size := p.textW(s, 12, p.col.muted, font.Medium)
