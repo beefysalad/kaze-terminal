@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"strings"
 	"testing"
 
 	"gioui.org/f32"
@@ -36,16 +37,10 @@ func TestShortWindowSettings(t *testing.T) {
 			open func()
 		}{name, open})
 	}
+	saveWorkspaces(t, win, "ws_a", "ws_b", "ws_c")
 	workspacesPage := func() {
 		win.wsp.draft, win.wsp.dialog = nil, 0
 		win.selectSection(section("Workspaces"))
-		win.wsp.doc.Workspaces = nil
-		for _, id := range []string{"ws_a", "ws_b", "ws_c"} {
-			win.wsp.doc.Workspaces = append(win.wsp.doc.Workspaces, workspaces.Workspace{ID: id, Name: id, Tabs: []workspaces.Tab{
-				{ID: "t_1" + id, Title: "api", Folder: "/code/api", Commands: []string{"go run ."}, Color: "cyan"},
-				{ID: "t_2" + id, Title: "web", Folder: "/code/web", Color: "green"},
-			}})
-		}
 	}
 	for i, sec := range win.sections() {
 		if !sec.later {
@@ -65,6 +60,11 @@ func TestShortWindowSettings(t *testing.T) {
 	for _, st := range states {
 		win.set.keysConfirm, win.claude.dialog, win.wsp.draft, win.wsp.dialog = false, nil, nil, 0
 		st.open()
+		switch { // each state is the one it names
+		case st.name == "workspace editor" && win.wsp.draft == nil,
+			strings.HasSuffix(st.name, "dialog") && !win.dialogShown():
+			t.Fatalf("%s did not open", st.name)
+		}
 		for _, hgt := range shortHeights {
 			for _, w := range shortWidths {
 				all := image.Rect(0, 0, w, hgt)
@@ -164,5 +164,21 @@ func TestShortSettingsMenuFollowsTheKeys(t *testing.T) {
 			t.Fatalf("a click on entry %d did not open it", i)
 		}
 		draw()
+	}
+}
+
+// saveWorkspaces writes a workspaces file with one two-tab workspace per id.
+func saveWorkspaces(t *testing.T, win *window, ids ...string) {
+	t.Helper()
+	var doc workspaces.Document
+	dir := t.TempDir()
+	for _, id := range ids {
+		doc.Workspaces = append(doc.Workspaces, workspaces.Workspace{ID: id, Name: id, Tabs: []workspaces.Tab{
+			{ID: "t_1" + id, Title: "api", Folder: dir, Commands: []string{"go run ."}, Color: "cyan"},
+			{ID: "t_2" + id, Title: "web", Folder: dir, Color: "green"},
+		}})
+	}
+	if _, err := workspaces.Save(workspaces.Path(win.cfgPath), doc, workspaces.Revision{}); err != nil {
+		t.Fatal(err)
 	}
 }
