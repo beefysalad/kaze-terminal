@@ -4,6 +4,7 @@ import (
 	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -40,6 +41,7 @@ func (w *window) drawTour(g layout.Context) {
 		height += g.Dp(64)
 	}
 	r := tourCardRect(bounds, target, image.Pt(width, min(g.Dp(370), height)))
+	w.tour.card = r
 	c.floatSurface(g, r, g.Dp(popRadiusDp))
 	cl := clip.Rect(r).Push(ops)
 	x, y := r.Min.X+g.Dp(18), r.Min.Y+g.Dp(16)
@@ -73,14 +75,23 @@ func (w *window) drawTour(g layout.Context) {
 		put(line, 13, k.popFG)
 	}
 	w.tour.hits = w.tour.hits[:0]
-	// button places a filled button with its box's top left at at, cut to room
-	// wide, and takes its box as the click target.
-	button := func(label string, ink pillInk, action int, at image.Point, room int) {
-		pad := min(g.Dp(btnPadDp), max(room/6, 2))
-		call, sz := c.fitSide(g, label, 12, max(room-2*pad, 0), ink.text)
-		box := image.Rectangle{Min: at, Max: at.Add(image.Pt(min(sz.X+2*pad, max(room, 0)), g.Dp(btnHDp)))}
+	// fit is a button's label cut for room wide; button places the filled
+	// button with its box's top left at at and takes it as the click target.
+	type fitted struct {
+		call       op.CallOp
+		sz         image.Point
+		pad, width int
+	}
+	fit := func(label string, ink pillInk, room int) (f fitted) {
+		f.pad = min(g.Dp(btnPadDp), max(room/6, 2))
+		f.call, f.sz = c.fitSide(g, label, 12, max(room-2*f.pad, 0), ink.text)
+		f.width = min(f.sz.X+2*f.pad, max(room, 0))
+		return f
+	}
+	button := func(f fitted, ink pillInk, action int, at image.Point) {
+		box := image.Rectangle{Min: at, Max: at.Add(image.Pt(f.width, g.Dp(btnHDp)))}
 		paint.FillShape(ops, ink.fill, clip.UniformRRect(box, g.Dp(btnRadiusDp)).Op(ops))
-		place(ops, call, image.Pt(box.Min.X+pad, box.Min.Y+(box.Dy()-sz.Y)/2))
+		place(ops, f.call, image.Pt(box.Min.X+f.pad, box.Min.Y+(box.Dy()-f.sz.Y)/2))
 		hit := box.Intersect(r)
 		if action > 0 {
 			hit = hit.Intersect(bodyRect)
@@ -100,7 +111,7 @@ func (w *window) drawTour(g layout.Context) {
 			}
 			put(h.Agent+": "+status, 12, k.popFG)
 			if h.State == hookNeedsFix {
-				button("Fix", k.soft, i+1, image.Pt(r.Max.X-g.Dp(64), y-g.Dp(30)), g.Dp(48))
+				button(fit("Fix", k.soft, g.Dp(48)), k.soft, i+1, image.Pt(r.Max.X-g.Dp(64), y-g.Dp(30)))
 				y += g.Dp(8)
 			}
 		}
@@ -116,20 +127,40 @@ func (w *window) drawTour(g layout.Context) {
 		paint.FillShape(ops, k.popMuted, clip.UniformRRect(thumb, thumb.Dx()/2).Op(ops))
 	}
 
+	// The footer: Skip from the text's left edge, Back and Next together
+	// against its right one.
 	y = r.Max.Y - g.Dp(btnHDp) - g.Dp(10)
+	left, right, gap := r.Min.X+g.Dp(18), r.Max.X-g.Dp(18), g.Dp(8)
 	labels := []string{s.SkipLabel, s.NextLabel}
 	actions := []int{-1, 0}
 	if w.tour.step > 0 {
 		labels = []string{s.SkipLabel, "Back", s.NextLabel}
 		actions = []int{-1, -2, 0}
 	}
-	slot := max(1, (r.Dx()-g.Dp(20))/len(labels))
+	inks := [3]pillInk{k.soft, k.soft, k.soft}
+	inks[len(labels)-1] = k.primary
+	var fits [3]fitted
+	room, total := max(right-left, 0), gap*(len(labels)-1)
 	for i, label := range labels {
-		ink := k.soft
-		if actions[i] == 0 {
-			ink = k.primary
+		fits[i] = fit(label, inks[i], room)
+		total += fits[i].width
+	}
+	if total > room { // a narrow window: share the row, cutting long labels
+		share := max((room-gap*(len(labels)-1))/len(labels), 1)
+		for i, label := range labels {
+			if fits[i].width > share {
+				fits[i] = fit(label, inks[i], share)
+			}
 		}
-		button(label, ink, actions[i], image.Pt(r.Min.X+g.Dp(10)+i*slot, y), slot-g.Dp(6))
+	}
+	x = right
+	for i := len(labels) - 1; i >= 0; i-- {
+		at := x - fits[i].width
+		if i == 0 {
+			at = left
+		}
+		button(fits[i], inks[i], actions[i], image.Pt(at, y))
+		x = at - gap
 	}
 	cl.Pop()
 	area := clip.Rect(bounds).Push(ops)

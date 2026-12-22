@@ -20,6 +20,7 @@ type tourState struct {
 	replay, boardOpenedByTour bool
 	tag                       int
 	hits                      []tourHit
+	card                      image.Rectangle // as last drawn
 	hooks                     []tourHook
 	pending                   bool
 }
