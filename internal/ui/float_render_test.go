@@ -1,0 +1,60 @@
+package ui
+
+import (
+	"fmt"
+	"image"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"gioui.org/io/input"
+
+	"github.com/beefysalad/kaze-terminal/internal/config"
+	"github.com/beefysalad/kaze-terminal/internal/workspaces"
+)
+
+// Opt-in headless GPU renders of the floating surfaces, the board, documents,
+// the empty view and the focused pane, in whole window frames. No native
+// window and no injected input. Run with KAZE_FLOAT_RENDER_DIR=<dir>.
+func TestFloatRenders(t *testing.T) {
+	dir := os.Getenv("KAZE_FLOAT_RENDER_DIR")
+	if dir == "" {
+		t.Skip("set KAZE_FLOAT_RENDER_DIR for headless visual evidence")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	full, narrow := image.Pt(1100, 700), image.Pt(520, 360)
+	sizes := map[string]image.Point{"": full, "-narrow": narrow}
+	for _, key := range []string{"midnight", "washi"} {
+		th := softTheme(t, key)
+		for suffix, size := range sizes {
+			save := func(win *window, r *input.Router, name string) {
+				sizedFrame(t, win, r, size.X, size.Y)
+				sizedFrame(t, win, r, size.X, size.Y)
+				sideShot(t, win, r, size, filepath.Join(dir, key+"-"+name+suffix+".png"))
+			}
+			for step := range 6 {
+				win, _ := sideWindow(t, true)
+				win.applyTheme(th)
+				openIn(t, win, osPath("/code/alpha/token-expiry"))
+				var r input.Router
+				sizedFrame(t, win, &r, size.X, size.Y)
+				win.openTour(true)
+				win.tourMove(step)
+				save(win, &r, fmt.Sprintf("tour-%d", step))
+			}
+			for _, state := range []workspaces.TabState{workspaces.Waiting, workspaces.NeedsConfirmation, workspaces.Failed} {
+				f := newRunFixture(t)
+				f.win.opt.Config = config.Default()
+				f.win.applyTheme(th)
+				f.win.runWorkspace("ws_samurai")
+				var r input.Router
+				sizedFrame(t, f.win, &r, size.X, size.Y)
+				run := &f.theRun().members[0].run
+				run.State, run.Err = state, "docker is not running"
+				save(f.win, &r, fmt.Sprintf("banner-%d", state))
+			}
+		}
+	}
+}

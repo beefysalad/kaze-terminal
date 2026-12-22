@@ -113,3 +113,12 @@ func TestSoftPaletteScopeIsSegmented(t *testing.T) {
 		}
 	}
 }
+
+func softTheme(t *testing.T, key string) theme.Theme {
+	t.Helper()
+	th, ok := theme.ByKey(key)
+	if !ok {
+		t.Fatal("no theme", key)
+	}
+	return th
+}
