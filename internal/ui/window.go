@@ -643,9 +643,10 @@ func startTheme(c config.Config) theme.Theme {
 // applyTheme repaints the terminal and chrome; [colors] overrides still win over the theme.
 func (win *window) applyTheme(t theme.Theme) {
 	win.pal = applyColors(t.Term, win.opt.Config.Colors)
+	// The chrome sees the terminal's colors, [colors] overrides included: the
+	// sheet is that background and workspace members use those ANSI colors.
+	t.Term = win.pal
 	win.ui.setTheme(t)
-	// Group members match the terminal's colors, [colors] overrides included.
-	win.ui.ansi = win.pal.ANSI
 	win.rendStale = true // rebuilt next frame with the new palette
 	win.w.Invalidate()
 }

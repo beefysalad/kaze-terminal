@@ -36,6 +36,7 @@ type chrome struct {
 	shaper    *text.Shaper
 	toastHits []toastHit
 	th        theme.Chrome
+	surf      surfaces        // the current theme's shades, derived once per theme
 	ansi      [16]color.NRGBA // the terminal's ANSI colors, for workspace members
 
 	faces     []font.FontFace
@@ -77,6 +78,7 @@ func newChrome() *chrome {
 		covered: map[rune]bool{},
 		loaded:  map[string]bool{},
 		th:      theme.Default().UI,
+		surf:    surfacesFor(theme.Default()),
 		ansi:    theme.Default().Term.ANSI,
 	}
 }
@@ -84,6 +86,7 @@ func newChrome() *chrome {
 // setTheme switches the colors the next frame draws with.
 func (c *chrome) setTheme(t theme.Theme) {
 	c.th, c.ansi = t.UI, t.Term.ANSI
+	c.surf = surfacesFor(t)
 	c.palK = nil
 }
 
