@@ -163,6 +163,9 @@ func TestShortWindowSurfaces(t *testing.T) {
 						p.add("dock: hidden", "%s %s", at, state)
 						continue
 					}
+					if len(win.ui.toastHits) == 0 {
+						p.add("alerts: no card with the panel open", "%s %s", at, state)
+					}
 					shown("dock " + state)
 					rows("dock", dockShortRows)
 					kind := "dock " + state + ": "

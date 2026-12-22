@@ -286,18 +286,30 @@ func (win *window) drawToasts(gtx layout.Context, area image.Rectangle) {
 	if area.Dy() < dp(cardShortDp) {
 		bottom = area.Max.Y - dp(4) // a short area: the card sits lower
 	}
+	low, over := bottom, false
 	if d := win.dockRect(); !d.Empty() && d.Min.Y-gap < bottom {
-		bottom = d.Min.Y - gap
+		bottom, low = d.Min.Y-gap, d.Max.Y-dp(4) // low: at the panel's end
 	}
 	top := area.Min.Y + gap
 	ink := win.cardInk()
 	caps := win.nextWaitingCaps()
-	for i := len(a.toasts) - 1; i >= 0; i-- { // newest first, lowest
+	for i := len(a.toasts) - 1; i >= 0 && !over; i-- { // newest first, lowest
 		t := &a.toasts[i]
+		newest := i == len(a.toasts)-1
 		fx := a.fadeOf(t.Tab, t.Run)
 		hits := len(c.toastHits)
-		h := win.drawCard(fx.fade.record(gtx), t, image.Rect(area.Max.X-margin-w, top, area.Max.X-margin, bottom), ink, caps, i == len(a.toasts)-1)
-		fx.fade.keep()
+		draw := func() int {
+			h := win.drawCard(fx.fade.record(gtx), t, image.Rect(area.Max.X-margin-w, top, area.Max.X-margin, bottom), ink, caps, newest)
+			fx.fade.keep()
+			return h
+		}
+		h := draw()
+		if h == 0 && newest && bottom < low {
+			// A short window has no room above the panel: the newest
+			// card floats over it rather than not show at all.
+			bottom, over = low, true
+			h = draw()
+		}
 		if h == 0 {
 			break // no room: the older cards are left out
 		}
