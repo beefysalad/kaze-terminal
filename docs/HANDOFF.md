@@ -1,10 +1,10 @@
 # kaze handoff
 
-Last updated: 2026-12-22, the soft redesign is built on feat/soft-redesign; not merged or released, version still 0.49.1.
+Last updated: 2026-12-23, the soft redesign (PR #235) is merged and ships in 0.50 with the restyled lander.
 
-## Soft redesign: one rounded sheet (branch feat/soft-redesign, unmerged)
+## Soft redesign: one rounded sheet (merged in PR #235, ships in 0.50)
 
-Not merged, not released; the version is still 0.49.1. The owner approved the mockup. Kaze's chrome is
+The owner approved the mockup; Codex passed the PR in its fifth review round. Kaze's chrome is
 now soft: areas are parted by shade instead of lines, the terminal and its tab strip, dock, board and
 documents sit on one rounded sheet, selections are filled, section labels are in sentence case, and the
 selection fill glides and floating surfaces fade. A new `motion` config key (`full` by default, or `off`;
@@ -30,6 +30,9 @@ Decisions worth keeping (all in `internal/ui` unless said otherwise):
   relayout, scroll, theme, DPI or window size change. Terminal content never animates and motion never
   resizes the PTY.
 - **The dock is its own rounded card**, parted from the terminal by a gutter of the shell (the mockup had no dock).
+- **Overlays follow one order.** Consent and launch banners sit on top of everything, the panel included; then find
+  bars; then alert cards, in the free space that is left (a card with no room waits until there is some). The workers
+  popover scrolls its rows under a fixed Stop all workers. `overlay_pairs_test.go` checks each pair.
 - **No "+" in the title bar.** The mockup draws one for rail and hidden modes, but the app never had it, so it
   was not added.
 
@@ -38,14 +41,20 @@ Known gaps:
 - Not seen running on Windows (caption buttons, drag areas, motion). On macOS a bundled build of e8c0af0 opened,
   stayed inside `NSApplication run`, idled at about 0% CPU and showed the traffic lights in line with the title
   bar. Nobody has yet clicked through it or watched the motion there.
-- The README has no screenshots; the website (lander) and release screenshots still show the old look and need
-  retaking (`docs/site-assets/SCREENSHOTS.md`).
+- The macOS job on GitHub never got a runner for PR #235, so the Mac tests ran only on the owner's Mac.
 - Some tests in `cmd/kaze`, `internal/codexlaunch` and `internal/term` are timing-sensitive and can fail on a
   busy machine. Run those packages by themselves.
 - At the narrowest tab width, a title with a state mark is cut shorter than before.
 
-Next: the owner tries a build, then a PR (the owner merges), then the release PR described in CLAUDE.md
-("Shipping a feature"): version, changelog, lander, screenshots and README Roadmap.
+Next, a small follow-up PR with these minor fixes:
+
+- Ignore wheel input on the workers popover during its first, transparent frame (Codex round 5).
+- Growing the terminal back after the panel shrinks leaves a gap under the text (`internal/screen/resize.go` does not
+  pull lines back from scrollback; older than the redesign).
+- The tops of the first terminal line can show above a worker request (older than the redesign).
+- In Settings, Workspaces, some command chips stop short of the row's right edge.
+- The agents board shows a long absolute path when a subagent searches a whole folder.
+- An edit that removes nothing shows "-0".
 
 ## Control space isolation (branch fix/control-space-isolation, unmerged)
 

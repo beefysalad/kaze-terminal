@@ -1,15 +1,19 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <script>document.documentElement.classList.add('js');</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Kaze | Changelog</title>
   <meta name="description" content="Kaze release notes: features, improvements and fixes for every recorded release.">
   <link rel="icon" href="site-assets/kaze-icon.svg?v=3">
-  <link rel="stylesheet" href="site-assets/site.css">
+  <link rel="preload" href="site-assets/Manrope.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="site-assets/JetBrainsMono-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="site-assets/lander.css">
 </head>
-<body class="site-page changelog-archive">
+<body class="archive">
+<div class="progress" aria-hidden="true"><span></span></div>
 <a class="skip-link" href="changelog#main">Skip to content</a>
 <header class="site-header">
   <div class="header-inner wrap">
@@ -17,15 +21,29 @@
       <a class="brand brand-lock" href="./#main" aria-label="Kaze by Patrick home"><img src="site-assets/kaze-lockup.svg?v=3" alt="" width="94" height="28"><span class="brand-by" aria-hidden="true">by Patrick</span></a>
       <span class="beta-badge">Beta</span>
     </div>
-    <nav aria-label="Main navigation"><a href="./#sessions">Features</a><a href="./#workspaces">Workspaces</a><a href="changelog" aria-current="page">Changelog</a><a href="./#install">Download</a><a class="source-link" href="https://github.com/beefysalad/kaze-terminal"><svg class="github-icon" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub</a></nav>
+    <nav class="nav" aria-label="Main navigation"><a href="./#sessions">Features</a><a href="./#workspaces">Workspaces</a><a href="changelog" aria-current="page">Changelog</a><a href="./#faq">FAQ</a></nav>
+    <div class="header-cta"><a class="ghost" href="https://github.com/beefysalad/kaze-terminal"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a><a class="pill" href="./#install">Download</a></div>
   </div>
 </header>
 <main id="main">
-  <section class="changelog wrap" id="changelog" aria-labelledby="changelog-title">
-    <div class="section-intro"><a class="archive-back" href="./#changelog">Back to Kaze</a><h1 id="changelog-title">Changelog.</h1><p>Features, improvements and fixes, release by release. Kaze checks for updates in Settings, Updates.</p></div>
+  <section class="archive-main wrap" id="changelog" aria-labelledby="changelog-title">
+    <div class="archive-intro"><a class="archive-back" href="./#changelog">Back to Kaze</a><h1 id="changelog-title">Changelog.</h1><p>Features, improvements and fixes, release by release. Kaze checks for updates in Settings, Updates.</p></div>
     <ol class="releases">
       <li class="release">
-        <div class="release-meta"><span class="version">0.49.1</span><span class="badge">Latest</span><time datetime="2026-11-27">Nov 27, 2026</time></div>
+        <div class="release-meta"><span class="version">0.50</span><span class="badge">Latest</span><time datetime="2026-12-23">Dec 23, 2026</time></div>
+        <div class="release-body">
+          <h2>A softer look</h2>
+          <ul>
+            <li>The whole window has a softer look. The terminal, its tabs, the panel, the agents board and documents sit on rounded surfaces told apart by shade instead of lines, in all ten themes.</li>
+            <li>Selections glide and menus, cards and Settings fade in. Turn this off in Settings, Appearance, Motion.</li>
+            <li>Settings has a close button, and the window behind it is dimmed.</li>
+            <li>Short windows work better: worker requests always show Allow and Deny, a long workers list scrolls, and alerts stay clear of the find bar.</li>
+          </ul>
+        </div>
+      </li>
+
+      <li class="release">
+        <div class="release-meta"><span class="version">0.49.1</span><time datetime="2026-11-27">Nov 27, 2026</time></div>
         <div class="release-body">
           <h2>New sessions open where you are</h2>
           <ul>
@@ -664,9 +682,12 @@
         </div>
       </li>
     </ol>
-    <a class="all-releases" href="https://github.com/beefysalad/kaze-terminal/releases">Every release on GitHub <span aria-hidden="true">↗</span></a>
+    <a class="all-releases" href="https://github.com/beefysalad/kaze-terminal/releases">Every release on GitHub <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
   </section>
 </main>
-<footer class="wrap"><a class="brand brand-foot" href="./#main" aria-label="Kaze home"><img src="site-assets/kaze-lockup.svg?v=3" alt="" width="80" height="24"></a><p>Kaze means “wind”. Light, fast, and out of the way.</p><div><a href="https://github.com/beefysalad/kaze-terminal">GitHub</a><a href="https://github.com/beefysalad/kaze-terminal/blob/main/LICENSE">MIT License</a></div></footer>
+<footer class="k-foot">
+  <div class="wrap k-foot-row"><a class="brand brand-foot" href="./#main" aria-label="Kaze home"><img src="site-assets/kaze-lockup.svg?v=3" alt="" width="80" height="24"></a><p>Kaze means “wind”. Light, fast, and out of the way.</p><nav aria-label="Footer"><a href="https://github.com/beefysalad/kaze-terminal">GitHub</a><a href="https://github.com/beefysalad/kaze-terminal/blob/main/LICENSE">MIT License</a></nav></div>
+</footer>
+<script src="site-assets/motion.js"></script>
 </body>
 </html>

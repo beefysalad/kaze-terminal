@@ -1,7 +1,9 @@
 ## What's changed
 
-- Ctrl+T, Cmd+T and the sidebar plus open the new session in the space you are in, so from a repo you no longer land in the shell space and cd back.
-- A new session joins its space at once instead of showing in the shell space for a few seconds first.
+- The whole window has a softer look. The terminal, its tabs, the panel, the agents board and documents sit on rounded surfaces told apart by shade instead of lines, in all ten themes.
+- Selections glide and menus, cards and Settings fade in. Turn this off in Settings, Appearance, Motion.
+- Settings has a close button, and the window behind it is dimmed.
+- Short windows work better: worker requests always show Allow and Deny, a long workers list scrolls, and alerts stay clear of the find bar.
 
 ## Download
 

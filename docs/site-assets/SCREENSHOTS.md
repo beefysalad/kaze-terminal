@@ -307,3 +307,16 @@ retaken or fabricated for this release. The earlier Geist and chrome retakes rem
 ## 0.49 Workspaces cards
 
 Retake the Workspaces capture (`kaze-workspaces.png` if present) to show the card layout with an open workspace. Existing captures remain unchanged; none were retaken or fabricated for this release.
+
+## Soft redesign retake (December 23, 2026)
+
+The soft redesign shots (2026-12-23) were taken from commit c6d8bf8 with the 0.46 method: a private copy of the code with a temporary helper, switched on by an environment variable, that sets up the window and writes its own draw commands to PNG with Gio's headless renderer at 2x (2200x1440). The demo ran with a throwaway home folder and a clean environment, behind other apps, with motion off. Projects are demo repos and `claude` and `codex` are stand-ins that send Kaze the same hook messages and transcripts as the real ones; git, Go tests, servers and the `kaze run`, `wait` and `report` commands are real. Don't quote the RAM figure as normal use. No drawing code was changed and no picture was retouched.
+
+Replaced: `kaze-sessions.png`, `kaze-moment-needs.png`, `kaze-moment-servers.png`, `kaze-moment-done.png`,
+`kaze-agents.png`, `kaze-workspaces.png`, `kaze-workers.png`, `kaze-workers-popover.png`, `kaze-workers-consent.png`,
+`kaze-workers-settings.png`, `kaze-palette.png`, `kaze-board.png`, `kaze-settings.png` and `kaze-about.png`. That is
+every product capture the lander opens. The board was taken with the sidebar at its Rail width.
+
+The lander's crops (`--x`, `--y`, `--w`, `--h` in `docs/index.html`) and the sidebar highlights (`.stage-dim` in
+`lander.css`) are measured on these pictures. Realign them whenever a picture is retaken. The crops leave out the
+status bar on purpose, because of the RAM figure.

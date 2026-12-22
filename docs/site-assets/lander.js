@@ -1,27 +1,3 @@
-// Platform tabs in the installer.
-const tabs = [...document.querySelectorAll('.platform-tabs [role="tab"]')];
-function selectPlatform(platform, focus = false) {
-  tabs.forEach(tab => {
-    const selected = tab.id === `tab-${platform}`;
-    tab.setAttribute('aria-selected', String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
-    if (selected && focus) tab.focus();
-  });
-}
-tabs.forEach((tab, index) => {
-  tab.addEventListener('click', () => selectPlatform(tab.id.slice(4)));
-  tab.addEventListener('keydown', event => {
-    let next;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') next = (index + 1) % tabs.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = tabs.length - 1;
-    else return;
-    event.preventDefault();
-    selectPlatform(tabs[next].id.slice(4), true);
-  });
-});
-
 // Copy buttons.
 document.querySelectorAll('[data-copy]').forEach(button => {
   button.addEventListener('click', async () => {
@@ -37,43 +13,30 @@ document.querySelectorAll('[data-copy]').forEach(button => {
   });
 });
 
-// Windows visitors get the Windows download first and the Windows steps open.
+// Windows visitors get the Windows download first.
 if (/Windows/.test(navigator.userAgent)) {
   const mac = document.querySelector('[data-download="mac"]');
   const win = document.querySelector('[data-download="windows"]');
-  if (mac && win) {
-    mac.classList.replace('primary', 'secondary');
-    win.classList.replace('secondary', 'primary');
-    win.parentNode.insertBefore(win, mac);
-  }
-  selectPlatform('windows');
+  mac.classList.replace('primary', 'secondary');
+  win.classList.replace('secondary', 'primary');
+  win.parentNode.insertBefore(win, mac);
 }
 
-// Hero wall: copy each column's windows once so the CSS drift loops without a seam.
-// The copies are decoration: hidden from screen readers and skipped by Tab.
-document.querySelectorAll('.wall-col').forEach(col => {
-  [...col.children].forEach(tile => {
-    const copy = tile.cloneNode(true);
-    copy.setAttribute('aria-hidden', 'true');
-    copy.tabIndex = -1;
-    copy.querySelector('img')?.removeAttribute('fetchpriority');
-    col.appendChild(copy);
-  });
-});
-
-// Screenshots: every wall tile and "See ..." button opens the lightbox.
+// Screenshots: every window and "See ..." button opens the lightbox.
 const shots = {
   sessions: 'Sessions marked needs you, running and done, an alert card, and the API server’s log in the panel under the terminal',
   agents: 'A subagent open in the panel under its session, reading like Claude’s own transcript',
-  board: 'The agents board, opened with Cmd+Shift+A: what needs you first, then each session’s agents',
+  board: 'The agents board, opened with Cmd+Shift+A: what needs you first, then each session’s agents, with the selected one open beside them',
   palette: 'The palette, opened with Cmd+K: waiting sessions first, then everything else',
-  workspaces: 'A workspace card with its API, Web and Health members running',
-  settings: 'Appearance settings with five themes and a live preview',
+  workspaces: 'Workspaces settings: the Todo API card open, with its API, Web and Health members',
+  settings: 'Appearance settings with ten themes and a live preview',
   about: 'About Kaze on macOS',
-  workers: 'Kaze 0.46: reviewer, tests and docs workers nested under their Claude parent in todo-api, with tagged reports and the worker count',
+  'moment-needs': 'A card at the bottom right: dark-mode, Claude needs your permission to use Bash',
+  'moment-servers': 'The API workspace member open as a tab in the panel under the session, showing its server log',
+  workers: 'Reviewer, tests and docs workers nested under their Claude parent in todo-api, with tagged reports and the worker count',
   'workers-consent': 'Kaze asks whether to allow a Claude parent to start a Codex reviewer, with Allow and Deny controls',
   'workers-popover': 'The worker count opens a popover naming reviewer, tests and docs, with their states and Stop all workers',
-  'workers-settings': 'Kaze 0.46 Settings, Agents: Let agents start workers, the reviewer template and Worker instructions'
+  'workers-settings': 'Settings, Agents: Let agents start workers, the reviewer template and Worker instructions'
 };
 const order = Object.keys(shots);
 const box = document.getElementById('lightbox');
@@ -95,10 +58,6 @@ function openShot(key, from) {
   if (reducedMotion.matches) box.classList.add('is-open');
   else requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('is-open')));
 }
-document.querySelectorAll('.tile[data-shot]').forEach(tile => {
-  tile.setAttribute('aria-label', `Open screenshot: ${shots[tile.dataset.shot]}`);
-  tile.addEventListener('click', () => openShot(tile.dataset.shot, tile));
-});
 document.querySelectorAll('[data-open]').forEach(button => button.addEventListener('click', () => openShot(button.dataset.open, button)));
 box.querySelectorAll('[data-step]').forEach(button => button.addEventListener('click', () => show(current + Number(button.dataset.step))));
 let closeTimer;
@@ -117,49 +76,45 @@ box.addEventListener('keydown', event => {
 });
 box.addEventListener('close', () => { if (opener) opener.focus(); });
 
-// The moments: four real Kaze screenshots, switched by the chips (or keys 1 to 4).
-const moments = {
-  needs: {
-    img: 'site-assets/kaze-moment-needs.png',
-    alt: 'Kaze with a card at the bottom right: dark-mode, Claude needs your permission to use Bash',
-    cap: 'Claude asked for permission in another session. The card names it the way the sidebar does; ⌘ J takes you there.'
-  },
-  servers: {
-    img: 'site-assets/kaze-moment-servers.png',
-    alt: 'Kaze with the API workspace member open as a tab in the panel under the session, showing its server log',
-    cap: 'Click a workspace member and its terminal opens as a tab in the panel under Claude. Click it to type; click Claude to take the keyboard back.'
-  },
-  agents: {
-    img: 'site-assets/kaze-agents.png',
-    alt: 'A subagent open in the panel under its session: its notes, then Read 3 files, an edit and a failed test run',
-    cap: 'A subagent’s own words lead, then its steps. It sits in the same panel as your servers.'
-  },
-  done: {
-    img: 'site-assets/kaze-moment-done.png',
-    alt: 'Kaze with a done card at the bottom right: search-index, Search now matches whole words',
-    cap: 'Done cards show the start of Claude’s reply and how long it ran, then hide by themselves.'
-  }
+// The moments: four real Kaze screenshots. Scrolling steps through them while the window is pinned;
+// the list (or keys 1 to 4) jumps to one. Without pinning, the list just switches them.
+const captions = {
+  needs: 'Claude asked for permission in another session. The card names it the way the sidebar does; ⌘ J takes you there.',
+  servers: 'Click a workspace member and its terminal opens as a tab in the panel under Claude. Click it to type; click Claude to take the keyboard back.',
+  agents: 'A subagent’s own words lead, then its steps. It sits in the same panel as your servers.',
+  done: 'Done cards show the start of Claude’s reply and how long it ran, then hide by themselves.'
 };
-const momentImg = document.querySelector('[data-moment-img]');
+const names = Object.keys(captions);
 const cap = document.querySelector('[data-cap]');
 const chips = [...document.querySelectorAll('[data-moment]')];
-Object.values(moments).forEach(m => { const i = new Image(); i.src = m.img; }); // switch without a blank frame
-function moment(name) {
-  const m = moments[name];
-  chips.forEach(c => c.setAttribute('aria-pressed', String(c.dataset.moment === name)));
-  momentImg.src = m.img;
-  momentImg.alt = m.alt;
-  cap.textContent = m.cap;
+const layers = [...document.querySelectorAll('[data-shot-for]')];
+let shown = -1;
+function moment(i) {
+  if (i === shown) return;
+  shown = i;
+  chips.forEach((c, n) => c.setAttribute('aria-pressed', String(n === i)));
+  layers.forEach((img, n) => {
+    img.classList.toggle('on', n <= i);
+    if (n === i) img.removeAttribute('aria-hidden'); else img.setAttribute('aria-hidden', 'true');
+  });
+  cap.textContent = captions[names[i]];
 }
-chips.forEach(c => c.addEventListener('click', () => moment(c.dataset.moment)));
+const track = document.querySelector('[data-moments]');
+const run = { top: 0, room: 1 };
+function pickMoment(i) {
+  if (Motion.pinned) scrollTo({ top: run.top + run.room * (i + .5) / names.length, behavior: 'smooth' });
+  else moment(i);
+}
+chips.forEach((c, i) => c.addEventListener('click', () => pickMoment(i)));
 document.addEventListener('keydown', event => {
   if (box.open || event.ctrlKey || event.metaKey || event.altKey) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+  const r = track.getBoundingClientRect();
+  if (r.top > innerHeight * .6 || r.bottom < innerHeight * .4) return; // only while the moments are on screen
   const i = Number(event.key) - 1;
-  if (i >= 0 && i < chips.length) moment(chips[i].dataset.moment);
+  if (i >= 0 && i < chips.length) pickMoment(i);
 });
-const fromHash = location.hash.match(/^#moment-(\w+)$/);
-moment(fromHash && moments[fromHash[1]] ? fromHash[1] : 'needs');
+moment(0);
 
 // Sum release ZIP downloads, including the ZIPs used for app updates.
 // Keep the figure hidden if GitHub is unavailable rather than showing a partial total.
@@ -182,74 +137,178 @@ moment(fromHash && moments[fromHash[1]] ? fromHash[1] : 'needs');
   }
 })();
 
-// Motion is enhancement only: no observer means no hidden content.
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-document.querySelectorAll('.hero-enter').forEach(part => {
-  part.addEventListener('animationend', () => part.classList.remove('hero-enter'), { once: true });
-});
-if ('IntersectionObserver' in window && !reducedMotion.matches) {
-  const revealObserver = new IntersectionObserver(entries => {
-    entries.forEach(entry => {
-      // Very tall rows still reveal once their first readable portion arrives.
-      if (!entry.isIntersecting) return;
-      entry.target.classList.add('is-visible');
-      revealObserver.unobserve(entry.target);
+// Hero: the second line turns through what Kaze knows. It rests when the hero is off screen or the
+// tab is hidden, stops for good once a visitor picks a state, and never starts under reduced motion.
+{
+  const HOLD = 3400;
+  const hero = document.querySelector('[data-hero]');
+  const turn = hero.querySelector('[data-turn]');
+  const states = [...hero.querySelectorAll('.hs')];
+  const kinds = ['is-all', 'is-working', 'is-needs', 'is-done'];
+  hero.style.setProperty('--hold', `${HOLD}ms`);
+  // The heading's own label already says the full line, so the moving letters are decoration.
+  const phrases = states.map((state, n) => {
+    const phrase = document.createElement('span');
+    phrase.className = `phrase ${kinds[n]}`;
+    phrase.setAttribute('aria-hidden', 'true');
+    let d = 0;
+    state.dataset.line.split(' ').forEach((text, k) => {
+      if (k) phrase.append(' ');
+      const mask = document.createElement('span');
+      mask.className = 'm';
+      [...text].forEach(letter => {
+        const i = document.createElement('i');
+        i.textContent = letter;
+        i.style.setProperty('--d', d++);
+        mask.append(i);
+      });
+      phrase.append(mask);
     });
-  }, { threshold: 0.15 });
-  document.querySelectorAll('.k-head, .moment-list > *, .relay > li, .index > div, .ws-steps > li, .k-faq > details, .releases > .release, .steps > li').forEach(row => {
-    const siblings = [...row.parentElement.children];
-    row.style.setProperty('--reveal-delay', `${row.matches('.k-head') ? 0 : Math.min(siblings.indexOf(row), 6) * 50}ms`);
-    row.classList.add('reveal');
-    revealObserver.observe(row);
+    return phrase;
+  });
+  phrases[0].classList.add('in');
+  turn.replaceChildren(...phrases);
+  let at = 0, held = false, inView = true, timer = 0;
+  function rest() {
+    clearTimeout(timer);
+    states.forEach((state, n) => {
+      state.classList.remove('run');
+      state.classList.toggle('full', n === at && (held || reducedMotion.matches));
+    });
+  }
+  function go(n) {
+    if (n !== at) {
+      phrases.forEach((p, k) => { p.classList.toggle('out', k === at); p.classList.toggle('in', k === n); });
+      at = n;
+      states.forEach((state, k) => state.setAttribute('aria-pressed', String(k === n)));
+      hero.querySelectorAll('.lede b').forEach(word => word.classList.toggle('on', word.classList.contains(kinds[n])));
+    }
+    play();
+  }
+  function play() {
+    rest();
+    if (held || !inView || document.hidden || reducedMotion.matches) return;
+    void states[at].offsetWidth; // let the bar empty before it fills again
+    states[at].classList.add('run');
+    timer = setTimeout(() => go((at + 1) % states.length), HOLD);
+  }
+  states.forEach((state, n) => state.addEventListener('click', () => { held = true; go(n); }));
+  document.addEventListener('visibilitychange', play);
+  reducedMotion.addEventListener('change', () => { if (reducedMotion.matches && !held) go(0); else play(); });
+  new IntersectionObserver(entries => { inView = entries[entries.length - 1].isIntersecting; play(); }).observe(hero);
+}
+
+// The window: it rises from a tilt to full size, then the sidebar rows light up one at a time.
+{
+  const stage = document.querySelector('[data-stage]');
+  const pin = stage.querySelector('.stage-pin');
+  const win = stage.querySelector('.stage-window');
+  const keys = [...stage.querySelectorAll('.stage-key li')];
+  let top = 0, room = 1;
+  const spot = i => {
+    stage.dataset.spot = i;
+    keys.forEach((k, n) => k.classList.toggle('on', n === i));
+  };
+  Motion.add({
+    measure() { const b = Motion.box(stage); top = b.top; room = b.height - pin.offsetHeight; },
+    draw(y) {
+      // Phones have no pin, so the window settles as it nears the middle of the screen.
+      const p = clamp((y + innerHeight - top) / (innerHeight * (Motion.pinned ? 1 : .75)));
+      const e = 1 - (1 - p) ** 2;
+      win.style.transform = p === 1 ? '' : `perspective(1600px) rotateX(${(1 - e) * 24}deg) scale(${.8 + e * .2})`;
+      const q = Motion.pinned ? (y - top) / room : -1;
+      spot(q < .06 || q >= .9 ? -1 : Math.min(2, Math.floor((q - .06) / .28)));
+    },
+    reset() { win.style.transform = ''; spot(-1); }
   });
 }
-reducedMotion.addEventListener('change', () => {
-  if (reducedMotion.matches) document.querySelectorAll('.reveal').forEach(row => row.classList.add('is-visible'));
-  updateWall();
+
+// Moments: which quarter of the pinned stretch are we in?
+Motion.add({
+  measure() { run.top = Motion.box(track).top; run.room = Math.max(1, track.offsetHeight - innerHeight); },
+  draw(y) {
+    if (!Motion.pinned) return;
+    const p = clamp((y - run.top) / run.room) * names.length;
+    const i = Math.min(names.length - 1, Math.floor(p));
+    moment(i);
+    chips.forEach((c, n) => c.style.setProperty('--fill', clamp(p - n)));
+  }
 });
 
-// The wall has no animation work while outside the viewport or in a hidden tab.
-const wall = document.querySelector('.wall');
-let wallInView = false;
-function updateWall() {
-  wall.classList.toggle('is-drifting', wallInView && !document.hidden && !reducedMotion.matches);
-}
-if ('IntersectionObserver' in window) {
-  new IntersectionObserver(entries => {
-    wallInView = entries[0].isIntersecting;
-    updateWall();
-  }).observe(wall);
-}
-document.addEventListener('visibilitychange', updateWall);
-
-// One indicator follows the current section. Geometry is read only on scroll/resize.
-const header = document.querySelector('.site-header');
-const nav = document.querySelector('.nav');
-const navLinks = [...nav.querySelectorAll('a')];
-const indicator = document.createElement('span');
-indicator.className = 'nav-indicator';
-indicator.setAttribute('aria-hidden', 'true');
-nav.appendChild(indicator);
-function updateHeader() {
-  header.classList.toggle('is-scrolled', scrollY > 8);
-  let active = null;
-  navLinks.forEach(link => {
-    const rect = document.querySelector(link.hash).getBoundingClientRect();
-    if (rect.top <= innerHeight * .4 && rect.bottom > 84) active = link;
-    link.removeAttribute('aria-current');
+// Features: the section is as tall as its row is wide, so scrolling down slides the row sideways.
+{
+  const slide = document.querySelector('[data-slide]');
+  const row = slide.querySelector('.slide-row');
+  let top = 0, dist = 0;
+  Motion.add({
+    size() {
+      dist = Motion.pinned ? Math.max(0, row.scrollWidth - document.documentElement.clientWidth) : 0;
+      slide.style.height = Motion.pinned ? `${innerHeight + dist}px` : '';
+    },
+    measure() { top = Motion.box(slide).top; },
+    draw(y) { row.style.transform = Motion.pinned ? `translate3d(${-clamp(y - top, 0, dist)}px,0,0)` : ''; },
+    reset() { row.style.transform = ''; }
   });
-  if (active && nav.getClientRects().length) {
-    active.setAttribute('aria-current', 'location');
-    indicator.style.transform = `translateX(${active.offsetLeft}px) scaleX(${active.offsetWidth})`;
-    indicator.style.opacity = '1';
-  } else indicator.style.opacity = '0';
+  // Tabbing to a control in a panel that is off to the side brings that panel in.
+  row.addEventListener('focusin', event => {
+    if (!Motion.pinned || !event.target.matches(':focus-visible')) return;
+    const panel = event.target.closest('.panel');
+    if (panel) scrollTo({ top: top + clamp(panel.offsetLeft - 80, 0, dist), behavior: 'smooth' });
+  });
 }
-let headerFrame = 0;
-function scheduleHeader() {
-  if (headerFrame) return;
-  headerFrame = requestAnimationFrame(() => { headerFrame = 0; updateHeader(); });
+
+// Workspaces and workers: the window drifts slower than the words and grows into place.
+document.querySelectorAll('[data-drift]').forEach(plate => {
+  const home = plate.closest('.ws');
+  let mid = 0, reach = 1;
+  Motion.add({
+    measure() { const b = Motion.box(home); mid = b.top + b.height / 2; reach = (innerHeight + b.height) / 2; },
+    draw(y) {
+      const away = clamp((mid - y - innerHeight / 2) / reach, -1, 1);
+      const travel = Motion.pinned ? 90 : 0;
+      plate.style.transform = `translate3d(0,${away * travel}px,0) scale(${1 - Math.max(0, away) * .12})`;
+    },
+    reset() { plate.style.transform = ''; }
+  });
+});
+
+// The performance statement lights up word by word as it crosses the screen.
+{
+  const line = document.querySelector('.statement > p');
+  splitWords(line);
+  const words = [...line.querySelectorAll('.w')];
+  let top = 0, height = 1;
+  Motion.add({
+    measure() { const b = Motion.box(line); top = b.top; height = b.height; },
+    draw(y) {
+      const p = clamp((y + innerHeight * .85 - top) / (height + innerHeight * .35)) * (words.length + 3);
+      words.forEach((w, i) => { w.style.opacity = .2 + .8 * clamp((p - i) / 3); });
+    },
+    reset() { words.forEach(w => { w.style.opacity = ''; }); }
+  });
 }
-addEventListener('scroll', scheduleHeader, { passive: true });
-addEventListener('resize', scheduleHeader);
-document.fonts.ready.then(updateHeader);
-updateHeader();
+
+// The download panel opens out to the edges of the window.
+{
+  const panel = document.querySelector('[data-bleed]');
+  let top = 0;
+  Motion.add({
+    measure() { top = Motion.box(panel).top; },
+    draw(y) { panel.style.setProperty('--shut', (1 - clamp((y + innerHeight - top) / (innerHeight * .75))).toFixed(4)); },
+    reset() { panel.style.setProperty('--shut', 0); }
+  });
+}
+
+// The footer character settles as the page ends.
+{
+  const foot = document.querySelector('.k-foot');
+  const kanji = foot.querySelector('.foot-kanji');
+  let top = 0, height = 1;
+  Motion.add({
+    measure() { const b = Motion.box(foot); top = b.top; height = b.height; },
+    draw(y) { kanji.style.transform = `translate3d(0,${(1 - clamp((y + innerHeight - top) / height)) * -45}%,0)`; },
+    reset() { kanji.style.transform = ''; }
+  });
+}
+
+Motion.start();
