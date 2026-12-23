@@ -44,8 +44,8 @@ func TestTitleBarControlSizes(t *testing.T) {
 	if b.Search.Dy() != 32 || b.Search.Dx() != 380 || b.Search.Max.X != b.Agents.Min.X-10 {
 		t.Errorf("search %v, want 380x32 ending 10 before agents %v", b.Search, b.Agents)
 	}
-	if b.Mark.Min.X != 18 {
-		t.Errorf("mark %v, want 18 in from the left", b.Mark)
+	if b.Toggle.Min.X != 18 {
+		t.Errorf("toggle %v, want 18 in from the left: the name gives way over a rail", b.Toggle)
 	}
 }
 

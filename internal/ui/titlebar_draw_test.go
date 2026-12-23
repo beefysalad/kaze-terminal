@@ -79,7 +79,7 @@ func TestTitleBarDrawsInEveryTheme(t *testing.T) {
 			win.drawBar(barContext(1200), 42)
 			b := win.bar
 			for name, r := range map[string]image.Rectangle{"toggle": b.Toggle, "agents": b.Agents, "gear": b.Gear,
-				"mark": b.Mark, "name": b.Word} {
+				"name": b.Word} {
 				if r.Empty() {
 					t.Fatalf("%s custom=%v: %s empty", th.Key, custom, name)
 				}

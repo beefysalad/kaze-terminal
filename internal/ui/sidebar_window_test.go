@@ -419,17 +419,17 @@ func TestMacHasTheSharedTitleBar(t *testing.T) {
 	}
 }
 
-// Windows: toggle and mark at the left, gear before the caption buttons.
+// Windows: name and toggle at the left, gear before the caption buttons.
 func TestWindowsBarHasTheToggleAndGear(t *testing.T) {
 	win, _ := sideWindow(t, true)
 	openIn(t, win, "")
 	var r input.Router
 	sideFrame(t, win, &r)
 	b := win.bar
-	if b.Toggle.Empty() || b.Mark.Empty() || b.Gear.Empty() || len(b.Drag) == 0 {
+	if b.Toggle.Empty() || b.Word.Empty() || b.Gear.Empty() || len(b.Drag) == 0 {
 		t.Fatalf("bar %+v", b)
 	}
-	if !(b.Mark.Max.X <= b.Toggle.Min.X && b.Toggle.Max.X <= b.Agents.Min.X && b.Gear.Max.X <= b.Buttons[0].Min.X) {
+	if !(b.Word.Max.X <= b.Toggle.Min.X && b.Toggle.Max.X <= b.Agents.Min.X && b.Gear.Max.X <= b.Buttons[0].Min.X) {
 		t.Fatalf("bar out of order: %+v", b)
 	}
 	if win.side.at != image.Pt(gutterDp, barDp) || win.gridMin != image.Pt(gutterDp+sidebarW+termPadXDp, barDp+stripHeightDp+termPadYDp) {

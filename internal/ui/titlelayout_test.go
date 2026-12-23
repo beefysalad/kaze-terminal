@@ -7,7 +7,7 @@ import (
 )
 
 // titleTestDims are titleDims at 1 px per dp.
-var titleTestDims = titleDims{BarH: 42, Btn: 30, BtnH: 28, CapW: 46, Mark: 26, Pad: 14, LeadPad: 8, Gap: 8,
+var titleTestDims = titleDims{BarH: 42, Btn: 30, BtnH: 28, CapW: 46, Pad: 14, LeadPad: 8, Gap: 8,
 	SearchMin: 190, SearchMax: 400, SearchH: 28, KeyPad: 12}
 
 // sevenPx measures every rune as 7 px.
@@ -36,8 +36,8 @@ func TestTitleSameLayoutBothPlatforms(t *testing.T) {
 			t.Errorf("%s: mac %v windows %v", name, pair[0], pair[1])
 		}
 	}
-	if mac.Mark.Empty() || win.Mark.Empty() {
-		t.Fatal("the K mark shows on both platforms")
+	if mac.Word.Empty() || win.Word.Empty() {
+		t.Fatal("the name shows on both platforms")
 	}
 }
 
@@ -60,9 +60,9 @@ func TestTitleMacReservesLights(t *testing.T) {
 	if l.Toggle.Min.X < 68 {
 		t.Fatalf("toggle %v under the lights", l.Toggle)
 	}
-	in := titleIn{Size: image.Pt(1200, 42), Mac: true, SideW: 248, Crumb: fullCrumb, Key: "⌘K", Dims: titleTestDims, Measure: sevenPx}
-	if f := layoutTitle(in); f.Mark.Min.X != 14 {
-		t.Fatalf("full screen mark %v, want it at the bar's padding", f.Mark)
+	in := titleIn{Size: image.Pt(1200, 42), Mac: true, SideW: 248, Crumb: fullCrumb, Key: "⌘K", Dims: titleTestDims, Measure: sevenPx, WordW: titleWordW}
+	if f := layoutTitle(in); f.Word.Min.X != 14 {
+		t.Fatalf("full screen name %v, want it at the bar's padding", f.Word)
 	}
 }
 
@@ -221,33 +221,31 @@ func TestTitleNarrowWindowsButtonsNeverOverlap(t *testing.T) {
 	}
 }
 
-// The mark and the name "Kaze" sit at the bar's left on both platforms, like
-// a Windows app's icon and name; on macOS they follow the traffic lights.
+// The name "Kaze" sits alone at the bar's left on both platforms, with no logo
+// before it (the owner's call); on macOS it follows the traffic lights.
 func TestTitleBrandBothPlatforms(t *testing.T) {
 	for _, mac := range []bool{false, true} {
 		l := titleAt(1200, mac, 248)
-		if l.Mark.Empty() || l.Word.Empty() {
-			t.Fatalf("mac=%v: mark %v word %v", mac, l.Mark, l.Word)
+		start := titleTestDims.Pad
+		if mac {
+			start = 68 + max(titleTestDims.LightsGap, titleTestDims.Gap)
 		}
-		if l.Word.Min.X < l.Mark.Max.X || l.Toggle.Min.X < l.Word.Max.X {
-			t.Fatalf("mac=%v: want mark %v, then word %v, then toggle %v", mac, l.Mark, l.Word, l.Toggle)
+		if l.Word.Min.X != start || l.Toggle.Min.X < l.Word.Max.X {
+			t.Fatalf("mac=%v: want word %v at %d, then toggle %v", mac, l.Word, start, l.Toggle)
 		}
 		if l.Word.Dx() != titleWordW {
 			t.Fatalf("mac=%v: word %v, want %d wide", mac, l.Word, titleWordW)
 		}
-		if mac && l.Mark.Min.X < 68 {
-			t.Fatalf("mark %v under the lights", l.Mark)
-		}
 		if l.Lead.Dx() != 248 {
 			t.Fatalf("mac=%v: the name must fit in the sidebar column, lead %v", mac, l.Lead)
 		}
-		if l.at(l.Word.Min.Add(image.Pt(2, 2))) != capNone || l.at(l.Mark.Min.Add(image.Pt(2, 2))) != capNone {
-			t.Fatalf("mac=%v: the mark and name are drag space, not buttons", mac)
+		if l.at(l.Word.Min.Add(image.Pt(2, 2))) != capNone {
+			t.Fatalf("mac=%v: the name is drag space, not buttons", mac)
 		}
 	}
 }
 
-// In a narrow window the name gives way first; the mark and the buttons stay.
+// In a narrow window the name gives way first and the buttons move up to its place.
 func TestTitleWordGivesWay(t *testing.T) {
 	for _, mac := range []bool{false, true} {
 		w := 420
@@ -258,11 +256,12 @@ func TestTitleWordGivesWay(t *testing.T) {
 		if !l.Word.Empty() {
 			t.Fatalf("mac=%v %dpx: word %v should give way", mac, w, l.Word)
 		}
-		if l.Mark.Empty() || l.Toggle.Empty() {
-			t.Fatalf("mac=%v %dpx: mark %v toggle %v", mac, w, l.Mark, l.Toggle)
+		start := titleTestDims.Pad
+		if mac {
+			start = 68 + max(titleTestDims.LightsGap, titleTestDims.Gap)
 		}
-		if l.Toggle.Min.X < l.Mark.Max.X {
-			t.Fatalf("mac=%v: toggle %v over the mark %v", mac, l.Toggle, l.Mark)
+		if l.Toggle.Min.X != start {
+			t.Fatalf("mac=%v %dpx: toggle %v, want it at %d", mac, w, l.Toggle, start)
 		}
 	}
 	if l := titleAt(1200, false, 0); l.Word.Empty() {
