@@ -80,18 +80,14 @@ func newSpace(key, name string, rows []sideRow, active tabs.TabID) spaceEntry {
 }
 
 // buildSpaces derives the spaces from a side model built with an empty Filter:
-// repo groups in tab order, then Shell for the repo-less tabs. A space with no
+// repo groups in tab order, and Shell for the repo-less tabs, last unless the
+// owner moved it. A space with no
 // session does not exist.
 func buildSpaces(side sideModel, active tabs.TabID) spaceModel {
 	var m spaceModel
-	for _, g := range side.Groups {
+	for _, g := range side.ordered() {
 		entry := newSpace(g.Key, g.Name, g.Rows, active)
 		entry.Docs = agentlessDocs(side, g.Rows)
-		m.Spaces = append(m.Spaces, entry)
-	}
-	if len(side.Loose) > 0 {
-		entry := newSpace(shellSpaceKey, "Shell", side.Loose, active)
-		entry.Docs = agentlessDocs(side, side.Loose)
 		m.Spaces = append(m.Spaces, entry)
 	}
 	return m
@@ -170,10 +166,9 @@ func buildAgents(side sideModel) agentsModel {
 				Space: label, Mark: r.Mark, Running: r.Running})
 		}
 	}
-	for _, g := range side.Groups {
+	for _, g := range side.ordered() {
 		add(g.Name, g.Rows)
 	}
-	add("Shell", side.Loose)
 	slices.SortStableFunc(by[agentIdle], func(a, b agentRow) int { return b.Since.Compare(a.Since) }) // no time sorts last
 	var children []sideRow
 	for _, g := range side.Groups {

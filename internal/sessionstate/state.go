@@ -41,6 +41,8 @@ type Snapshot struct {
 	Version int     `json:"version"`
 	Active  int     `json:"active"`
 	Entries []Entry `json:"entries"`
+	// ShellPlaced is that the owner moved the Shell space off the end of the list.
+	ShellPlaced bool `json:"shell_placed,omitempty"`
 }
 
 func ValidID(s string) bool {
@@ -166,6 +168,7 @@ type Store struct {
 	lock                                        *os.File
 	tabs                                        []Live
 	active                                      int
+	shellPlaced                                 bool
 	names                                       map[int]string
 	agents                                      map[int]identity
 	enabled, frozen, closed, dirty, initialized bool
@@ -254,6 +257,18 @@ func (s *Store) setTabs(t []Live, active int) {
 		}
 	}
 	s.changed()
+}
+
+// SetShellPlaced saves whether the Shell space has a place of its own.
+func (s *Store) SetShellPlaced(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.apply(func() {
+		if s.shellPlaced != on {
+			s.shellPlaced = on
+			s.changed()
+		}
+	})
 }
 func (s *Store) Rename(id int, name string) {
 	s.mu.Lock()
@@ -376,7 +391,7 @@ func validField(v string) bool {
 const maxField = 4096
 
 func (s *Store) snapshot() Snapshot {
-	out := Snapshot{Version: 1}
+	out := Snapshot{Version: 1, ShellPlaced: s.shellPlaced}
 	for _, t := range s.tabs {
 		if len(out.Entries) >= MaxEntries {
 			break
@@ -407,7 +422,7 @@ func (s *Store) snapshot() Snapshot {
 
 // fit drops trailing entries until the file fits in MaxBytes.
 func fit(s Snapshot) Snapshot {
-	size := 64
+	size := 96
 	for i, e := range s.Entries {
 		b, _ := json.Marshal(e)
 		if size += len(b) + 1; size > MaxBytes {

@@ -215,9 +215,13 @@ func (c *chrome) sideList(gtx layout.Context, h *sideHits, m sideModel, st sideS
 	cl := clip.Rect(h.list).Push(ops)
 	defer cl.Pop()
 	y := h.list.Min.Y - scroll
-	for _, s := range m.Spaces {
-		c.spaceLine(gtx, h, s, st, y, closeCall, closeSize)
-		y += spaceSpan(gtx, s)
+	if st.drag != nil {
+		c.dragSpaces(gtx, h, m.Spaces, st, y, closeCall, closeSize)
+	} else {
+		for _, s := range m.Spaces {
+			c.spaceLine(gtx, h, s, st, y, closeCall, closeSize)
+			y += spaceSpan(gtx, s)
+		}
 	}
 	if agentsH > 0 {
 		y = h.list.Min.Y - scroll + agentsAt
@@ -225,6 +229,48 @@ func (c *chrome) sideList(gtx layout.Context, h *sideHits, m sideModel, st sideS
 			y = h.list.Max.Y - agentsH
 		}
 		c.agentsSection(gtx, h, m.Agents, st, y)
+	}
+}
+
+// spaceDrag is where a drag paints the spaces.
+type spaceDrag struct {
+	r *reorder[string]
+	m *motionGate
+}
+
+// dragSpaces draws the spaces away from their places, the held one last, on a
+// raised card. Hits stay where the lines will be.
+func (c *chrome) dragSpaces(gtx layout.Context, h *sideHits, spaces []spaceEntry, st sideState, y int, closeCall op.CallOp, closeSize image.Point) {
+	st.hoverSpace, st.hoverDoc = "", 0
+	line := func(s spaceEntry, y int, held bool) {
+		dy := st.drag.r.shift(st.drag.m, s.Key)
+		off := op.Offset(image.Pt(0, dy)).Push(gtx.Ops)
+		defer off.Pop()
+		if held {
+			x0, x1 := sideX(gtx, h.list.Dx(), st.right)
+			card := image.Rect(x0, y, x1, y+spaceSpan(gtx, s)-gtx.Dp(sideSpaceGap))
+			c.softShadow(gtx, card, gtx.Dp(sideRadius))
+			paint.FillShape(gtx.Ops, c.surf.Side, clip.UniformRRect(card, gtx.Dp(sideRadius)).Op(gtx.Ops))
+		}
+		c.spaceLine(gtx, h, s, st, y, closeCall, closeSize)
+		if s.Key == st.space {
+			h.selSpace.rect = h.selSpace.rect.Add(image.Pt(0, dy))
+			if held {
+				h.selSpace = sideSel{} // its card is its fill
+			}
+		}
+	}
+	heldY, held := 0, -1
+	for i, s := range spaces {
+		if s.Key == st.drag.r.held {
+			heldY, held = y, i
+		} else {
+			line(s, y, false)
+		}
+		y += spaceSpan(gtx, s)
+	}
+	if held >= 0 {
+		line(spaces[held], heldY, true)
 	}
 }
 
@@ -237,7 +283,7 @@ func (c *chrome) spaceLine(gtx layout.Context, h *sideHits, s spaceEntry, st sid
 	bx := x0 + gtx.Dp(9)
 	side := gtx.Dp(22)
 	c.docLines(gtx, h, sideRow{Docs: s.Docs}, st, bx+side+gtx.Dp(2), x1, rect.Max.Y+gtx.Dp(sideSpaceGap), closeCall, closeSize)
-	if !rect.Overlaps(h.list) {
+	if !rect.Overlaps(h.list) && st.drag == nil { // a dragged list paints it elsewhere
 		return
 	}
 	on := s.Key == st.space && !st.settingsOn && st.doc == 0

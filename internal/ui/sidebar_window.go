@@ -55,6 +55,7 @@ type sideUI struct {
 	renaming      tabs.TabID      // 0 when no row is being renamed
 	renFrom       string          // the text the rename started with
 	renKeys       []event.Filter  // the rename editor's own keys, built once
+	drag          reorder[string] // the spaces being put in another order
 	spaceFill     glider          // the selected space's fill
 	rowFill       glider          // the selected agent row's fill, or the rail's tile
 }
@@ -83,6 +84,8 @@ func (win *window) sideIn() sideInput {
 		Lines:    win.linesOf,
 		Agents:   win.sideAgents,
 		Docs:     win.sideDocs,
+
+		ShellPlaced: win.shellPlaced,
 	}
 	if win.ui != nil {
 		in.Clean = win.ui.fit
@@ -195,7 +198,7 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 	s.at = r.Min
 	if r.Empty() {
 		s.hits, s.st.hover, s.st.hoverSpace, s.st.hoverBtn, s.reveal = sideHits{}, 0, "", btnNone, false
-		s.st.hoverIdle = idleNone
+		s.st.hoverIdle, s.drag.phase = idleNone, dragOff
 		s.cache.drawValid = false // the cached ops still match the full list; its hits are gone
 		return
 	}
@@ -230,6 +233,15 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 			room = r.Min.X
 		}
 		s.st.tipRoom = max(room, 1) // the tooltip stays inside the window
+		s.st.drag = nil
+		if s.drag.moving() {
+			l := s.hits.list
+			s.st.scroll = s.drag.edge(&win.motion, l.Min.Y, l.Max.Y, s.st.scroll, s.hits.scrollMax, gtx.Metric.PxPerDp)
+			if s.st.filter == "" && s.drag.frame(&win.motion, spaceSpans(sg, m), s.st.scroll) {
+				s.st.drag = &spaceDrag{&s.drag, &win.motion}
+			}
+			s.cache.drawValid = false // this frame's picture, and the one after the last
+		}
 		key := sideDrawKey{surf: win.ui.surf, trayFolds: trayFoldKey(s.st.trayFolded), openAgent: s.st.openAgent, activeRepo: s.st.activeRepo, space: s.st.space, hoverSpace: s.st.hoverSpace, hoverBtn: s.st.hoverBtn, hoverIdle: s.st.hoverIdle, idleFolded: s.st.idleFolded, idleAll: s.st.idleAll, filterOpen: s.st.filterOpen, ages: agentAges(gtx.Now, m.Agents), size: r.Size(), metric: sg.Metric, locale: sg.Locale, shown: s.st.shown, doc: s.st.doc, hoverDoc: s.st.hoverDoc, hover: s.st.hover, scroll: s.st.scroll, settings: s.st.settings, settingsOn: s.st.settingsOn, right: s.st.right, tipRoom: s.st.tipRoom, mode: s.mode, docked: s.st.docked, theme: win.ui.th, shaper: win.ui.shaper, generation: s.cache.builds}
 		if !s.cache.drawValid || s.cache.drawKey != key || s.reveal {
 			s.cache.ops.Reset()
@@ -270,6 +282,9 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 	}
 	area := clip.Rect{Max: r.Size()}.Push(ops)
 	event.Op(ops, &s.tag)
+	if s.drag.dragging() {
+		pointer.CursorGrabbing.Add(ops)
+	}
 	area.Pop()
 }
 
@@ -332,7 +347,7 @@ func (win *window) sideReveal(gtx layout.Context, m sideModel, st sideState, h s
 }
 
 func (win *window) sideEvents(gtx layout.Context) {
-	kinds := pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave
+	kinds := pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave | pointer.Drag | pointer.Release | pointer.Cancel
 	for {
 		ev, ok := gtx.Event(pointer.Filter{Target: &win.side.tag, Kinds: kinds, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}})
 		if !ok {
@@ -746,7 +761,24 @@ func (win *window) sidePointer(e pointer.Event) {
 			win.sideRedraw()
 		}
 	case pointer.Press:
+		s.drag.cancel()
 		win.sidePress(p, e.Buttons)
+	case pointer.Drag:
+		if s.drag.move(p.Y, win.dp(dragSlopDp)) {
+			win.sideRedraw()
+		}
+	case pointer.Release:
+		if s.drag.dragging() {
+			win.sideRedraw()
+		}
+		if order, changed := s.drag.release(); changed {
+			win.moveSpaces(order)
+		}
+	case pointer.Cancel:
+		if s.drag.dragging() { // Gio also sends one when nothing is held
+			win.sideRedraw()
+		}
+		s.drag.cancel()
 	}
 }
 
@@ -838,6 +870,9 @@ func (win *window) sidePress(p image.Point, b pointer.Buttons) {
 	for _, sp := range h.spaces {
 		if p.In(sp.rect) {
 			win.selectSpace(sp.key)
+			if s := &win.side; s.st.filter == "" { // a filtered list is not the whole order
+				s.drag.arm(&win.motion, spaceSpans(layout.Context{Metric: win.metric}, s.cache.model), sp.key, p.Y, s.st.scroll)
+			}
 			return
 		}
 	}

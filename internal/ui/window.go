@@ -27,6 +27,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 
 	"github.com/beefysalad/kaze-terminal/internal/agentdocs"
 	"github.com/beefysalad/kaze-terminal/internal/bench"
@@ -100,17 +101,20 @@ type window struct {
 	mgr  *tabs.Manager
 	rend *render.Renderer
 
-	upd       updater  // the update check and install; idle unless Run set its URL
-	updIn     updInbox // results from the updater's goroutines
-	rendPx    float32
-	rendStale bool // a setting changed: rebuild before the next layout, never mid-frame
-	ui        *chrome
-	termTag   *int
-	defTitle  string
-	winTitle  string
-	lastTab   *tabs.Tab
-	focused   bool
-	wantFocus bool
+	// shellPlaced is that the owner dragged the Shell space off the end.
+	shellPlaced bool
+	metric      unit.Metric // this frame's, for the pointer code
+	upd         updater     // the update check and install; idle unless Run set its URL
+	updIn       updInbox    // results from the updater's goroutines
+	rendPx      float32
+	rendStale   bool // a setting changed: rebuild before the next layout, never mid-frame
+	ui          *chrome
+	termTag     *int
+	defTitle    string
+	winTitle    string
+	lastTab     *tabs.Tab
+	focused     bool
+	wantFocus   bool
 
 	blinkFrom    time.Time // start of the shown phase; zero restarts it
 	cursorHidden bool
@@ -818,6 +822,7 @@ func (win *window) frame(gtx layout.Context) error {
 			win.paletteEvents(gtx) // first: while open it takes every click
 			win.barEvents(gtx)
 			win.statusEvents(gtx)
+			win.dragKeys(gtx)
 			win.sideEvents(gtx)
 			win.stripEvents(gtx)
 			win.filterEvents(gtx)

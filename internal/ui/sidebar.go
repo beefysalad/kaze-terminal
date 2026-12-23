@@ -59,6 +59,7 @@ type sideState struct {
 	settingsOn    bool            // and shown
 	idleFolded    bool            // the idle agents are folded away
 	idleAll       bool            // every idle agent shows, not the first few
+	drag          *spaceDrag      // the spaces are painted out of their places
 	hoverIdle     idleHit         // the idle group's line under the pointer
 	hover         tabs.TabID      // agent row or rail tile under the pointer
 	scroll        int             // px the list is scrolled
