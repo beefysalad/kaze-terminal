@@ -336,18 +336,40 @@ func agentAge(now, since time.Time) string {
 	}
 }
 
-// agentAges folds every agent's age text into one number, so the retained ops are
-// rebuilt when a shown age changes and not otherwise.
-func agentAges(now time.Time, rows []agentRow) (key uint64) {
-	for _, r := range rows {
-		if r.Since.IsZero() {
-			continue
+// agentAges folds the ages drawn, as they read, into one number, so the retained
+// ops are rebuilt when a shown age changes and not otherwise.
+func agentAges(now time.Time, rows []agentRow, st sideState) (key uint64) {
+	all := idleAllDrawn(rows, st)
+	nth := 0
+	for i := 0; i < len(rows); {
+		block := agentBlock(rows, i)
+		i += len(block)
+		if block[0].State == agentIdle {
+			nth++
+			if !all && hidesIdle(block, nth-1, st) {
+				continue
+			}
 		}
-		d := now.Sub(r.Since)
-		bucket := uint64(max(d, 0) / time.Minute)
-		key = key*1099511628211 + bucket + 1
+		for _, r := range block {
+			if !r.Since.IsZero() {
+				key = key*1099511628211 + ageBucket(now.Sub(r.Since)) + 1
+			}
+		}
 	}
 	return key
+}
+
+// ageBucket numbers what agentAge writes for d.
+func ageBucket(d time.Duration) uint64 {
+	switch {
+	case d < time.Minute:
+		return 0
+	case d < time.Hour:
+		return uint64(d / time.Minute)
+	case d < 48*time.Hour:
+		return 60 + uint64(d/time.Hour)
+	}
+	return 120 + uint64(d/(24*time.Hour))
 }
 
 // agentsSection draws the Agents heading and its rows from y down, grouped Needs

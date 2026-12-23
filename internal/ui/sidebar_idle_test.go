@@ -218,3 +218,48 @@ func TestAgentAgeInDays(t *testing.T) {
 		}
 	}
 }
+
+func TestFoldedIdleMarksAFinishedWorker(t *testing.T) {
+	rows := []agentRow{{ID: 1, State: agentIdle}, {ID: 2, Worker: true, Parent: 1, State: agentIdle, Mark: markDone}}
+	if !shownAgents(rows, sideState{idleFolded: true}).Unseen {
+		t.Fatal("a worker finished behind the folded heading without a mark on it")
+	}
+}
+
+// Only the ages that are drawn, as they read, rebuild the sidebar.
+func TestAgesFollowWhatIsDrawn(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	at := func(ages ...time.Duration) (rows []agentRow) {
+		for i, d := range ages {
+			rows = append(rows, agentRow{ID: tabs.TabID(i + 1), State: agentIdle, Since: now.Add(-d)})
+		}
+		return rows
+	}
+	m := time.Minute
+	many := at(5*m, 6*m, 7*m, 8*m, 9*m)
+	hours := at(3*time.Hour, 72*time.Hour)
+	young := at(80*time.Hour, 80*time.Hour, 80*time.Hour, 8*m, 9*m) // only the last two change, and they are hidden
+	for _, tc := range []struct {
+		name    string
+		rows    []agentRow
+		st      sideState
+		after   time.Duration
+		changes bool
+	}{
+		{"minutes", many, sideState{}, m, true},
+		{"folded", many, sideState{idleFolded: true}, m, false},
+		{"hours and days", hours, sideState{}, m, false},
+		{"an hour on", hours, sideState{}, time.Hour, true},
+		{"behind N more", young, sideState{}, m, false},
+		{"all shown", young, sideState{idleAll: true}, m, true},
+		{"filtered", young, sideState{filter: "a"}, m, true},
+		{"one past the first few is drawn", young[:4], sideState{}, m, true},
+	} {
+		if got := agentAges(now, tc.rows, tc.st) != agentAges(now.Add(tc.after), tc.rows, tc.st); got != tc.changes {
+			t.Errorf("%s: changed %v, want %v", tc.name, got, tc.changes)
+		}
+	}
+	if n := testing.AllocsPerRun(20, func() { agentAges(now, many, sideState{}) }); n != 0 {
+		t.Errorf("the key allocates %g", n)
+	}
+}

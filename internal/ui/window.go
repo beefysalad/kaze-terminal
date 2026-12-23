@@ -747,6 +747,7 @@ func (win *window) frame(gtx layout.Context) error {
 	win.updatePresence()
 	win.beginStatusFrame()
 	win.beginMotion(gtx)
+	win.metric = gtx.Metric
 	pad := 2 * gtx.Dp(termPadYDp) // the grid's padding above and below, together
 	px := gtx.Metric.PxPerSp * win.opt.Config.FontSize
 	if win.rend == nil || win.rendStale || px != win.rendPx {
@@ -822,7 +823,6 @@ func (win *window) frame(gtx layout.Context) error {
 			win.paletteEvents(gtx) // first: while open it takes every click
 			win.barEvents(gtx)
 			win.statusEvents(gtx)
-			win.dragKeys(gtx)
 			win.sideEvents(gtx)
 			win.stripEvents(gtx)
 			win.filterEvents(gtx)

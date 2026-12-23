@@ -426,6 +426,168 @@ func TestADragSettlesOnTheStillPicture(t *testing.T) {
 	}
 }
 
+func mouse(k pointer.Kind, b pointer.Buttons, p image.Point) pointer.Event {
+	return pointer.Event{Kind: k, Source: pointer.Mouse, Buttons: b, Position: atPoint(p)}
+}
+
+// Another button while a tab or space is held puts it back and clicks nothing.
+func TestASecondButtonOnlyCancelsADrag(t *testing.T) {
+	for _, b := range []pointer.Buttons{pointer.ButtonSecondary, pointer.ButtonTertiary} {
+		win, r, ts := spacesWindow(t)
+		before := stripOrder(win)
+		from := stripCentre(t, win, ts["a1"].ID)
+		var over image.Point
+		for _, tab := range win.strip.lay.Tabs {
+			if tab.ID == ts["a2"].ID {
+				over = centre(tab.Close).Add(win.strip.rect.Min)
+			}
+		}
+		dragBetween(t, win, r, from, over, false)
+		r.Queue(mouse(pointer.Press, pointer.ButtonPrimary|b, over))
+		sideFrame(t, win, r)
+		r.Queue(mouse(pointer.Release, pointer.ButtonPrimary, over), mouse(pointer.Release, 0, over))
+		sideFrame(t, win, r)
+		if got := stripOrder(win); !reflect.DeepEqual(got, before) || win.strip.drag.dragging() {
+			t.Fatalf("button %v: tabs %v, still held %v; want %v", b, got, win.strip.drag.dragging(), before)
+		}
+
+		at := func(key string) image.Point { return centre(spaceRect(t, win, key).rect).Add(win.side.at) }
+		spaces, to := spaceKeys(win), at("key-beta").Add(image.Pt(0, 10))
+		dragBetween(t, win, r, at("key-alpha"), to, false)
+		r.Queue(mouse(pointer.Press, pointer.ButtonPrimary|b, to))
+		sideFrame(t, win, r)
+		r.Queue(mouse(pointer.Release, pointer.ButtonPrimary, to), mouse(pointer.Release, 0, to))
+		sideFrame(t, win, r)
+		if got := spaceKeys(win); !reflect.DeepEqual(got, spaces) || activeID(win) != ts["a1"].ID || win.side.drag.dragging() {
+			t.Fatalf("button %v: spaces %v, shown %d", b, got, activeID(win))
+		}
+	}
+}
+
+// A press whose release never came does not eat the next click.
+func TestALostReleaseDoesNotEatTheNextClick(t *testing.T) {
+	win, r, ts := spacesWindow(t)
+	from := stripCentre(t, win, ts["a1"].ID)
+	dragBetween(t, win, r, from, from.Add(image.Pt(20, 0)), false)
+	r.Queue(mouse(pointer.Press, pointer.ButtonPrimary, stripCentre(t, win, ts["a2"].ID)))
+	sideFrame(t, win, r)
+	if activeID(win) != ts["a2"].ID {
+		t.Fatal("the click was lost")
+	}
+}
+
+// All in one frame: the move that starts a drag, Escape, and letting go.
+func TestEscapeInTheSameFrameAsTheMove(t *testing.T) {
+	for _, what := range []string{"tab", "space"} {
+		win, st, r, a1, _, _ := spacesFixture(t)
+		from, to := stripCentre(t, win, a1.ID), image.Point{}
+		to = from.Add(image.Pt(400, 0))
+		if what == "space" {
+			from = centre(spaceRect(t, win, win.spaceKeyOf(a1.ID)).rect).Add(win.side.at)
+			to = from.Add(image.Pt(0, 90))
+		}
+		tabs, spaces := stripOrder(win), spaceKeys(win)
+		r.Queue(mouse(pointer.Press, pointer.ButtonPrimary, from))
+		sideFrame(t, win, r)
+		r.Queue(mouse(pointer.Move, pointer.ButtonPrimary, to), key.Event{Name: key.NameEscape, State: key.Press}, mouse(pointer.Release, 0, to))
+		sideFrame(t, win, r)
+		sideFrame(t, win, r)
+		if !reflect.DeepEqual(stripOrder(win), tabs) || !reflect.DeepEqual(spaceKeys(win), spaces) {
+			t.Errorf("%s: Escape did not put it back: %v %v", what, stripOrder(win), spaceKeys(win))
+		}
+		for _, p := range st.ptys {
+			if strings.Contains(p.sent(), "\x1b") {
+				t.Errorf("%s: the shell got the Escape", what)
+			}
+		}
+	}
+}
+
+// The place it is let go at counts, not the last move before it.
+func TestTheReleaseDecidesThePlace(t *testing.T) {
+	for _, tc := range []struct {
+		space    bool
+		last, up int // from the press, in percent of an item
+		moves    bool
+	}{{false, 45, 60, true}, {false, 60, 45, false}, {true, 45, 60, true}, {true, 60, 45, false}} {
+		win, r, ts := spacesWindow(t)
+		by := func(pc int) image.Point { return image.Pt(win.strip.lay.Tabs[0].Rect.Dx()*pc/100, 0) }
+		from := stripCentre(t, win, ts["a1"].ID)
+		if tc.space {
+			from = centre(spaceRect(t, win, "key-alpha").rect).Add(win.side.at)
+			by = func(pc int) image.Point { return image.Pt(0, 42*pc/100) }
+		}
+		r.Queue(mouse(pointer.Press, pointer.ButtonPrimary, from))
+		sideFrame(t, win, r)
+		r.Queue(mouse(pointer.Move, pointer.ButtonPrimary, from.Add(by(tc.last))))
+		sideFrame(t, win, r)
+		r.Queue(mouse(pointer.Release, 0, from.Add(by(tc.up))))
+		sideFrame(t, win, r)
+		moved := stripOrder(win)[0] != ts["a1"].ID
+		if tc.space {
+			moved = spaceKeys(win)[0] != "key-alpha"
+		}
+		if moved != tc.moves {
+			t.Errorf("%+v: moved %v", tc, moved)
+		}
+	}
+}
+
+// Few spaces over many agents: the edge scrolls no further than the spaces go.
+func TestADraggedSpaceStaysInView(t *testing.T) {
+	m := motionWindow(t, "midnight")
+	a := openIn(t, m.win, osPath("/code/alpha/a"))
+	for range 25 {
+		setAgent(m.win, openIn(t, m.win, osPath("/code/beta/b")).ID, agentState{claude: true, running: true})
+	}
+	m.win.mgr.SetActive(a.ID)
+	m.settle(t)
+	if m.win.side.hits.scrollMax == 0 {
+		t.Fatal("the list does not scroll")
+	}
+	from := centre(spaceRect(t, m.win, "key-alpha").rect).Add(m.win.side.at)
+	bottom := image.Pt(from.X, m.win.side.at.Y+m.win.side.hits.list.Max.Y-5)
+	m.send(t, pointer.Press, from, 10*ms)
+	m.send(t, pointer.Move, bottom, 10*ms)
+	for range 40 {
+		m.frame(t, 50*ms)
+	}
+	if m.win.side.st.scroll != 0 || m.asks() {
+		t.Fatalf("scrolled to %d and still drawing %v; every space was in view", m.win.side.st.scroll, m.asks())
+	}
+}
+
+func TestSwitchingAwayDropsADrag(t *testing.T) {
+	for name, away := range map[string]func(*window){
+		"rail": func(w *window) { w.setSideMode(sideRail) },
+		"tour": func(w *window) { w.openTour(true) },
+	} {
+		win, r, ts := spacesWindow(t)
+		spaces := spaceKeys(win)
+		from := centre(spaceRect(t, win, "key-alpha").rect).Add(win.side.at)
+		to := from.Add(image.Pt(0, 90))
+		dragBetween(t, win, r, from, to, false)
+		away(win)
+		sideFrame(t, win, r)
+		r.Queue(mouse(pointer.Release, 0, to))
+		sideFrame(t, win, r)
+		if win.side.drag.moving() || !reflect.DeepEqual(spaceKeys(win), spaces) {
+			t.Errorf("%s: still held %v, spaces %v", name, win.side.drag.moving(), spaceKeys(win))
+		}
+		if name == "tour" {
+			win.closeTour()
+			sideFrame(t, win, r)
+			from = stripCentre(t, win, ts["a1"].ID)
+			dragBetween(t, win, r, from, from.Add(image.Pt(300, 0)), false)
+			away(win)
+			sideFrame(t, win, r)
+			if win.strip.drag.moving() {
+				t.Error("tour: the tab is still held")
+			}
+		}
+	}
+}
+
 // Pictures of a held tab, a held space and an agent held with its worker.
 func TestRenderDragging(t *testing.T) {
 	dir := os.Getenv("KAZE_DRAG_RENDER_DIR")

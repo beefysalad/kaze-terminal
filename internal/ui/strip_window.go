@@ -158,13 +158,11 @@ func (win *window) stripEvents(gtx layout.Context) {
 	rng := pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}
 	kinds := pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave | pointer.Drag | pointer.Release | pointer.Cancel
 	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: &win.strip.tag, Kinds: kinds, ScrollX: rng, ScrollY: rng})
+		e, ok := dragEvent(win, gtx, &win.strip.drag, pointer.Filter{Target: &win.strip.tag, Kinds: kinds, ScrollX: rng, ScrollY: rng})
 		if !ok {
 			return
 		}
-		if e, ok := ev.(pointer.Event); ok && !win.bench.IgnoreInput() {
-			win.stripPointer(e)
-		}
+		win.stripPointer(e)
 	}
 }
 
@@ -207,7 +205,7 @@ func (win *window) stripPointer(e pointer.Event) {
 			win.w.Invalidate()
 		}
 	case pointer.Release:
-		if s.drag.dragging() {
+		if s.drag.otherButton(e) || s.drag.move(p.X, win.dp(dragSlopDp)) {
 			win.w.Invalidate()
 		}
 		if order, changed := s.drag.release(); changed {
@@ -219,6 +217,10 @@ func (win *window) stripPointer(e pointer.Event) {
 		}
 		s.drag.cancel()
 	case pointer.Press:
+		if s.drag.otherButton(e) {
+			win.w.Invalidate()
+			return
+		}
 		s.drag.cancel()
 		primary, middle := e.Buttons.Contain(pointer.ButtonPrimary), e.Buttons.Contain(pointer.ButtonTertiary)
 		if !primary && !middle {

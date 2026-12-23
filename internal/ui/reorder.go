@@ -5,7 +5,9 @@ import (
 	"slices"
 	"time"
 
+	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/unit"
 
@@ -81,6 +83,9 @@ func (r *reorder[K]) move(p, slop int) bool {
 }
 
 func (r *reorder[K]) dragging() bool { return r.phase == dragHeld }
+
+// active reports whether an item is pressed or held.
+func (r *reorder[K]) active() bool { return r.phase == dragArmed || r.phase == dragHeld }
 
 // moving reports whether the list is painted out of its place.
 func (r *reorder[K]) moving() bool { return r.phase >= dragHeld }
@@ -236,7 +241,10 @@ func (r *reorder[K]) edge(m *motionGate, lo, hi, scroll, maxScroll int, pxPerDp 
 	dt := min(m.now.Sub(r.tick), 100*time.Millisecond) // a late frame does not jump
 	if by := int(float32(dragEdgeV) * pxPerDp * float32(dt.Seconds())); by > 0 {
 		r.tick = m.now
-		scroll = min(max(scroll+dir*by, 0), maxScroll)
+		if scroll += dir * by; dir > 0 {
+			scroll = min(scroll, maxScroll)
+		}
+		scroll = max(scroll, 0)
 	}
 	return scroll
 }
@@ -244,23 +252,52 @@ func (r *reorder[K]) edge(m *motionGate, lo, hi, scroll, maxScroll int, pxPerDp 
 // dp is n dp in pixels at this frame's scale.
 func (win *window) dp(n unit.Dp) int { return win.metric.Dp(n) }
 
-// dragKeys takes Escape while something is dragged, before the terminal does.
-func (win *window) dragKeys(gtx layout.Context) {
-	win.metric = gtx.Metric
-	if !win.strip.drag.dragging() && !win.side.drag.dragging() {
-		return
-	}
+// dragEvent is the next event for a list's tag, in the order they came. While an
+// item is pressed or held it takes Escape too, before the terminal does; ok is
+// false when there is nothing left.
+func dragEvent[K comparable](win *window, gtx layout.Context, r *reorder[K], f pointer.Filter) (e pointer.Event, ok bool) {
 	for {
-		ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
-		if !ok {
-			return
+		var ev event.Event
+		if r.active() {
+			ev, ok = gtx.Event(f, key.Filter{Name: key.NameEscape})
+		} else {
+			ev, ok = gtx.Event(f)
 		}
-		if e, ok := ev.(key.Event); ok && e.State == key.Press && !win.bench.IgnoreInput() {
-			win.strip.drag.cancel()
-			win.side.drag.cancel()
-			win.w.Invalidate()
+		if !ok {
+			return e, false
+		}
+		if win.bench.IgnoreInput() {
+			continue
+		}
+		switch ev := ev.(type) {
+		case pointer.Event:
+			return ev, true
+		case key.Event:
+			if ev.State == key.Press {
+				r.cancel()
+				win.w.Invalidate()
+			}
 		}
 	}
+}
+
+// otherButton reports whether e is a second button going down or up while the
+// first still holds an item. It ends the drag, since Gio stops following the
+// pointer at any button's release, and must not count as a click.
+func (r *reorder[K]) otherButton(e pointer.Event) bool {
+	if !r.active() || !e.Buttons.Contain(pointer.ButtonPrimary) {
+		return false
+	}
+	if e.Kind == pointer.Press && e.Buttons == pointer.ButtonPrimary {
+		return false // a new press: the release of the last one never came
+	}
+	r.cancel()
+	return true
+}
+
+// dropDrags forgets any drag at once, when its list goes away under it.
+func (win *window) dropDrags() {
+	win.strip.drag.phase, win.side.drag.phase = dragOff, dragOff
 }
 
 // stripSpans is the strip's draggable items: a tab with its workers is one.

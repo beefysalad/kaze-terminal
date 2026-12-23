@@ -67,7 +67,9 @@ first, newest first, with how long they have been idle (`agentState.idled`). Thr
 lists: the pointer code calls `arm`, `move`, `release`, `cancel`; the drawing calls `frame` and paints each item
 `shift` away from its place. The real order changes only on release, through `tabs.Manager.Arrange`, so the saved
 sessions keep it. An agent and its workers are one item. Shell stays last until it is dragged elsewhere, which
-`shell_placed` in the sessions file remembers. Escape is taken before the terminal while something is held. A
+`shell_placed` in the sessions file remembers. Escape is read in the same
+loop as the pointer (`dragEvent`), so it counts in the order it came and never reaches the shell. Any second button
+puts the drag back. A
 filtered list does not drag. Gio sends a Cancel to every new handler: do not redraw on one unless a drag is on.
 
 Next, a small follow-up PR with these minor fixes:
