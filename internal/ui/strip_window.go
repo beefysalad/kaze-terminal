@@ -175,6 +175,10 @@ type titleClick struct {
 func (win *window) stripPointer(e pointer.Event) {
 	s := &win.strip
 	p := e.Position.Round()
+	if s.drag.stray(e) {
+		win.w.Invalidate()
+		return
+	}
 	switch e.Kind {
 	case pointer.Move, pointer.Enter, pointer.Leave:
 		h := stripHit{}
@@ -205,7 +209,7 @@ func (win *window) stripPointer(e pointer.Event) {
 			win.w.Invalidate()
 		}
 	case pointer.Release:
-		if s.drag.otherButton(e) || s.drag.move(p.X, win.dp(dragSlopDp)) {
+		if s.drag.move(p.X, win.dp(dragSlopDp)) {
 			win.w.Invalidate()
 		}
 		if order, changed := s.drag.release(); changed {
@@ -217,10 +221,6 @@ func (win *window) stripPointer(e pointer.Event) {
 		}
 		s.drag.cancel()
 	case pointer.Press:
-		if s.drag.otherButton(e) {
-			win.w.Invalidate()
-			return
-		}
 		s.drag.cancel()
 		primary, middle := e.Buttons.Contain(pointer.ButtonPrimary), e.Buttons.Contain(pointer.ButtonTertiary)
 		if !primary && !middle {
@@ -245,7 +245,7 @@ func (win *window) stripPointer(e pointer.Event) {
 				win.startRename(id) // a double click renames the tab
 			} else {
 				s.click = titleClick{id, e.Time}
-				win.armTab(id, p.X)
+				win.armTab(id, p.X, e.PointerID)
 			}
 		}
 		win.w.Invalidate()

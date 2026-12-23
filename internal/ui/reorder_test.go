@@ -432,7 +432,8 @@ func mouse(k pointer.Kind, b pointer.Buttons, p image.Point) pointer.Event {
 
 // Another button while a tab or space is held puts it back and clicks nothing.
 func TestASecondButtonOnlyCancelsADrag(t *testing.T) {
-	for _, b := range []pointer.Buttons{pointer.ButtonSecondary, pointer.ButtonTertiary} {
+	for i, b := range []pointer.Buttons{pointer.ButtonSecondary, pointer.ButtonTertiary, pointer.ButtonSecondary} {
+		escape := i == 2 // Escape first, with the first button still down
 		win, r, ts := spacesWindow(t)
 		before := stripOrder(win)
 		from := stripCentre(t, win, ts["a1"].ID)
@@ -443,6 +444,10 @@ func TestASecondButtonOnlyCancelsADrag(t *testing.T) {
 			}
 		}
 		dragBetween(t, win, r, from, over, false)
+		if escape {
+			r.Queue(key.Event{Name: key.NameEscape, State: key.Press})
+			sideFrame(t, win, r)
+		}
 		r.Queue(mouse(pointer.Press, pointer.ButtonPrimary|b, over))
 		sideFrame(t, win, r)
 		r.Queue(mouse(pointer.Release, pointer.ButtonPrimary, over), mouse(pointer.Release, 0, over))
@@ -461,6 +466,62 @@ func TestASecondButtonOnlyCancelsADrag(t *testing.T) {
 		if got := spaceKeys(win); !reflect.DeepEqual(got, spaces) || activeID(win) != ts["a1"].ID || win.side.drag.dragging() {
 			t.Fatalf("button %v: spaces %v, shown %d", b, got, activeID(win))
 		}
+	}
+}
+
+// Two fingers: lifting one never drops what the other holds.
+func TestTwoPointersNeverMixUpADrag(t *testing.T) {
+	win, r, ts := spacesWindow(t)
+	openIn(t, win, osPath("/code/alpha/three"))
+	win.mgr.SetActive(ts["a1"].ID)
+	sideFrame(t, win, r)
+	touch := func(k pointer.Kind, id pointer.ID, p image.Point) {
+		e := mouse(k, pointer.ButtonPrimary, p)
+		if e.PointerID, e.Source = id, pointer.Touch; k == pointer.Release {
+			e.Buttons = 0
+		}
+		r.Queue(e)
+		sideFrame(t, win, r)
+	}
+	tabs, spaces := stripOrder(win), spaceKeys(win)
+	a, b := stripCentre(t, win, tabs[0]), stripCentre(t, win, tabs[1])
+	touch(pointer.Press, 1, a)
+	touch(pointer.Press, 2, b)
+	touch(pointer.Release, 1, a)
+	touch(pointer.Release, 2, b)
+	if got := stripOrder(win); !reflect.DeepEqual(got, tabs) {
+		t.Errorf("tabs %v, want %v", got, tabs)
+	}
+	at := func(key string) image.Point { return centre(spaceRect(t, win, key).rect).Add(win.side.at) }
+	a, b = at("key-alpha"), at("key-beta")
+	touch(pointer.Press, 3, a)
+	touch(pointer.Press, 4, b)
+	touch(pointer.Release, 3, a)
+	touch(pointer.Release, 4, b)
+	if got := spaceKeys(win); !reflect.DeepEqual(got, spaces) {
+		t.Errorf("spaces %q, want %q", got, spaces)
+	}
+	// One finger alone still drags.
+	a = stripCentre(t, win, stripOrder(win)[1]) // not the tab just clicked: that is a double click
+	before := stripOrder(win)
+	touch(pointer.Press, 5, a)
+	touch(pointer.Move, 5, a.Add(image.Pt(600, 0)))
+	touch(pointer.Release, 5, a.Add(image.Pt(600, 0)))
+	if got := stripOrder(win); reflect.DeepEqual(got, before) {
+		t.Error("a finger cannot drag a tab")
+	}
+}
+
+// The tour ends a drag at once, and the sidebar is not left painted mid-drag.
+func TestTheTourLeavesNoHeldPicture(t *testing.T) {
+	win, r, _ := spacesWindow(t)
+	from := centre(spaceRect(t, win, "key-alpha").rect).Add(win.side.at)
+	dragBetween(t, win, r, from, from.Add(image.Pt(0, 90)), false)
+	draws := win.side.cache.draws
+	win.openTour(true)
+	sideFrame(t, win, r)
+	if win.side.cache.draws == draws {
+		t.Fatal("the sidebar kept the picture of the held space")
 	}
 }
 

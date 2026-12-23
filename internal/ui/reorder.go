@@ -52,9 +52,10 @@ type reorder[K comparable] struct {
 	items         []dragItem[K] // in the list's order
 	order         []int         // indices into items, as they would be let go now
 	held          K
-	press, scroll int // where the pointer went down, and the list's scroll then
-	p, now        int // the pointer and the scroll now
-	left          int // the held item's painted start
+	pointer       pointer.ID // the mouse or finger that holds it
+	press, scroll int        // where the pointer went down, and the list's scroll then
+	p, now        int        // the pointer and the scroll now
+	left          int        // the held item's painted start
 	epoch         uint64
 	tick          time.Time // the last frame that scrolled at an edge
 }
@@ -281,22 +282,36 @@ func dragEvent[K comparable](win *window, gtx layout.Context, r *reorder[K], f p
 	}
 }
 
-// otherButton reports whether e is a second button going down or up while the
-// first still holds an item. It ends the drag, since Gio stops following the
-// pointer at any button's release, and must not count as a click.
-func (r *reorder[K]) otherButton(e pointer.Event) bool {
-	if !r.active() || !e.Buttons.Contain(pointer.ButtonPrimary) {
-		return false
+// stray reports whether a press, drag or release is not the one button or finger
+// that may hold an item, and so must do nothing. A second button or finger puts a
+// held item back: Gio stops following the pointer at any button's release.
+func (r *reorder[K]) stray(e pointer.Event) bool {
+	other := r.active() && e.PointerID != r.pointer
+	first := e.Buttons.Contain(pointer.ButtonPrimary)
+	switch e.Kind {
+	case pointer.Press:
+		// The first button alone is a new press, even when the last release never came.
+		if other || first && e.Buttons != pointer.ButtonPrimary {
+			r.cancel()
+			return true
+		}
+	case pointer.Release:
+		if !other && first {
+			r.cancel()
+			return true
+		}
+		return other
+	case pointer.Drag:
+		return other
 	}
-	if e.Kind == pointer.Press && e.Buttons == pointer.ButtonPrimary {
-		return false // a new press: the release of the last one never came
-	}
-	r.cancel()
-	return true
+	return false
 }
 
 // dropDrags forgets any drag at once, when its list goes away under it.
 func (win *window) dropDrags() {
+	if win.side.drag.moving() {
+		win.side.cache.drawValid = false // its picture has the space out of its place
+	}
 	win.strip.drag.phase, win.side.drag.phase = dragOff, dragOff
 }
 
@@ -314,11 +329,12 @@ func (win *window) stripSpans() (out []dragSpan[tabs.TabID]) {
 }
 
 // armTab makes the tab just pressed draggable; a worker only moves with its agent.
-func (win *window) armTab(id tabs.TabID, x int) {
+func (win *window) armTab(id tabs.TabID, x int, by pointer.ID) {
 	s := &win.strip
 	s.drag.cancel()
 	if row, _ := rowByID(win.side.cache.base, id); !row.Worker {
 		s.drag.arm(&win.motion, win.stripSpans(), id, x, s.lay.Scroll)
+		s.drag.pointer = by
 	}
 }
 

@@ -248,7 +248,11 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 			}
 			s.cache.drawValid = false // this frame's picture, and the one after the last
 		}
-		key := sideDrawKey{surf: win.ui.surf, trayFolds: trayFoldKey(s.st.trayFolded), openAgent: s.st.openAgent, activeRepo: s.st.activeRepo, space: s.st.space, hoverSpace: s.st.hoverSpace, hoverBtn: s.st.hoverBtn, hoverIdle: s.st.hoverIdle, idleFolded: s.st.idleFolded, idleAll: s.st.idleAll, filterOpen: s.st.filterOpen, ages: agentAges(gtx.Now, m.Agents, s.st), size: r.Size(), metric: sg.Metric, locale: sg.Locale, shown: s.st.shown, doc: s.st.doc, hoverDoc: s.st.hoverDoc, hover: s.st.hover, scroll: s.st.scroll, settings: s.st.settings, settingsOn: s.st.settingsOn, right: s.st.right, tipRoom: s.st.tipRoom, mode: s.mode, docked: s.st.docked, theme: win.ui.th, shaper: win.ui.shaper, generation: s.cache.builds}
+		var ages uint64
+		if s.mode != sideRail { // the rail draws none
+			ages = agentAges(gtx.Now, m.Agents, s.st)
+		}
+		key := sideDrawKey{surf: win.ui.surf, trayFolds: trayFoldKey(s.st.trayFolded), openAgent: s.st.openAgent, activeRepo: s.st.activeRepo, space: s.st.space, hoverSpace: s.st.hoverSpace, hoverBtn: s.st.hoverBtn, hoverIdle: s.st.hoverIdle, idleFolded: s.st.idleFolded, idleAll: s.st.idleAll, filterOpen: s.st.filterOpen, ages: ages, size: r.Size(), metric: sg.Metric, locale: sg.Locale, shown: s.st.shown, doc: s.st.doc, hoverDoc: s.st.hoverDoc, hover: s.st.hover, scroll: s.st.scroll, settings: s.st.settings, settingsOn: s.st.settingsOn, right: s.st.right, tipRoom: s.st.tipRoom, mode: s.mode, docked: s.st.docked, theme: win.ui.th, shaper: win.ui.shaper, generation: s.cache.builds}
 		if !s.cache.drawValid || s.cache.drawKey != key || s.reveal {
 			s.cache.ops.Reset()
 			cg := sg
@@ -710,6 +714,10 @@ func (win *window) dropSideEdit() {
 func (win *window) sidePointer(e pointer.Event) {
 	s := &win.side
 	p := e.Position.Round()
+	if s.drag.stray(e) {
+		win.sideRedraw()
+		return
+	}
 	switch e.Kind {
 	case pointer.Move, pointer.Enter, pointer.Leave:
 		in := e.Kind != pointer.Leave
@@ -765,18 +773,15 @@ func (win *window) sidePointer(e pointer.Event) {
 			win.sideRedraw()
 		}
 	case pointer.Press:
-		if s.drag.otherButton(e) {
-			win.sideRedraw()
-			return
-		}
 		s.drag.cancel()
 		win.sidePress(p, e.Buttons)
+		s.drag.pointer = e.PointerID
 	case pointer.Drag:
 		if s.drag.move(p.Y, win.dp(dragSlopDp)) {
 			win.sideRedraw()
 		}
 	case pointer.Release:
-		if s.drag.otherButton(e) || s.drag.move(p.Y, win.dp(dragSlopDp)) {
+		if s.drag.move(p.Y, win.dp(dragSlopDp)) {
 			win.sideRedraw()
 		}
 		if order, changed := s.drag.release(); changed {
