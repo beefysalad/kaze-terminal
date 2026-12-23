@@ -27,11 +27,20 @@ const (
 	aboutMeaning = "Kaze means “wind”."
 )
 
-// The bird's flat lilac, with a deeper one for light pages.
+// The folded K's lilac shades, with deeper ones for light pages. Keep them in
+// step with assets/branding.
 var (
-	aboutMarkDark  = color.NRGBA{R: 0xaa, G: 0x99, B: 0xff, A: 0xff}
-	aboutMarkLight = color.NRGBA{R: 0x66, G: 0x51, B: 0xbd, A: 0xff}
+	aboutMarkDark  = logoInk{Lo: rgb(0x8065cf), Mid: rgb(0xb8a5f6), Hi: rgb(0xeee8ff)}
+	aboutMarkLight = logoInk{Lo: rgb(0x3c236f), Mid: rgb(0x7854bd), Hi: rgb(0xa48ae1)}
 )
+
+// logoInkOn is the mark's shades for a background.
+func logoInkOn(bg color.NRGBA) logoInk {
+	if isLight(bg) {
+		return aboutMarkLight
+	}
+	return aboutMarkDark
+}
 
 // aboutGeom is where the About page put things, for tests.
 type aboutGeom struct {
@@ -125,11 +134,7 @@ func drawAbout(p *page, r image.Rectangle, win *window) int {
 	}
 	lk := lockupShapes()
 	lg := lk.place(image.Pt(centerX(lw), y), lw)
-	markCol := aboutMarkDark
-	if isLight(col.bg) {
-		markCol = aboutMarkLight
-	}
-	lk.draw(ops, lg, markCol, col.title)
+	lk.draw(ops, lg, logoInkOn(col.bg), col.title)
 	bc, bs := p.mono("by Patrick", bySize, col.muted)
 	by := image.Rectangle{Min: image.Pt(lg.wordX, lg.rect.Max.Y+gtx.Dp(4))}
 	by.Max = by.Min.Add(bs)

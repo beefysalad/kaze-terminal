@@ -3,14 +3,14 @@ package branding
 
 import _ "embed"
 
-// Lockup is the approved bird and outlined "kaze" wordmark as SVG paths
+// Lockup is the approved folded K and outlined "kaze" wordmark as SVG paths
 // (see README.md in this directory).
 //
 //go:embed kaze-lockup.svg
 var Lockup []byte
 
-// MarkSmall is the bird redrawn for 20 px and under: a larger eye and heavier
-// tail tips.
+// MarkSmall is the K redrawn for 20 px and under: a deeper fold and a wider
+// gap between the arms.
 //
 //go:embed kaze-mark-16.svg
 var MarkSmall []byte

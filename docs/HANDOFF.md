@@ -1,18 +1,20 @@
 # kaze handoff
 
-Last updated: 2026-12-24, quiet idle agents (PR #239) and dragging tabs and spaces (PR #240) ship in 0.52.
+Last updated: 2026-12-24, the Cut logo replaces the bird and the title bar loses its logo; both ship in 0.53.
 
-## The Kaze bird (merged in PR #237, ships in 0.51)
+## The Cut logo (ships in 0.53)
 
-The logo is now a lilac bird in level flight with a rounded "kaze" wordmark, replacing the folded K everywhere.
-The owner approved it as good enough for now and does not love it, so expect another change.
+The logo is now "Cut", a folded K in three flat shades of lilac with an angular "kaze" wordmark, replacing the bird
+everywhere. The owner chose it from sixteen letter K's drawn by Codex, after rejecting four abstract marks.
 
+- **No logo in the title bar.** The owner found it odd there. The name "Kaze" stays and gives way first, as before.
 - **To swap the logo:** edit `kaze-mark.svg`, `kaze-mark-16.svg` and `kaze-wordmark.svg` in `assets/branding`, run the
-  export, then go-winres (`assets/branding/README.md`). Colours also live in `internal/ui/settings_about.go`.
-- **Two drawings:** the 16 px one, with a larger eye, is used at 20 px and under in the app and icons.
-- **Lookalikes:** a quick web search found no terminal or coding tool with a similar bird. Closest: Dove, the Swift
-  language and Sendbird (a purple bird). No trademark check was done. Don't call it "Swift" in public.
-- **Not seen on Windows:** the taskbar, exe and title bar icons.
+  export, then go-winres (`assets/branding/README.md`). The mark has one group per shade (`lo`, `mid`, `hi`). Shades also
+  live in `internal/ui/settings_about.go`.
+- **Two drawings:** the 16 px one, with a deeper fold, is used at 20 px and under in the app and icons.
+- **Lookalikes:** folded K's are a common style. A quick search by eye found no terminal with one. No trademark check
+  was done.
+- **Not seen on Windows:** the taskbar and exe icons.
 
 ## Soft redesign: one rounded sheet (merged in PR #235, ships in 0.50)
 
@@ -347,7 +349,7 @@ PR #208 review follow-up: scrolling a rail clears the old hovered tile and toolt
 list moves; the next pointer move identifies the new tile. A bounded router regression failed
 on both sides before the fix and passes afterward.
 
-**Folded terminal K branding merged in PR #206; release 0.42 is prepared (2026-11-16). Replaced by the bird above.**
+**Folded terminal K branding merged in PR #206; release 0.42 is prepared (2026-11-16). Replaced by the bird in 0.51, then by Cut above.**
 The owner approved the enhanced violet folded K with terminal underscore, the hand-built SVG
 pack, and the rollout plan `docs/superpowers/plans/2026-11-16-kaze-folded-dev-branding.md`.
 Canonical artwork is now under `assets/branding/`; About, the title bar and Settings footer

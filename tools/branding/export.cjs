@@ -1,5 +1,5 @@
 // Build every logo file from three sources in assets/branding: kaze-mark.svg,
-// kaze-mark-16.svg (the same bird tuned for 20 px and under) and
+// kaze-mark-16.svg (the same K tuned for 20 px and under) and
 // kaze-wordmark.svg (the lettering). No font dependency.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,34 +12,47 @@ const group = (file, id) => {
   if (!m) throw new Error(`${file} has no "${id}" group`);
   return m[1];
 };
-const mark = group('kaze-mark.svg', 'mark');
-const small = group('kaze-mark-16.svg', 'mark');
+// The mark is three groups, one per shade, painted in this order.
+const shades = ['mid', 'lo', 'hi'];
+const readMark = (file) => {
+  const s = fs.readFileSync(path.join(branding, file), 'utf8');
+  return Object.fromEntries(shades.map((id) => {
+    const m = s.match(new RegExp(`<g id="${id}" fill="(#[0-9a-f]{6})">(.*?)</g>`, 's'));
+    if (!m) throw new Error(`${file} has no "${id}" shade`);
+    return [id, { fill: m[1], body: m[2] }];
+  }));
+};
+const mark = readMark('kaze-mark.svg');
+const small = readMark('kaze-mark-16.svg');
 const word = group('kaze-wordmark.svg', 'word');
 const byline = group('kaze-wordmark.svg', 'byline');
 const svg = (viewBox, label, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${label}">${body}</svg>\n`;
 const g = (id, fill, transform, body) =>
-  `<g id="${id}" fill="${fill}" fill-rule="evenodd" transform="${transform}">${body}</g>`;
+  `<g id="${id}" fill="${fill}" transform="${transform}">${body}</g>`;
+// The mark in its own shades, or in fills that replace them.
+const k = (m, transform, fills = {}) => `<g id="mark" transform="${transform}">` +
+  shades.map((id) => `<g id="${id}" fill="${fills[id] || m[id].fill}">${m[id].body}</g>`).join('') + '</g>';
 
 // Logos. The app reads the mark and word groups of kaze-lockup.svg.
 const themes = {
-  '': { mark: '#aa99ff', word: '#f6f1e7', byline: '#bdb8ce' },
-  '-light': { mark: '#6651bd', word: '#111216', byline: '#514d60' },
+  '': { mark: {}, word: '#f6f1e7', byline: '#bdb8ce' },
+  '-light': { mark: { lo: '#3c236f', mid: '#7854bd', hi: '#a48ae1' }, word: '#111216', byline: '#514d60' },
 };
 for (const [suffix, c] of Object.entries(themes)) {
-  const lockup = g('mark', c.mark, 'translate(0 2)', mark) + g('word', c.word, 'translate(77 8)', word);
-  write(`kaze-lockup${suffix}.svg`, svg('0 0 230 64', 'Kaze', lockup));
-  write(`kaze-logo${suffix}.svg`, svg('-10 -8 250 96', 'Kaze by Patrick',
-    lockup + g('byline', c.byline, 'translate(78 74)', byline)));
+  const lockup = k(mark, 'translate(0 0)', c.mark) + g('word', c.word, 'translate(81 0)', word);
+  write(`kaze-lockup${suffix}.svg`, svg('0 0 241 64', 'Kaze', lockup));
+  write(`kaze-logo${suffix}.svg`, svg('-10 -8 261 98', 'Kaze by Patrick',
+    lockup + g('byline', c.byline, 'translate(81 79)', byline)));
 }
 
 // Icons. macOS wants a margin around the tile; Windows and the favicon don't.
-const icon = (x, size, rx, transform, body) => svg('0 0 1024 1024', 'Kaze',
-  `<rect x="${x}" y="${x}" width="${size}" height="${size}" rx="${rx}" fill="#19172a"/>` + g('mark', '#bcacff', transform, body));
-const win = icon(0, 1024, 226, 'translate(109 109) scale(13)', mark);
-const winSmall = icon(0, 1024, 226, 'translate(150 102) scale(13)', small);
-const mac = icon(100, 824, 184, 'translate(186.5 186.5) scale(10.5)', mark);
-const macSmall = icon(100, 824, 184, 'translate(211 187) scale(10.5)', small);
+const icon = (x, size, rx, transform, m) => svg('0 0 1024 1024', 'Kaze',
+  `<rect x="${x}" y="${x}" width="${size}" height="${size}" rx="${rx}" fill="#19172a"/>` + k(m, transform));
+const win = icon(0, 1024, 226, 'translate(83 96) scale(13)', mark);
+const winSmall = icon(0, 1024, 226, 'translate(48 48) scale(14.5)', small);
+const mac = icon(100, 824, 184, 'translate(165.5 176) scale(10.5)', mark);
+const macSmall = icon(100, 824, 184, 'translate(144 144) scale(11.5)', small);
 write('kaze-icon.svg', win);
 write('kaze-app-icon-macos.svg', mac);
 

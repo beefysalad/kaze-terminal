@@ -879,15 +879,11 @@ func (p *page) nav(r image.Rectangle, secs []settingsSection) {
 	blockH := max(gtx.Dp(22), vs.Y+ss.Y)
 	y = max(r.Max.Y-gtx.Dp(14)-blockH, y+gtx.Dp(14))
 	tx := x0 + inner
-	// The approved bird, drawn from the lockup's vector mark.
+	// The approved folded K, drawn from the lockup's vector mark.
 	mark := gtx.Dp(22)
 	markW := int(math.Ceil(float64(float32(mark) * lockupShapes().markBounds.Dx() / lockupShapes().markBounds.Dy())))
 	box := image.Rect(tx, y+(vs.Y+ss.Y-mark)/2, tx+markW, y+(vs.Y+ss.Y-mark)/2+mark)
-	markCol := aboutMarkDark
-	if isLight(col.nav) {
-		markCol = aboutMarkLight
-	}
-	lockupShapes().drawMark(ops, box, mark, markCol)
+	lockupShapes().drawMark(ops, box, mark, logoInkOn(col.nav))
 	p.st.footMark = box
 	tx += markW + gtx.Dp(10)
 	place(ops, vc, image.Pt(tx, y))

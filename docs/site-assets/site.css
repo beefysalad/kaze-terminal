@@ -110,10 +110,10 @@
 .site-page footer p{color:#a69aae}
 
 /* The approved lockup; "by Patrick" is text under the wordmark, starting at the k's stem. */
-.brand-lock{position:relative;display:block;width:94px;height:34px;flex-shrink:0}
-.brand-lock img{display:block;width:94px;height:auto}
+.brand-lock{position:relative;display:block;width:98px;height:34px;flex-shrink:0}
+.brand-lock img{display:block;width:98px;height:auto}
 .brand-by{position:absolute;left:38px;top:25.5px;font:8px/1 JetBrains,"JetBrains Mono",ui-monospace,monospace;letter-spacing:.04em;color:#9a98a6;white-space:nowrap;font-weight:400}
-.brand-foot img{display:block;width:80px;height:auto}
+.brand-foot img{display:block;width:83px;height:auto}
 
 /* Beta status follows the site's small release and news pills. */
 .brand-group{display:flex;align-items:center;gap:10px;flex-shrink:0}
