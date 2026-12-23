@@ -186,8 +186,8 @@ func (win *window) noteTick(now time.Time, submit func(string, []byte) error) (w
 			continue
 		}
 		target := s.sessions[tab.ID]
-		if target == nil || target.noteSending.Load() || tab.Status != "idle" {
-			continue
+		if target == nil || target.noteSending.Load() || tab.Status != "idle" || target.owner.typing() {
+			continue // sending or clearing a draft draws a frame, which looks again
 		}
 		at := target.pending.Load()
 		if at != 0 && now.UnixNano()-at < int64(controlPendingGrace) {
@@ -279,5 +279,8 @@ func (h *controlHost) submitNote(id string, text []byte) error {
 	if !idle {
 		return errNoteDeferred
 	}
-	return h.submitLocked(id, text, target)
+	if err := h.submitLocked(id, text, target); err != errOwnerTyping {
+		return err
+	}
+	return errNoteDeferred
 }

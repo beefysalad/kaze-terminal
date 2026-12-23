@@ -1,6 +1,7 @@
 package control
 
 import (
+	"errors"
 	"time"
 
 	"github.com/beefysalad/kaze-terminal/internal/orchestrate"
@@ -108,6 +109,12 @@ const (
 	CodeHostError       = "host_error"
 )
 
+// ReasonWaiting marks a send the Host holds until the owner's own text is gone.
+const ReasonWaiting = "waiting"
+
+// ErrWaiting is Submit's answer for a prompt it holds back. It is not a failure.
+var ErrWaiting = errors.New("waiting for the owner's unsent text")
+
 // Host exposes thread-safe terminal operations without UI or transport types.
 // Tabs returns an immutable snapshot; control never modifies it.
 type Host interface {
@@ -123,5 +130,7 @@ type Host interface {
 	Screen(id string, lines int) (string, error)
 	// Submit sends one text prompt. The Host handles paste encoding, a bounded
 	// echo wait and Enter. The bytes are text, not pre-encoded terminal input.
+	// ErrWaiting means the Host kept the prompt and submits it later, because
+	// the owner has unsent text in that tab.
 	Submit(id string, text []byte) error
 }

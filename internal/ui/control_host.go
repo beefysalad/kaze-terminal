@@ -30,6 +30,7 @@ type controlSession struct {
 	lastKey     atomic.Int64 // last owner key press, retained across publications
 	noteSending atomic.Bool
 	pending     atomic.Int64 // unix nanos of the last send still awaiting its prompt hook; 0 when none
+	owner       ownerInput   // the owner's unsent text, and sends waiting for it
 }
 type controlSnapshot struct {
 	ownerKeys map[string]string // private immutable authentication data; never serialized
@@ -80,8 +81,9 @@ func overlayPending(s *controlSnapshot, now int64) []ctl.TabInfo {
 		if tab.Status != "idle" && tab.Status != "needs" || (tab.Status == "needs" && tab.Role == "worker") {
 			continue
 		}
-		at := s.sessions[tab.ID].pending.Load()
-		if at == 0 || now-at >= int64(controlPendingGrace) {
+		target := s.sessions[tab.ID]
+		at := target.pending.Load()
+		if target.owner.count.Load() == 0 && (at == 0 || now-at >= int64(controlPendingGrace)) {
 			continue
 		}
 		if !cloned {
@@ -141,12 +143,32 @@ func (h *controlHost) Submit(id string, text []byte) error {
 	}
 	target.send.Lock()
 	defer target.send.Unlock()
-	return h.submitLocked(id, text, target)
+	for {
+		held, err := target.owner.wait(string(text), h.agentIn(id), shellPrompts(target.session))
+		if held || err != nil {
+			if held && h.wake != nil {
+				h.wake() // the owner is told that something waits
+			}
+			if held {
+				err = ctl.ErrWaiting
+			}
+			return err
+		}
+		// The owner may start typing right here: then it waits after all.
+		if err = h.submitLocked(id, text, target); err != errOwnerTyping {
+			return err
+		}
+	}
 }
 
-// submitLocked keeps the paste and Enter under the caller's send lock.
+// submitLocked keeps the paste and Enter under the caller's send lock. Keys the
+// owner presses meanwhile are held back, so they land after the Enter.
 func (h *controlHost) submitLocked(id string, text []byte, target *controlSession) error {
 	s := target.session
+	if err := target.owner.begin(h.agentIn(id)); err != nil {
+		return err
+	}
+	defer target.owner.end(s)
 	s.Lock()
 	modes := s.Applier().Modes()
 	s.Unlock()
@@ -158,9 +180,13 @@ func (h *controlHost) submitLocked(id string, text []byte, target *controlSessio
 		return err
 	}
 	s.WaitEcho(mark, controlPasteEnterDelay)
+	mark = s.EchoMark()
 	if err := h.submitInput(id, target, []byte{'\r'}); err != nil {
 		release()
 		return err
+	}
+	if target.owner.held() {
+		s.WaitEcho(mark, controlPasteEnterDelay) // an Enter read together with text is only a new line
 	}
 	return nil
 }
@@ -265,6 +291,11 @@ func (win *window) publishControl() {
 		}
 	}
 	win.control.publish(next)
+	for id, target := range next.sessions {
+		if target.owner.ready() {
+			go win.control.deliverWaiting(id, target)
+		}
+	}
 }
 
 func controlAdapter(host ctl.Host) func(json.RawMessage) any {

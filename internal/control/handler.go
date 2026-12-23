@@ -141,11 +141,13 @@ func HandleContext(ctx context.Context, host Host, req Request, options ...Optio
 		if len(text) > MaxTextBytes {
 			return Reply{Error: &Error{CodeTextTooLarge, "text exceeds 32 KiB"}}
 		}
-		if err := host.Submit(tab.ID, []byte(text)); err != nil {
+		warning, reason := "", ""
+		if err := host.Submit(tab.ID, []byte(text)); errors.Is(err, ErrWaiting) {
+			reason = ReasonWaiting
+			warning = "the owner has unsent text in " + tab.ID + "; Kaze delivers your message once they send or clear it, so do not send it again"
+		} else if err != nil {
 			return inputError(err)
-		}
-		warning := ""
-		if tab.Status == "working" {
+		} else if tab.Status == "working" {
 			warning = "busy"
 		}
 		if spaceWarning := crossSpace(tabs, req.From, tab, opt.CrossSpace); spaceWarning != "" {
@@ -154,7 +156,7 @@ func HandleContext(ctx context.Context, host Host, req Request, options ...Optio
 			}
 			warning += spaceWarning
 		}
-		return Reply{OK: true, Status: tab.Status, Warning: warning, Tabs: []TabInfo{tab}}
+		return Reply{OK: true, Reason: reason, Status: tab.Status, Warning: warning, Tabs: []TabInfo{tab}}
 	}
 	return Reply{Error: &Error{CodeUnknownOp, "unknown control operation"}}
 }

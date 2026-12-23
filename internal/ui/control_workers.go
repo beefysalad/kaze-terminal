@@ -421,6 +421,7 @@ func (win *window) workerTick(now time.Time) (wake time.Time, ok bool) {
 			wake, ok = due, true
 		}
 	}
+	win.waitingTick()
 	if at, ready := win.noteTick(now, nil); ready {
 		if !at.After(now) {
 			win.noteTick(now, win.control.submitNote)

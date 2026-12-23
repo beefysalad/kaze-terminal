@@ -97,6 +97,7 @@ func (win *window) noteAgent(m notify.Msg, id tabs.TabID, seq uint64) {
 		win.agents = map[tabs.TabID]agentState{}
 	}
 	win.agents[id] = a
+	win.control.ownerHook(id, m.Kind)
 	win.publishControl()
 	if m.Kind == notify.KindPrompt {
 		// After the publish: a reader that sees the hold cleared sees working.

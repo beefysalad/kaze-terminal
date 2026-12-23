@@ -213,7 +213,11 @@ func runControl(args []string, env func(string) string, stdin io.Reader, stdout,
 				if tab.Space != "" {
 					parts = append(parts, "space "+tab.Space)
 				}
-				_, err = fmt.Fprintf(stdout, "sent to %s (%s)\n", tab.ID, strings.Join(parts, ", "))
+				verb := "sent to"
+				if reply.Reason == control.ReasonWaiting {
+					verb = "waiting for"
+				}
+				_, err = fmt.Fprintf(stdout, "%s %s (%s)\n", verb, tab.ID, strings.Join(parts, ", "))
 			}
 		}
 	}
