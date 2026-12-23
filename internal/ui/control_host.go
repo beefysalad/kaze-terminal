@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -37,6 +36,7 @@ type controlSnapshot struct {
 	ownerKeys map[string]string // private immutable authentication data; never serialized
 	tabs      []ctl.TabInfo
 	sessions  map[string]*controlSession
+	hookedAt  map[string]uint64 // shellSeq at the last hook of the agent in a tab
 }
 
 // controlHost keeps socket access on immutable snapshots and synchronized sessions.
@@ -145,14 +145,20 @@ func (h *controlHost) Submit(id string, text []byte) error {
 	if err != nil {
 		return err
 	}
+	m := h.message(id, target, text) // before any wait: the agent may quit meanwhile
 	target.send.Lock()
 	defer target.send.Unlock()
 	for {
 		if err := h.refusal(id); err != nil {
 			return err // a worker's prompt is the owner's: nothing is queued behind it
 		}
-		agent, prompts := h.agentIn(id), shellPrompts(target.session)
-		held, err := target.owner.wait(string(text), agent, prompts)
+		if !m.agent {
+			m = h.message(id, target, text)
+		}
+		if h.gone(id, target.session, m) {
+			return errAgentGone
+		}
+		held, err := target.owner.wait(m)
 		if held || err != nil {
 			if held && h.wake != nil {
 				h.wake() // the owner is told that something waits
@@ -164,53 +170,53 @@ func (h *controlHost) Submit(id string, text []byte) error {
 		}
 		// The owner may start typing right here, or an approval prompt come up:
 		// then it waits after all.
-		typed, err := h.submitLocked(id, ownerMessage{text: string(text)}, target, agent, prompts)
-		if typed && h.holdTyped(id, target, string(text), prompts, err) {
-			return ctl.ErrWaiting
+		if target.owner.begin(m.agent) != nil {
+			continue
 		}
-		if err != errOwnerTyping && err != errAsking {
+		if err := h.submitClaimed(id, m, target, false); err != errAsking {
 			return err
 		}
 	}
 }
 
-// holdTyped queues the Enter of a message whose text is in the prompt box but
-// whose Enter an approval prompt refused. It says whether err was that.
-func (h *controlHost) holdTyped(id string, target *controlSession, text string, prompts uint64, err error) bool {
-	if err != errAsking && !errors.As(err, new(*ctl.Error)) {
-		return false
-	}
-	target.owner.hold(text, prompts)
-	if target.owner.ready() { // answered already
-		go h.deliverWaiting(id, target)
-	}
-	return true
+func (h *controlHost) message(id string, target *controlSession, text []byte) ownerMessage {
+	return ownerMessage{text: string(text), agent: h.agentIn(id), prompts: shellPrompts(target.session)}
 }
 
-// submitLocked keeps the paste and Enter under the caller's send lock. Keys the
-// owner presses meanwhile are held back, so they land after the Enter. agent and
-// prompts are what the message was meant for: an agent, at that count of shell
-// prompts. typed says the text went in, also when the Enter then did not.
-func (h *controlHost) submitLocked(id string, m ownerMessage, target *controlSession, agent bool, prompts uint64) (typed bool, err error) {
-	s := target.session
-	if err := target.owner.begin(agent); err != nil {
-		return m.typed, err
+// submitClaimed types m into the prompt box that begin or take claimed, and lets
+// go of it. The caller's send lock keeps the paste and Enter together. Keys the
+// owner presses meanwhile are held back, so they land after the Enter. When only
+// the Enter is refused, m waits for it: ErrWaiting for a message that was not
+// waiting yet.
+func (h *controlHost) submitClaimed(id string, m ownerMessage, target *controlSession, queued bool) error {
+	typed, err := h.typeMessage(id, m, target)
+	err = target.owner.finish(target.session, m, queued, typed, err)
+	if err == ctl.ErrWaiting && target.owner.ready() { // the prompt is over already
+		go h.deliverWaiting(id, target)
 	}
-	defer target.owner.end(s)
+	return err
+}
+
+// typeMessage checks what m was meant for again at each write. typed says its
+// text is in the box, also when the Enter then failed.
+func (h *controlHost) typeMessage(id string, m ownerMessage, target *controlSession) (typed bool, err error) {
+	s := target.session
 	s.Lock()
 	modes := s.Applier().Modes()
 	s.Unlock()
 	// Hold before Enter is observable, so the prompt hook cannot clear first.
 	release := h.holdPending(target)
+	defer func() {
+		if err != nil {
+			release()
+		}
+	}()
 	write := func(data []byte) error {
 		return h.submitChecked(id, target, data, func() error {
-			if !agent {
-				return nil
-			}
-			if !h.agentIn(id) || shellPrompts(s) != prompts {
+			switch {
+			case h.gone(id, s, m):
 				return errAgentGone
-			}
-			if target.owner.asks() {
+			case m.agent && target.owner.approval():
 				return errAsking
 			}
 			return nil
@@ -219,14 +225,12 @@ func (h *controlHost) submitLocked(id string, m ownerMessage, target *controlSes
 	if !m.typed {
 		mark := s.EchoMark()
 		if err := write(input.EncodePaste(m.text, modes)); err != nil {
-			release()
 			return false, err
 		}
 		s.WaitEcho(mark, controlPasteEnterDelay)
 	}
 	mark := s.EchoMark()
 	if err := write([]byte{'\r'}); err != nil {
-		release()
 		return true, err
 	}
 	if target.owner.held() {
@@ -260,7 +264,7 @@ func (win *window) publishControl() {
 	defer win.control.labelsMu.Unlock()
 	old := win.control.snapshot.Load()
 	list := win.mgr.Tabs()
-	next := &controlSnapshot{ownerKeys: make(map[string]string, len(list)), tabs: make([]ctl.TabInfo, 0, len(list)), sessions: make(map[string]*controlSession, len(list))}
+	next := &controlSnapshot{ownerKeys: make(map[string]string, len(list)), tabs: make([]ctl.TabInfo, 0, len(list)), sessions: make(map[string]*controlSession, len(list)), hookedAt: make(map[string]uint64, len(list))}
 	for _, t := range list {
 		id := "t" + strconv.Itoa(int(t.ID))
 		if key := win.mgr.OwnerKey(t.ID); key != "" {
@@ -284,6 +288,9 @@ func (win *window) publishControl() {
 			spaceKey = "unresolved:" + id
 		}
 		a := win.rowAgent(t.ID)
+		if known := win.agentOf(t.ID); known.agentName() != "" {
+			next.hookedAt[id] = known.shellAt
+		}
 		status := "shell"
 		if a.agentName() != "" {
 			status = "idle"

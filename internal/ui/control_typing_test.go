@@ -92,7 +92,9 @@ func TestOwnerKeysDuringSendGoAfterIt(t *testing.T) {
 	if got := p.sent(); got != "" {
 		t.Fatalf("typed into the message: %q", got)
 	}
-	target.owner.end(tb.Session)
+	if err := target.owner.finish(tb.Session, ownerMessage{}, false, true, nil); err != nil {
+		t.Fatal(err)
+	}
 	sentSoon(t, p, "abc")
 	if !target.owner.typing() {
 		t.Fatal("the held keys are a draft now")
@@ -247,5 +249,6 @@ func TestWaitingMessageStaysOutOfApprovals(t *testing.T) {
 		t.Fatalf("typed into the approval prompt: %q", got)
 	}
 	win.writeInput(tb, []byte("1"))
+	win.noteAgent(notify.Msg{Kind: notify.KindDone, Agent: "claude"}, tb.ID, 0)
 	sentSoon(t, p, "PEER")
 }

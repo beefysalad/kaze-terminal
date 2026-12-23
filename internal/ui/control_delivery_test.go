@@ -110,28 +110,39 @@ func TestSendWaitsForAnApprovalPrompt(t *testing.T) {
 	if got := p.sent(); got != "" {
 		t.Fatalf("typed into the approval prompt: %q", got)
 	}
-	win.writeInput(tb, []byte("1"))
+	win.writeInput(tb, []byte("1")) // the agent may ask a second question right after
+	time.Sleep(3 * controlDraftSettle)
+	if got := p.sent(); got != "1" {
+		t.Fatalf("an answer is not yet the end of the prompt: %q", got)
+	}
+	win.noteAgent(notify.Msg{Kind: notify.KindDone, Agent: "claude"}, tb.ID, 0)
 	sentSoon(t, p, "PEER\r")
 }
 
-// Keys another agent sends answer a prompt too, so messages do not wait on.
-func TestControlKeysAnswerAnApprovalPrompt(t *testing.T) {
-	win, tb, p := typingWindow(t)
-	win.noteAgent(notify.Msg{Kind: notify.KindNeeds, Agent: "claude"}, tb.ID, 0)
-	if err := win.control.Submit("t1", []byte("PEER")); err != ctl.ErrWaiting {
-		t.Fatal(err)
+// Escape and Ctrl+C end an approval prompt, and Claude has no hook for that. A
+// redraw or an arrow does not, whoever sends it.
+func TestWhatEndsAnApprovalPrompt(t *testing.T) {
+	for _, tc := range []struct {
+		key  string
+		ends bool
+	}{{"down", false}, {"ctrl+l", false}, {"tab", false}, {"enter", false}, {"esc", true}, {"ctrl+c", true}} {
+		win, tb, p := typingWindow(t)
+		win.noteAgent(notify.Msg{Kind: notify.KindNeeds, Agent: "claude"}, tb.ID, 0)
+		if err := win.control.Submit("t1", []byte("PEER")); err != ctl.ErrWaiting {
+			t.Fatal(err)
+		}
+		if err := win.control.Keys("t1", []string{tc.key}); err != nil {
+			t.Fatal(err)
+		}
+		if tc.ends {
+			sentSoon(t, p, "PEER\r")
+			continue
+		}
+		time.Sleep(4 * controlDraftSettle)
+		if got := p.sent(); strings.Contains(got, "PEER") {
+			t.Errorf("%s ended the prompt: %q", tc.key, got)
+		}
 	}
-	if err := win.control.Keys("t1", []string{"down"}); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(3 * controlDraftSettle)
-	if got := p.sent(); strings.Contains(got, "PEER") {
-		t.Fatalf("an arrow is no answer: %q", got)
-	}
-	if err := win.control.Keys("t1", []string{"enter"}); err != nil {
-		t.Fatal(err)
-	}
-	sentSoon(t, p, "PEER\r")
 }
 
 // An approval prompt that comes up between a message and its Enter holds the
@@ -229,8 +240,8 @@ func TestWaitingMessageShowsInTheStatus(t *testing.T) {
 	}{{"unknown", "working", false}, {"idle", "working", false}, {"needs", "needs", true}} {
 		target := &controlSession{}
 		target.owner.text = []rune("draft")
-		target.owner.asking = tc.asking
-		if held, err := target.owner.wait("PEER", true, 0); !held || err != nil {
+		target.owner.asking, target.owner.blocked = tc.asking, tc.asking
+		if held, err := target.owner.wait(ownerMessage{text: "PEER", agent: true}); !held || err != nil {
 			t.Fatal(held, err)
 		}
 		s := &controlSnapshot{tabs: []ctl.TabInfo{{ID: "t1", Agent: "codex", Status: tc.status}}, sessions: map[string]*controlSession{"t1": target}}
@@ -261,5 +272,155 @@ func TestDeliveryResumesAfterAWorkerRefusal(t *testing.T) {
 	noneWaiting(t, target)
 	if got := sentSoon(t, p, "PEER\r"); got != "draft\rPEER\r" {
 		t.Fatalf("%q", got)
+	}
+}
+
+func shellIsBack(t *testing.T, win *window, tb *tabs.Tab, p *recPTY) {
+	t.Helper()
+	before := shellPrompts(tb.Session)
+	if _, err := p.w.Write([]byte("\x1b]133;A\x07")); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(2 * time.Second); shellPrompts(tb.Session) == before; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no shell prompt")
+		}
+	}
+	win.leaveAgents(win.mgr.Tabs())
+}
+
+// A send meant for an agent is not one for the shell it left while the send waited.
+func TestDirectSendKeepsItsRecipient(t *testing.T) {
+	win, tb, p := typingWindow(t)
+	target := win.control.snapshot.Load().sessions["t1"]
+	target.send.Lock()
+	done := make(chan ctl.Reply, 1)
+	go func() { done <- ctl.Handle(&win.control, ctl.Request{Op: "send", Tab: "t1", Text: "PEER"}) }()
+	time.Sleep(30 * time.Millisecond) // it is at the lock now
+	shellIsBack(t, win, tb, p)
+	target.send.Unlock()
+	if r := <-done; r.OK {
+		t.Errorf("%+v", r)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if got := p.sent(); got != "" {
+		t.Fatalf("typed into the shell: %q", got)
+	}
+}
+
+// The owner's own Enter, held while a message went in, must not run it either.
+func TestHeldKeysDoNotRunTheMessage(t *testing.T) {
+	win, tb, p := midWindow(t)
+	p.mid = func() {
+		win.control.ownerWrite(tb, []byte{'\r'})
+		_, _ = p.w.Write([]byte("\x1b]133;A\x07"))
+	}
+	if err := win.control.Submit("t1", []byte("PEER")); err == nil || err == ctl.ErrWaiting {
+		t.Errorf("the sender was told %v", err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if got := p.sent(); got != "PEER" {
+		t.Fatalf("the shell ran it: %q", got)
+	}
+}
+
+// Text left in the box by an approval prompt becomes the owner's once they type
+// there: their Enter sends it, and Kaze adds none.
+func TestOwnerTakesOverAMessageLeftInTheBox(t *testing.T) {
+	for end, want := range map[string]string{"\r": "PEER1MINE\r", "\x03": "PEER1MINE\x03"} {
+		win, tb, p := midWindow(t)
+		target := win.control.snapshot.Load().sessions["t1"]
+		p.mid = func() { win.control.ownerHook(tb.ID, notify.KindNeeds) }
+		if err := win.control.Submit("t1", []byte("PEER")); err != ctl.ErrWaiting {
+			t.Fatal(err)
+		}
+		win.writeInput(tb, []byte("1"))
+		win.waitingTick()
+		if !strings.Contains(win.notice, "Enter") {
+			t.Errorf("the owner is not told what is in the box: %q", win.notice)
+		}
+		win.writeInput(tb, []byte("MINE"))
+		win.noteAgent(notify.Msg{Kind: notify.KindDone, Agent: "claude"}, tb.ID, 0)
+		time.Sleep(3 * controlDraftSettle)
+		win.writeInput(tb, []byte(end))
+		noneWaiting(t, target)
+		time.Sleep(4 * controlDraftSettle)
+		if got := p.sent(); got != want {
+			t.Errorf("sent %q, want %q", got, want)
+		}
+	}
+}
+
+// Messages for an agent that quit go; the ones for the next agent stay.
+func TestOnlyTheOldAgentsMessagesAreDropped(t *testing.T) {
+	win, tb, p := typingWindow(t)
+	win.noteAgent(notify.Msg{Kind: notify.KindNeeds, Agent: "claude"}, tb.ID, 0)
+	if err := win.control.Submit("t1", []byte("OLD")); err != ctl.ErrWaiting {
+		t.Fatal(err)
+	}
+	shellIsBack(t, win, tb, p)
+	win.noteAgent(notify.Msg{Kind: notify.KindSession, Agent: "codex"}, tb.ID, shellSeq(tb))
+	win.writeInput(tb, []byte("draft"))
+	if err := win.control.Submit("t1", []byte("NEW")); err != ctl.ErrWaiting {
+		t.Fatal(err)
+	}
+	win.writeInput(tb, []byte{'\r'})
+	sentSoon(t, p, "NEW\r")
+	if got := p.sent(); got != "draft\rNEW\r" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// Nothing waits on an approval prompt of an agent that is gone.
+func TestLeavingAgentEndsItsPrompt(t *testing.T) {
+	win, tb, p := typingWindow(t)
+	target := win.control.snapshot.Load().sessions["t1"]
+	win.noteAgent(notify.Msg{Kind: notify.KindNeeds, Agent: "claude"}, tb.ID, 0)
+	if err := win.control.Submit("t1", []byte("OLD")); err != ctl.ErrWaiting {
+		t.Fatal(err)
+	}
+	shellIsBack(t, win, tb, p)
+	noneWaiting(t, target)
+	if got := p.sent(); got != "" {
+		t.Fatalf("typed into the shell: %q", got)
+	}
+}
+
+// A report behind an approval prompt waits without drawing frame after frame.
+func TestNoteBehindAnApprovalAsksForNoFrame(t *testing.T) {
+	win, tb, _ := typingWindow(t)
+	win.control.ownerHook(tb.ID, notify.KindNeeds)
+	if err := win.control.EnqueueInbox("t1", "report", "REPORT"); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if at, ok := win.noteTick(later, nil); ok {
+		t.Fatalf("a frame at %v", at)
+	}
+	win.control.ownerHook(tb.ID, notify.KindDone)
+	if _, ok := win.noteTick(later, nil); !ok {
+		t.Fatal("the report still waits")
+	}
+}
+
+// Kaze notices a quit agent on its next frame, which a hidden window may draw
+// late. A message sent before that must not run in the shell.
+func TestSendBeforeTheQuitIsNoticed(t *testing.T) {
+	win, tb, p := typingWindow(t)
+	if r := ctl.Handle(&win.control, ctl.Request{Op: "label", Tab: "t1", Key: "k", Value: "v"}); !r.OK {
+		t.Fatalf("%+v", r) // a label republishes the tabs
+	}
+	if _, err := p.w.Write([]byte("\x1b]133;A\x07")); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(2 * time.Second); shellPrompts(tb.Session) == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	if err := win.control.Submit("t1", []byte("PEER")); err == nil || err == ctl.ErrWaiting {
+		t.Errorf("the sender was told %v", err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if got := p.sent(); got != "" {
+		t.Fatalf("typed into the shell: %q", got)
 	}
 }

@@ -35,11 +35,15 @@ var (
 	errAgentGone   = errors.New("the agent in that tab quit")
 )
 
-// ownerMessage is one message on its way to an agent. typed says its text is in
-// the prompt box already and only the Enter is left, so it is never typed twice.
+// ownerMessage is one message on its way into a tab. agent and prompts are what
+// it was meant for: an agent, at that count of the shell's own prompts (a new
+// one means the agent quit).
 type ownerMessage struct {
-	text  string
-	typed bool
+	text    string
+	agent   bool
+	prompts uint64
+	typed   bool // the text is in the prompt box and only the Enter is left
+	told    bool // the owner knows that
 }
 
 // ownerInput follows what the owner has typed into one tab and not sent. An
@@ -54,13 +58,16 @@ type ownerInput struct {
 	unsure bool   // the last Enter may have sent the draft or only edited it
 	asking bool   // an approval prompt is up: the next answer is not a draft
 
+	// blocked holds messages back from an approval prompt until a hook says it is
+	// over, or Escape or Ctrl+C ends it: an answer can bring up a second question.
+	blocked bool
+
 	sending bool     // a message is between its paste and its Enter
 	keys    [][]byte // the owner's input meanwhile
 	keySize int
 
 	waiting    []ownerMessage // held for the draft or an approval, oldest first
 	size       int
-	prompts    uint64 // the shell's prompt count when the first of them came
 	delivering bool
 	announced  bool
 	lost       bool         // something held could not be delivered; the owner is told
@@ -137,11 +144,18 @@ func (o *ownerInput) noteLocked(p []byte) {
 		return
 	}
 	if o.asking {
-		// Arrows move through the choices; a letter, Enter or Escape answers.
-		if !(len(p) > 1 && p[0] == 0x1b) {
+		// Arrows, Tab and a redraw leave it up; a letter, Enter or Escape answers.
+		switch end := string(p) == "\x1b" || p[0] == 0x03; {
+		case end:
+			o.asking, o.blocked = false, false
+		case p[0] == '\r' || p[0] >= ' ' && p[0] != 0x7f:
 			o.asking = false
 		}
 		return
+	}
+	if o.typedLocked() && p[0] != 0x1b && p[0] != '\r' && p[0] != 0x03 {
+		// The owner edits the box a message's text is in: it is their draft now.
+		defer func() { o.loose = true }()
 	}
 	if p[0] == 0x1b && len(p) > 1 {
 		o.noteEscape(p)
@@ -156,12 +170,23 @@ func (o *ownerInput) noteLocked(p []byte) {
 		if o.enterEdits() {
 			o.loose, o.unsure = true, true
 		} else {
+			// Behind a prompt, an Enter with no draft may be an answer: the message
+			// keeps its own then, which does nothing in an empty box.
+			sent := o.draftLocked() || !o.blocked
 			o.clear()
+			if sent && o.typedLocked() {
+				o.removeLocked(false)
+			}
 		}
 	case 0x03: // Ctrl+C
 		o.clear()
+		o.blocked = false
+		if o.typedLocked() {
+			o.removeLocked(true)
+		}
 	case 0x1b:
 		o.recall = false // left a menu
+		o.blocked = false
 	case 0x7f:
 		if n := len(o.text); n > 0 {
 			o.text = o.text[:n-1]
@@ -215,7 +240,7 @@ func (o *ownerInput) noteEscape(p []byte) {
 func (o *ownerInput) answered(p []byte) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.asking {
+	if o.asking || o.blocked && (string(p) == "\x1b" || string(p) == "\x03") {
 		o.noteLocked(p)
 	}
 }
@@ -226,6 +251,21 @@ func (o *ownerInput) asks() bool {
 	return o.asking
 }
 
+func (o *ownerInput) approval() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.blocked
+}
+
+// busy says whether a message would have to wait.
+func (o *ownerInput) busy() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.draftLocked() || o.blocked
+}
+
+func (o *ownerInput) typedLocked() bool { return len(o.waiting) > 0 && o.waiting[0].typed }
+
 // begin claims the prompt box for a message, or says what is using it. A plain
 // shell (agent false) takes input as it always did.
 func (o *ownerInput) begin(agent bool) error {
@@ -234,11 +274,24 @@ func (o *ownerInput) begin(agent bool) error {
 	if agent && o.draftLocked() {
 		return errOwnerTyping
 	}
-	if agent && o.asking {
+	if agent && o.blocked {
 		return errAsking
 	}
 	o.sending = true
 	return nil
+}
+
+// take claims the prompt box for the oldest waiting message. When it cannot, the
+// delivery ends here, in the same step, so what changes next starts a new one.
+func (o *ownerInput) take() (m ownerMessage, ok bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(o.waiting) == 0 || o.draftLocked() || o.blocked {
+		o.delivering = false
+		return ownerMessage{}, false
+	}
+	o.sending = true
+	return o.waiting[0], true
 }
 
 func (o *ownerInput) held() bool {
@@ -247,11 +300,29 @@ func (o *ownerInput) held() bool {
 	return len(o.keys) > 0
 }
 
-// end types what the owner pressed since begin.
-func (o *ownerInput) end(s *term.Session) {
+// finish ends what begin or take claimed, in one step: it settles the message,
+// then types what the owner pressed meanwhile. queued says m is the oldest
+// waiting one; typed that its text is in the box; err why its Enter is not.
+func (o *ownerInput) finish(s *term.Session, m ownerMessage, queued, typed bool, err error) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	refused := err == errAsking || errors.As(err, new(*ctl.Error))
+	stranded := typed && err != nil
+	switch {
+	case queued && refused:
+		o.waiting[0].typed = typed
+	case queued:
+		o.removeLocked(err != nil)
+	case stranded && refused:
+		m.typed = true
+		o.queueLocked(m)
+		err = ctl.ErrWaiting
+	}
 	for _, p := range o.keys {
+		if stranded {
+			o.lost = true // an Enter among them would send the text to the shell or answer the prompt
+			break
+		}
 		if s.Write(p) == term.Accepted {
 			o.noteLocked(p)
 		} else {
@@ -259,38 +330,37 @@ func (o *ownerInput) end(s *term.Session) {
 		}
 	}
 	o.keys, o.keySize, o.sending = nil, 0, false
+	return err
 }
 
 // wait queues a message when the owner has a draft, the agent shows an approval
 // prompt or others already wait.
-func (o *ownerInput) wait(text string, agent bool, prompts uint64) (bool, error) {
+func (o *ownerInput) wait(m ownerMessage) (bool, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if !agent || !o.draftLocked() && !o.asking && len(o.waiting) == 0 {
+	if !m.agent || !o.draftLocked() && !o.blocked && len(o.waiting) == 0 {
 		return false, nil
 	}
-	if len(o.waiting) >= controlWaitingLimit || o.size+len(text) > controlWaitingBytes {
-		return false, errors.New("too many messages wait for the owner's unsent text")
+	if len(o.waiting) >= controlWaitingLimit || o.size+len(m.text) > controlWaitingBytes {
+		return false, errors.New("too many messages wait for that prompt box")
 	}
-	o.queueLocked(ownerMessage{text: text}, prompts)
+	o.queueLocked(m)
 	return true, nil
 }
 
-func (o *ownerInput) queueLocked(m ownerMessage, prompts uint64) {
-	if len(o.waiting) == 0 {
-		o.prompts = prompts
-	}
+func (o *ownerInput) queueLocked(m ownerMessage) {
 	o.waiting = append(o.waiting, m)
 	o.size += len(m.text)
 	o.count.Store(int32(len(o.waiting)))
 }
 
-// hold keeps a message whose Enter was refused. The caller has the send lock and
-// found nothing waiting, so nothing is ahead of it.
-func (o *ownerInput) hold(text string, prompts uint64) {
-	o.mu.Lock()
-	o.queueLocked(ownerMessage{text: text, typed: true}, prompts)
-	o.mu.Unlock()
+// removeLocked forgets the oldest waiting message; lost says it never got there.
+func (o *ownerInput) removeLocked(lost bool) {
+	o.size -= len(o.waiting[0].text)
+	o.waiting = slices.Delete(o.waiting, 0, 1)
+	o.count.Store(int32(len(o.waiting)))
+	o.lost = o.lost || lost
+	o.announced = o.announced && len(o.waiting) > 0
 }
 
 // ready claims the delivery of the waiting messages for one goroutine.
@@ -304,54 +374,17 @@ func (o *ownerInput) ready() bool {
 }
 
 func (o *ownerInput) readyLocked() bool {
-	if len(o.waiting) == 0 || o.delivering || o.draftLocked() || o.asking {
+	if len(o.waiting) == 0 || o.delivering || o.draftLocked() || o.blocked {
 		return false
 	}
 	o.delivering = true
 	return true
 }
 
-// next is the message to deliver now; ok is false when delivery stops here.
-func (o *ownerInput) next() (m ownerMessage, ok bool) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if len(o.waiting) == 0 || o.draftLocked() || o.asking {
-		o.delivering = false
-		return ownerMessage{}, false
-	}
-	return o.waiting[0], true
-}
-
-// typedNext records that the oldest waiting message only needs its Enter.
-func (o *ownerInput) typedNext() {
-	o.mu.Lock()
-	o.waiting[0].typed = true
-	o.mu.Unlock()
-}
-
-func (o *ownerInput) promptsAt() uint64 {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.prompts
-}
-
 func (o *ownerInput) stop() {
 	o.mu.Lock()
 	o.delivering = false
 	o.mu.Unlock()
-}
-
-// drop removes the first n waiting messages; lost says they never got there.
-func (o *ownerInput) drop(n int, lost bool) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	for _, m := range o.waiting[:n] {
-		o.size -= len(m.text)
-	}
-	o.waiting = slices.Delete(o.waiting, 0, n)
-	o.count.Store(int32(len(o.waiting)))
-	o.lost = o.lost || lost
-	o.announced = o.announced && len(o.waiting) > 0
 }
 
 // ownerWrite sends the owner's input to t and follows their draft. During a
@@ -394,22 +427,35 @@ func (h *controlHost) ownerHook(id tabs.TabID, kind notify.Kind) {
 	defer o.mu.Unlock()
 	switch kind {
 	case notify.KindNeeds:
-		o.asking = true
+		o.asking, o.blocked = true, true
 	case notify.KindPrompt:
-		o.asking = false
+		o.asking, o.blocked = false, false
 		if o.unsure {
 			o.clear()
+			if o.typedLocked() {
+				o.removeLocked(false)
+			}
 		}
 	case notify.KindDone, notify.KindInterrupt, notify.KindSession:
-		o.asking = false
+		o.asking, o.blocked = false, false
 	}
 }
 
-// shellPrompts counts the shell's own prompts: a new one means the agent quit.
+// ownerAgentLeft ends the approval prompt of an agent that quit.
+func (h *controlHost) ownerAgentLeft(id tabs.TabID) {
+	if target, err := h.session(workerID(id)); err == nil {
+		target.owner.mu.Lock()
+		target.owner.asking, target.owner.blocked = false, false
+		target.owner.mu.Unlock()
+	}
+}
+
+// shellPrompts counts the shell's own prompts as shellSeq does: a new one means
+// the agent quit.
 func shellPrompts(s *term.Session) uint64 {
 	s.Lock()
 	defer s.Unlock()
-	return s.Applier().PromptSeq()
+	return s.Applier().CwdSeq() + s.Applier().PromptSeq()
 }
 
 func (h *controlHost) agentIn(id string) bool {
@@ -423,42 +469,40 @@ func (h *controlHost) agentIn(id string) bool {
 	return false
 }
 
+// gone says whether the agent m was meant for quit. A tab still names an agent
+// that quit until the next frame, so the prompts since its last hook count too.
+func (h *controlHost) gone(id string, s *term.Session, m ownerMessage) bool {
+	if !m.agent {
+		return false
+	}
+	now, snapshot := shellPrompts(s), h.snapshot.Load()
+	at, hooked := snapshot.hookedAt[id]
+	return !h.agentIn(id) || now != m.prompts || hooked && now > at
+}
+
 // deliverWaiting submits the waiting messages in order. The caller claimed it
 // with ready. It stops at a new draft or an approval prompt; the owner's next
-// input or the next status change starts it again.
+// input or the next status change starts it again. A message whose agent quit is
+// dropped: it must never run as a shell command.
 func (h *controlHost) deliverWaiting(id string, target *controlSession) {
 	o := &target.owner
 	time.Sleep(controlDraftSettle)
 	for {
-		m, ok := o.next()
+		target.send.Lock()
+		m, ok := o.take()
 		if !ok {
+			target.send.Unlock()
 			break
 		}
-		target.send.Lock()
-		typed, err := h.submitLocked(id, m, target, true, o.promptsAt())
+		err := h.submitClaimed(id, m, target, true)
 		target.send.Unlock()
-		if err == errAgentGone {
-			// A message must never run as a shell command.
-			o.drop(int(o.count.Load()), true)
-			continue
-		}
-		if err != nil && typed {
-			o.typedNext()
-		}
-		if err == errOwnerTyping || err == errAsking {
-			// next stops here, unless the draft is gone again already: then no
-			// later input would start the delivery.
-			time.Sleep(controlDraftSettle)
-			continue
-		}
 		if errors.As(err, new(*ctl.Error)) {
 			o.stop()
-			if h.refusal(id) == nil && o.ready() {
-				continue // it was over before this stopped: nothing else would resume it
+			if h.refusal(id) != nil || !o.ready() {
+				break
 			}
-			break
+			// It was over before this stopped: nothing else would resume it.
 		}
-		o.drop(1, err != nil)
 	}
 	h.wakeWaiters()
 	if h.wake != nil {
@@ -476,6 +520,10 @@ func (win *window) waitingTick() {
 	for i := range s.tabs {
 		o := &s.sessions[s.tabs[i].ID].owner
 		o.mu.Lock()
+		typed := o.typedLocked() && !o.asking && !o.waiting[0].told
+		if typed {
+			o.waiting[0].told, o.announced = true, true
+		}
 		waits, lost := len(o.waiting) > 0 && !o.announced && o.draftLocked(), o.lost
 		o.announced = o.announced || waits
 		o.lost = false
@@ -483,6 +531,9 @@ func (win *window) waitingTick() {
 		where := s.tabs[i].Name
 		if where == "" {
 			where = s.tabs[i].ID
+		}
+		if typed {
+			win.note("A message from another agent is in the prompt box of " + where + ". Enter sends it, Ctrl+C clears it.")
 		}
 		if waits {
 			win.note("A message from another agent waits in " + where + ". It goes in after you send or clear your text.")

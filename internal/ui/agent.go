@@ -127,6 +127,7 @@ func (win *window) leaveAgents(list []*tabs.Tab) {
 		}
 		a.claude, a.running, a.command, a.agent = false, false, "", ""
 		win.agents[t.ID] = a
+		win.control.ownerAgentLeft(t.ID)
 		win.publishControl()
 		win.subs.EndTab(int(t.ID), time.Now()) // Claude left: no SubagentStop will come
 	}
