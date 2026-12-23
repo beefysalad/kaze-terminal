@@ -215,14 +215,15 @@ func (win *window) noteTick(now time.Time, submit func(string, []byte) error) (w
 			continue
 		}
 		var parts []string
+		taken := map[uint64]bool{}
 		for i := range box.entries {
 			if !box.entries[i].delivered {
 				parts = append(parts, box.entries[i].message.Text)
 				box.entries[i].delivered = true
+				taken[box.entries[i].message.Sequence] = true
 			}
 		}
 		text := strings.Join(parts, "\n")
-		through := box.entries[len(box.entries)-1].message.Sequence
 		id := tab.ID
 		target.noteSending.Store(true)
 		go func() {
@@ -231,7 +232,7 @@ func (win *window) noteTick(now time.Time, submit func(string, []byte) error) (w
 				h.labelsMu.Lock()
 				if current := h.inbox[id]; current != nil {
 					for i := range current.entries {
-						if current.entries[i].message.Sequence <= through {
+						if taken[current.entries[i].message.Sequence] {
 							current.entries[i].delivered = false
 						}
 					}
@@ -279,8 +280,13 @@ func (h *controlHost) submitNote(id string, text []byte) error {
 	if !idle {
 		return errNoteDeferred
 	}
-	if err := h.submitLocked(id, text, target); err != errOwnerTyping {
-		return err
+	prompts := shellPrompts(target.session)
+	typed, err := h.submitLocked(id, ownerMessage{text: string(text)}, target, h.agentIn(id), prompts)
+	if typed && h.holdTyped(id, target, string(text), prompts, err) {
+		return nil
 	}
-	return errNoteDeferred
+	if err == errOwnerTyping || err == errAsking {
+		return errNoteDeferred
+	}
+	return err
 }

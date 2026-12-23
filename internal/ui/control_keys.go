@@ -50,6 +50,7 @@ func (h *controlHost) keys(id string, target *controlSession, keys []string) err
 			if submitErr != nil {
 				return term.Closed
 			}
+			target.owner.answered(data)
 			return term.Accepted
 		})
 		if submitErr != nil {
@@ -58,6 +59,9 @@ func (h *controlHost) keys(id string, target *controlSession, keys []string) err
 		if err != nil {
 			return err
 		}
+	}
+	if target.owner.ready() {
+		go h.deliverWaiting(id, target)
 	}
 	return nil
 }

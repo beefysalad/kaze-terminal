@@ -144,7 +144,7 @@ func HandleContext(ctx context.Context, host Host, req Request, options ...Optio
 		warning, reason := "", ""
 		if err := host.Submit(tab.ID, []byte(text)); errors.Is(err, ErrWaiting) {
 			reason = ReasonWaiting
-			warning = "the owner has unsent text in " + tab.ID + "; Kaze delivers your message once they send or clear it, so do not send it again"
+			warning = tab.ID + " has the owner's unsent text or an approval prompt in the way; Kaze delivers your message once that is gone, so do not send it again"
 		} else if err != nil {
 			return inputError(err)
 		} else if tab.Status == "working" {

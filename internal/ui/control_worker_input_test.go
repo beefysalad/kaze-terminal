@@ -94,8 +94,9 @@ func TestWorkerSendRechecksBeforeEnter(t *testing.T) {
 	win.noteAgent(notify.Msg{Kind: notify.KindNeeds, Agent: "claude"}, tb.ID, 0)
 	select {
 	case r := <-done:
-		if r.Error == nil || r.Error.Code != ctl.CodeNotAllowed {
-			t.Fatalf("Enter accepted: %+v", r)
+		// The text is in already: a refusal would make the sender type it twice.
+		if !r.OK || r.Reason != ctl.ReasonWaiting {
+			t.Fatalf("Enter not held: %+v", r)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("send deadline")

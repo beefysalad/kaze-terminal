@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -78,13 +79,16 @@ func (h *controlHost) Tabs() []ctl.TabInfo {
 func overlayPending(s *controlSnapshot, now int64) []ctl.TabInfo {
 	out, cloned := s.tabs, false
 	for i, tab := range s.tabs {
-		if tab.Status != "idle" && tab.Status != "needs" || (tab.Status == "needs" && tab.Role == "worker") {
+		if tab.Status != "idle" && tab.Status != "needs" && tab.Status != "unknown" || (tab.Status == "needs" && tab.Role == "worker") {
 			continue
 		}
 		target := s.sessions[tab.ID]
-		at := target.pending.Load()
-		if target.owner.count.Load() == 0 && (at == 0 || now-at >= int64(controlPendingGrace)) {
-			continue
+		if target.owner.count.Load() > 0 {
+			if tab.Status == "needs" && target.owner.asks() {
+				continue // the message waits for the owner's answer: say so
+			}
+		} else if at := target.pending.Load(); tab.Status == "unknown" || at == 0 || now-at >= int64(controlPendingGrace) {
+			continue // without hooks nothing would end the hold but its grace
 		}
 		if !cloned {
 			out, cloned = slices.Clone(s.tabs), true
@@ -144,7 +148,11 @@ func (h *controlHost) Submit(id string, text []byte) error {
 	target.send.Lock()
 	defer target.send.Unlock()
 	for {
-		held, err := target.owner.wait(string(text), h.agentIn(id), shellPrompts(target.session))
+		if err := h.refusal(id); err != nil {
+			return err // a worker's prompt is the owner's: nothing is queued behind it
+		}
+		agent, prompts := h.agentIn(id), shellPrompts(target.session)
+		held, err := target.owner.wait(string(text), agent, prompts)
 		if held || err != nil {
 			if held && h.wake != nil {
 				h.wake() // the owner is told that something waits
@@ -154,19 +162,39 @@ func (h *controlHost) Submit(id string, text []byte) error {
 			}
 			return err
 		}
-		// The owner may start typing right here: then it waits after all.
-		if err = h.submitLocked(id, text, target); err != errOwnerTyping {
+		// The owner may start typing right here, or an approval prompt come up:
+		// then it waits after all.
+		typed, err := h.submitLocked(id, ownerMessage{text: string(text)}, target, agent, prompts)
+		if typed && h.holdTyped(id, target, string(text), prompts, err) {
+			return ctl.ErrWaiting
+		}
+		if err != errOwnerTyping && err != errAsking {
 			return err
 		}
 	}
 }
 
+// holdTyped queues the Enter of a message whose text is in the prompt box but
+// whose Enter an approval prompt refused. It says whether err was that.
+func (h *controlHost) holdTyped(id string, target *controlSession, text string, prompts uint64, err error) bool {
+	if err != errAsking && !errors.As(err, new(*ctl.Error)) {
+		return false
+	}
+	target.owner.hold(text, prompts)
+	if target.owner.ready() { // answered already
+		go h.deliverWaiting(id, target)
+	}
+	return true
+}
+
 // submitLocked keeps the paste and Enter under the caller's send lock. Keys the
-// owner presses meanwhile are held back, so they land after the Enter.
-func (h *controlHost) submitLocked(id string, text []byte, target *controlSession) error {
+// owner presses meanwhile are held back, so they land after the Enter. agent and
+// prompts are what the message was meant for: an agent, at that count of shell
+// prompts. typed says the text went in, also when the Enter then did not.
+func (h *controlHost) submitLocked(id string, m ownerMessage, target *controlSession, agent bool, prompts uint64) (typed bool, err error) {
 	s := target.session
-	if err := target.owner.begin(h.agentIn(id)); err != nil {
-		return err
+	if err := target.owner.begin(agent); err != nil {
+		return m.typed, err
 	}
 	defer target.owner.end(s)
 	s.Lock()
@@ -174,21 +202,52 @@ func (h *controlHost) submitLocked(id string, text []byte, target *controlSessio
 	s.Unlock()
 	// Hold before Enter is observable, so the prompt hook cannot clear first.
 	release := h.holdPending(target)
-	mark := s.EchoMark()
-	if err := h.submitInput(id, target, input.EncodePaste(string(text), modes)); err != nil {
-		release()
-		return err
+	write := func(data []byte) error {
+		return h.submitChecked(id, target, data, func() error {
+			if !agent {
+				return nil
+			}
+			if !h.agentIn(id) || shellPrompts(s) != prompts {
+				return errAgentGone
+			}
+			if target.owner.asks() {
+				return errAsking
+			}
+			return nil
+		})
 	}
-	s.WaitEcho(mark, controlPasteEnterDelay)
-	mark = s.EchoMark()
-	if err := h.submitInput(id, target, []byte{'\r'}); err != nil {
+	if !m.typed {
+		mark := s.EchoMark()
+		if err := write(input.EncodePaste(m.text, modes)); err != nil {
+			release()
+			return false, err
+		}
+		s.WaitEcho(mark, controlPasteEnterDelay)
+	}
+	mark := s.EchoMark()
+	if err := write([]byte{'\r'}); err != nil {
 		release()
-		return err
+		return true, err
 	}
 	if target.owner.held() {
 		s.WaitEcho(mark, controlPasteEnterDelay) // an Enter read together with text is only a new line
 	}
-	return nil
+	return true, nil
+}
+
+// refusal is why a tab takes no control input now, or nil.
+func (h *controlHost) refusal(id string) error {
+	if s := h.snapshot.Load(); s != nil {
+		for _, tab := range s.tabs {
+			if tab.ID == id {
+				if err := ctl.WorkerInputGuard(tab); err != nil {
+					return err
+				}
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("tab %s is closed or unknown", id)
 }
 
 // publishControl runs only on the UI goroutine at existing state changes. It
@@ -358,6 +417,11 @@ func (h *controlHost) OwnerKey(id string) string {
 // input enqueue. Publication uses the same lock, so a published refusal cannot
 // be bypassed by a request waiting on send or echo. No UI state is read here.
 func (h *controlHost) submitInput(id string, target *controlSession, data []byte) error {
+	return h.submitChecked(id, target, data, func() error { return nil })
+}
+
+// submitChecked is submitInput with one more check, made right at the enqueue.
+func (h *controlHost) submitChecked(id string, target *controlSession, data []byte, check func() error) error {
 	h.changesMu.Lock()
 	defer h.changesMu.Unlock()
 	snapshot := h.snapshot.Load()
@@ -367,6 +431,9 @@ func (h *controlHost) submitInput(id string, target *controlSession, data []byte
 	for _, tab := range snapshot.tabs {
 		if tab.ID == id {
 			if err := ctl.WorkerInputGuard(tab); err != nil {
+				return err
+			}
+			if err := check(); err != nil {
 				return err
 			}
 			if result := target.session.Submit(data); result != term.Accepted {

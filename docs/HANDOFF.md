@@ -82,10 +82,13 @@ reads as working) and worker reports wait too. They go in one second after the o
 in are held until its Enter is through. When unsure it assumes a draft: a late message beats a mixed-up one. A
 message is dropped, with a notice, if the agent quit meanwhile, so it never runs in the shell. Known: Escape
 that brings back an interrupted prompt is not seen as a draft, and `kaze keys` still goes in at once.
+A send also waits while the agent shows an approval prompt (`ownerInput.asking`); a worker's prompt still refuses it.
+Both writes, text and Enter, check again that the same agent is there and asks nothing (`submitChecked`). If only the Enter is refused the
+message stays queued as `typed`, so it is never pasted twice. If the agent quits right between the two, the text stays in the shell's line without an Enter.
 
 The six leftovers of the soft redesign are fixed in the same branch. A taller terminal takes its newest history lines
 back (`Screen.PullHistory`), except on Windows, where ConPTY redraws from the top over them. The alternate screen
-does not pull either. #200 (a Codex alert opening the wrong tab) needed no change: 0.36 starts each Codex with
+does not pull either. Nor does a wrapped line when the width changes too, since its mark counts only in the last column. #200 (a Codex alert opening the wrong tab) needed no change: 0.36 starts each Codex with
 `--no-daemon`, so its hooks carry their own tab.
 
 ## Control space isolation (branch fix/control-space-isolation, unmerged)
