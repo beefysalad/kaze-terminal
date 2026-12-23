@@ -244,7 +244,10 @@ The sidebar lists spaces, one per project plus a Shell space. The tab strip sits
 - **Spaces:** select a space to return to its last used tab. The strip shows only that space's tabs,
   and a filled background marks the selected space and tab. The strip's + opens a new tab in the
   selected space's folder. Double-click a tab to rename it; Enter saves and Esc cancels. Close it with its close button or your usual shortcut.
-- **Agents:** a separate section groups agent sessions as Needs you, Working and Idle.
+- **Your order:** drag a tab along the strip, or a space up and down the sidebar. The order is kept when Kaze
+  restarts. A tab stays in its space, an agent's workers move with it, and Esc puts a drag back.
+- **Agents:** a separate section groups agent sessions as Needs you, Working and Idle. Idle agents take one line
+  each, newest first, three at a time; click the Idle heading to fold them.
   Click an agent to jump to its tab. Claude uses the real Claude Code mascot, with a wide body, arms, small eyes and four feet; Codex has its own logo.
 - **Animated status:** Settings > Appearance > Sidebar can spin and pulse the working mark while
   an agent works (`animate_status`). It is off by default; off keeps idle CPU at zero.
@@ -1374,6 +1377,7 @@ scrolling, idle CPU, memory), including the goals it missed:
 
 Done:
 
+- 0.52: drag tabs and spaces into the order you want, and a quieter Idle group: one line per agent, newest first, foldable.
 - 0.51: a new logo. The Kaze bird replaces the folded K across the app, macOS and Windows icons, website and README, with a separate drawing for small sizes.
 - 0.50: a softer look. Rounded surfaces told apart by shade instead of lines in every theme, gentle glides and fades (`motion = "off"` stops them), a close button on Settings, and safer layouts in short windows.
 - 0.49.1: Ctrl+T, Cmd+T and the sidebar plus open new sessions in the current space and join it at once.

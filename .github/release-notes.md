@@ -1,7 +1,8 @@
 ## What's changed
 
-- The folded K is now a lilac bird in level flight, in the title bar, Settings, About, the Dock and the taskbar.
-- Small icons have their own drawing with a larger eye, so the bird stays clear in the Windows taskbar and title bar.
+- Drag tabs along the strip and spaces up and down the sidebar to put them in the order you want. The others slide aside, Escape puts it back, and the order is kept when Kaze restarts.
+- Idle agents take one quiet line each: the task first, the newest first, with how long they have been idle.
+- Three idle agents show and the rest wait behind a line you can open. Click the Idle heading to fold the whole group.
 
 ## Download
 

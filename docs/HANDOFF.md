@@ -1,6 +1,6 @@
 # kaze handoff
 
-Last updated: 2026-12-23, the Kaze bird (PR #237) replaces the folded K and ships in 0.51.
+Last updated: 2026-12-24, quiet idle agents (PR #239) and dragging tabs and spaces (PR #240) ship in 0.52.
 
 ## The Kaze bird (merged in PR #237, ships in 0.51)
 
@@ -69,7 +69,8 @@ lists: the pointer code calls `arm`, `move`, `release`, `cancel`; the drawing ca
 sessions keep it. An agent and its workers are one item. Shell stays last until it is dragged elsewhere, which
 `shell_placed` in the sessions file remembers. Escape is read in the same
 loop as the pointer (`dragEvent`), so it counts in the order it came and never reaches the shell. Any second button
-puts the drag back. A
+puts the drag back. Known and left alone: if the window loses focus mid-touch without a Release or Cancel, the next tap
+only clears the old drag. A
 filtered list does not drag. Gio sends a Cancel to every new handler: do not redraw on one unless a drag is on.
 
 Next, a small follow-up PR with these minor fixes:
