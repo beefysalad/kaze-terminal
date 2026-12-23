@@ -326,3 +326,10 @@ status bar on purpose, because of the RAM figure.
 All 14 captures were retaken from commit fbd719c for the new logo, with the same helper, demo projects and scenes as
 the soft redesign retake above. The version shown is 0.50, because the logo was merged before the 0.51 version bump.
 The layout did not move, so the lander's crops and highlights still fit.
+
+## Cut logo retake (December 24, 2026)
+
+All 14 captures were retaken from the 0.53 release branch for the new logo, the title bar without a logo and the
+one-line Idle rows of 0.52, with the same helper, demo projects and scenes as the soft redesign retake above. They show
+version 0.53. The sidebar rows moved 4 to 6 px down, so the highlights in `lander.css` (`.stage-dim`) were realigned; the
+crops still fit.
