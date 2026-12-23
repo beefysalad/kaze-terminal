@@ -242,7 +242,7 @@ func (win *window) workerPopoverEvents(gtx layout.Context) {
 			}
 		case pointer.Event:
 			if e.Kind == pointer.Scroll {
-				if e.Position.Round().In(s.box) {
+				if !s.fade.blank && e.Position.Round().In(s.box) {
 					s.scroll = min(max(s.scroll+int(e.Scroll.Y), 0), s.scrollMax)
 					if win.w != nil {
 						win.w.Invalidate()

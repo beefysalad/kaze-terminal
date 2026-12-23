@@ -365,8 +365,14 @@ func stepItem(st *subagents.TranscriptStep, hook bool) readItem {
 			it.openByDefault = len(it.detail.lines) > 0
 		case st.Tool == "NotebookEdit" || st.Tool == "apply_patch":
 		default:
-			it.addMeta("+"+strconv.Itoa(st.Added), toneAdd)
-			it.addMeta("−"+strconv.Itoa(st.Removed), toneDel)
+			// A side with nothing is left out, unless nothing changed at all.
+			none := st.Added == 0 && st.Removed == 0
+			if st.Added > 0 || none {
+				it.addMeta("+"+strconv.Itoa(st.Added), toneAdd)
+			}
+			if st.Removed > 0 || none {
+				it.addMeta("−"+strconv.Itoa(st.Removed), toneDel)
+			}
 			if len(st.Diff) > 0 {
 				it.detail = readDetail{lines: st.Diff, diff: true, more: st.DiffMore, path: st.Path}
 				it.openByDefault = true

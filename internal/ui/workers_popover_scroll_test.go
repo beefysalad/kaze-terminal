@@ -157,3 +157,21 @@ func TestWorkersPopoverScrollsToEveryWorker(t *testing.T) {
 		}
 	}
 }
+
+// The wheel does nothing while the popover is still fully transparent, as a
+// press does nothing.
+func TestWorkersPopoverIgnoresWheelUntilSeen(t *testing.T) {
+	g := newPopoverRig(t, 9, 800, 320)
+	g.open()
+	s := &g.win.stat.workers
+	s.fade.blank = true
+	g.wheel(20)
+	if s.scroll != 0 {
+		t.Fatalf("scrolled %d unseen", s.scroll)
+	}
+	s.fade.blank = false
+	g.wheel(20)
+	if s.scroll == 0 {
+		t.Fatal("the wheel does nothing once it is seen")
+	}
+}

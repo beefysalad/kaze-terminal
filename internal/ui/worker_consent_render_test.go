@@ -5,7 +5,9 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/io/input"
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
@@ -73,6 +75,51 @@ func TestWorkerConsentBannerRenders(t *testing.T) {
 				clickAt(t, win, &router, centre(win.consent.hits[2].rect))
 				consentCode(t, r, "consent_denied")
 			})
+		}
+	}
+}
+
+// No slice of the terminal's text shows above or beside a worker request.
+func TestWorkerConsentHidesTextAroundIt(t *testing.T) {
+	win, st := workerWindow(t)
+	win.opt.Config.Orchestrator.Confirm = "first"
+	win.opt.Config.Motion = "off"
+	win.agents = map[tabs.TabID]agentState{1: {claude: true, running: true, shellAt: shellSeq(win.mgr.Active())}}
+	size := image.Pt(1200, 800)
+	var r input.Router
+	shot(t, win, &r, size)
+	full := strings.Repeat(strings.Repeat("\u2588", 300)[:3*80]+"\r\n", 12)
+	if _, err := st.ptys[0].w.Write([]byte(full)); err != nil {
+		t.Fatal(err)
+	}
+	s := win.mgr.Active().Session
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s.Lock()
+		_, row := s.Screen().Cursor()
+		s.Unlock()
+		if row >= 11 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no output")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	win.holdWorkerConsent(consentRequest("t1"))
+	img := shot(t, win, &r, size)
+	box, term := win.consent.hits[0].rect, win.consent.cache.rect
+	bg := win.pal.BG
+	for y := term.Min.Y + 1; y < box.Min.Y-3; y++ {
+		for x := box.Min.X + 20; x < box.Min.X+200; x += 5 {
+			if !pxNear(img, image.Pt(x, y), bg, 40) {
+				t.Fatalf("text shows above the request at %d,%d: %v", x, y, img.RGBAAt(x, y))
+			}
+		}
+	}
+	for y := box.Min.Y + 20; y < box.Max.Y-20; y++ {
+		if x := box.Min.X - 4; !pxNear(img, image.Pt(x, y), bg, 40) {
+			t.Fatalf("text shows beside the request at %d,%d: %v", x, y, img.RGBAAt(x, y))
 		}
 	}
 }

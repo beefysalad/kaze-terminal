@@ -168,6 +168,8 @@ func TestToolSummaryTable(t *testing.T) {
 		{"Write", `{"file_path":"/a/b.go"}`, "a/b.go"},
 		{"Grep", `{"pattern":"auth"}`, "auth"},
 		{"Glob", `{"pattern":"**/*.go","path":"internal"}`, "**/*.go in internal"},
+		{"Grep", `{"pattern":"auth","path":"/Users/x/Documents/coding/kaze/internal/ui"}`, "auth in kaze/internal/ui"},
+		{"Glob", `{"path":"/Users/x/Documents/coding/kaze/internal/ui"}`, "in kaze/internal/ui"},
 		{"WebFetch", `{"url":"https://code.claude.com/docs/en/hooks?x=1"}`, "code.claude.com/docs/en/hooks"},
 		{"WebSearch", `{"query":"gio text"}`, "gio text"},
 		{"TodoWrite", `{"todos":[]}`, ""},

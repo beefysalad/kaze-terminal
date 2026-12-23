@@ -33,7 +33,11 @@ func toolSummary(tool string, input json.RawMessage) string {
 	case "Grep", "Glob":
 		s = in.Pattern
 		if in.Path != "" {
-			s += " in " + in.Path
+			dir := lastParts(in.Path, 3)
+			if dir == "" {
+				dir = in.Path // the root
+			}
+			s += " in " + dir
 		}
 	case "WebFetch":
 		if u, err := url.Parse(in.URL); err == nil {
