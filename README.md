@@ -1377,6 +1377,7 @@ scrolling, idle CPU, memory), including the goals it missed:
 
 Done:
 
+- 0.53: a new logo. Cut, a folded K in three shades of lilac, replaces the bird across the app, icons, website and README, and the title bar shows only the name.
 - 0.52: drag tabs and spaces into the order you want, and a quieter Idle group: one line per agent, newest first, foldable.
 - 0.51: a new logo. The Kaze bird replaces the folded K across the app, macOS and Windows icons, website and README, with a separate drawing for small sizes.
 - 0.50: a softer look. Rounded surfaces told apart by shade instead of lines in every theme, gentle glides and fades (`motion = "off"` stops them), a close button on Settings, and safer layouts in short windows.
