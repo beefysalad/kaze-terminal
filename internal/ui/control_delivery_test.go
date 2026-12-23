@@ -424,3 +424,116 @@ func TestSendBeforeTheQuitIsNoticed(t *testing.T) {
 		t.Fatalf("typed into the shell: %q", got)
 	}
 }
+
+// The program last seen in front of a tab is checked once a second. Until then a
+// quit agent still looks present, and a message must not run in its shell. The
+// next agent, known by its process alone, takes messages again.
+func TestSendAfterADetectedAgentQuit(t *testing.T) {
+	win, tb, p := typingWindow(t)
+	probe := newProbe()
+	probe.install(win)
+	probe.fg[tb.ID], probe.out[tb.ID], probe.names[100], probe.names[200] = 100, 1, "claude", "claude"
+	win.detectAgents(t0)
+	shellIsBack(t, win, tb, p)
+	probe.out[tb.ID] = 2
+	win.detectAgents(t0.Add(300 * time.Millisecond))
+	win.publishControl()
+	if err := win.control.Submit("t1", []byte("PEER")); err == nil || err == ctl.ErrWaiting {
+		t.Errorf("the sender was told %v", err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if got := p.sent(); got != "" {
+		t.Fatalf("typed into the shell: %q", got)
+	}
+	probe.fg[tb.ID] = 200
+	win.detectAgents(t0.Add(2 * time.Second))
+	if err := win.control.Submit("t1", []byte("NEW")); err != nil {
+		t.Fatal("the next agent is refused:", err)
+	}
+	sentSoon(t, p, "NEW\r")
+}
+
+// leftInTheBox is a tab whose approval prompt came up between PEER and its Enter,
+// and was answered with 1.
+func leftInTheBox(t *testing.T) (*window, *tabs.Tab, *midPTY, *controlSession) {
+	t.Helper()
+	win, tb, p := midWindow(t)
+	p.mid = func() { win.control.ownerHook(tb.ID, notify.KindNeeds) }
+	if err := win.control.Submit("t1", []byte("PEER")); err != ctl.ErrWaiting {
+		t.Fatal(err)
+	}
+	win.writeInput(tb, []byte("1"))
+	return win, tb, p, win.control.snapshot.Load().sessions["t1"]
+}
+
+// The notice says Enter sends the text in the box: then Kaze must not add one.
+func TestOwnersEnterSendsTheMessageInTheBox(t *testing.T) {
+	win, tb, p, target := leftInTheBox(t)
+	win.writeInput(tb, []byte{'\r'})
+	if !target.owner.typing() {
+		t.Error("it may have answered a second question: the box is not known to be empty")
+	}
+	win.noteAgent(notify.Msg{Kind: notify.KindPrompt, Agent: "claude"}, tb.ID, 0)
+	if target.owner.typing() || target.owner.count.Load() != 0 {
+		t.Error("its prompt hook says it was sent")
+	}
+	win.noteAgent(notify.Msg{Kind: notify.KindDone, Agent: "claude"}, tb.ID, 0)
+	time.Sleep(5 * controlDraftSettle)
+	if got := p.sent(); got != "PEER1\r" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// Any edit makes the text in the box the owner's; the mouse and focus do not.
+func TestEditingTheMessageInTheBoxTakesItOver(t *testing.T) {
+	for key, takes := range map[string]bool{"\x1b\x7f": true, "\x1b[3~": true, "\x1b[D": true, "\x7f": true, "\x15": true,
+		"\x1b[O": false, "\x1b[I": false, "\x1b[<0;1;1M": false} {
+		win, tb, p, _ := leftInTheBox(t)
+		win.writeInput(tb, []byte(key))
+		win.noteAgent(notify.Msg{Kind: notify.KindDone, Agent: "claude"}, tb.ID, 0)
+		time.Sleep(5 * controlDraftSettle)
+		want := "PEER1" + key
+		if !takes {
+			want += "\r"
+		}
+		if got := p.sent(); got != want {
+			t.Errorf("after %q: %q, want %q", key, got, want)
+		}
+	}
+}
+
+// A wait under way ends when the owner clears the last waiting message.
+func TestClearingTheMessageEndsAWait(t *testing.T) {
+	win, tb, _, target := leftInTheBox(t)
+	done := make(chan ctl.Reply, 1)
+	go func() { done <- ctl.Handle(&win.control, ctl.Request{Op: "wait", Tab: "t1", Timeout: 2}) }()
+	time.Sleep(50 * time.Millisecond)
+	win.writeInput(tb, []byte{3})
+	noneWaiting(t, target)
+	if r := <-done; !r.OK {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// A report behind a waiting message draws no frames until that one is in.
+func TestNoteBehindAWaitingMessageAsksForNoFrame(t *testing.T) {
+	win, tb, _ := typingWindow(t)
+	target := win.control.snapshot.Load().sessions["t1"]
+	win.control.ownerHook(tb.ID, notify.KindNeeds)
+	if err := win.control.Submit("t1", []byte("PEER")); err != ctl.ErrWaiting {
+		t.Fatal(err)
+	}
+	if err := win.control.EnqueueInbox("t1", "report", "REPORT"); err != nil {
+		t.Fatal(err)
+	}
+	win.control.ownerHook(tb.ID, notify.KindDone)
+	later := time.Now().Add(time.Hour)
+	if at, ok := win.noteTick(later, nil); ok {
+		t.Fatalf("a frame at %v", at)
+	}
+	win.publishControl()
+	noneWaiting(t, target)
+	if _, ok := win.noteTick(later, nil); !ok {
+		t.Fatal("the report still waits")
+	}
+}

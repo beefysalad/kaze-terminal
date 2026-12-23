@@ -153,7 +153,10 @@ func (o *ownerInput) noteLocked(p []byte) {
 		}
 		return
 	}
-	if o.typedLocked() && p[0] != 0x1b && p[0] != '\r' && p[0] != 0x03 {
+	if quietReport(p) {
+		return
+	}
+	if o.typedLocked() && string(p) != "\x1b" && p[0] != '\r' && p[0] != 0x03 {
 		// The owner edits the box a message's text is in: it is their draft now.
 		defer func() { o.loose = true }()
 	}
@@ -170,11 +173,13 @@ func (o *ownerInput) noteLocked(p []byte) {
 		if o.enterEdits() {
 			o.loose, o.unsure = true, true
 		} else {
-			// Behind a prompt, an Enter with no draft may be an answer: the message
-			// keeps its own then, which does nothing in an empty box.
-			sent := o.draftLocked() || !o.blocked
+			// The Enter sends a message's text in the box too. Behind a prompt it may
+			// have answered a second question instead: the next prompt hook tells.
+			typed := o.typedLocked()
+			maybe := typed && o.blocked && !o.draftLocked()
 			o.clear()
-			if sent && o.typedLocked() {
+			o.loose, o.unsure = maybe, maybe
+			if typed {
 				o.removeLocked(false)
 			}
 		}
@@ -207,6 +212,16 @@ func (o *ownerInput) noteLocked(p []byte) {
 	}
 }
 
+// quietReport says whether p leaves the prompt box alone: the mouse, the window's
+// focus, or Shift+Tab, which switches the agent's mode.
+func quietReport(p []byte) bool {
+	switch string(p) {
+	case "\x1b[I", "\x1b[O", "\x1b[Z":
+		return true
+	}
+	return bytes.HasPrefix(p, []byte("\x1b[<")) || bytes.HasPrefix(p, []byte("\x1b[M"))
+}
+
 // moved is for keys that may leave the cursor or the text elsewhere.
 func (o *ownerInput) moved() {
 	if len(o.text) > 0 {
@@ -222,8 +237,6 @@ func (o *ownerInput) noteEscape(p []byte) {
 			o.add(p)
 			o.loose = true // an agent may fold it into a label
 		}
-	case bytes.HasPrefix(p, []byte("\x1b[<")), bytes.HasPrefix(p, []byte("\x1b[M")), string(p) == "\x1b[Z":
-		// the mouse; Shift+Tab, which switches the agent's mode
 	case string(p) == "\x1b\r":
 		o.loose, o.unsure = true, false
 	case string(p) == "\x1b\x7f", string(p) == "\x1b\x08":
@@ -257,11 +270,11 @@ func (o *ownerInput) approval() bool {
 	return o.blocked
 }
 
-// busy says whether a message would have to wait.
+// busy says whether a note would have to wait.
 func (o *ownerInput) busy() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return o.draftLocked() || o.blocked
+	return o.draftLocked() || o.blocked || len(o.waiting) > 0
 }
 
 func (o *ownerInput) typedLocked() bool { return len(o.waiting) > 0 && o.waiting[0].typed }
@@ -408,7 +421,11 @@ func (h *controlHost) ownerWrite(t *tabs.Tab, p []byte) term.SubmitResult {
 	}
 	r := t.Session.Write(p)
 	if r == term.Accepted {
+		waited := len(o.waiting) > 0
 		o.noteLocked(p)
+		if waited && len(o.waiting) == 0 {
+			go h.wakeWaiters() // the tab no longer reads as working; not under mu
+		}
 		if o.readyLocked() {
 			go h.deliverWaiting(id, target)
 		}
@@ -469,15 +486,15 @@ func (h *controlHost) agentIn(id string) bool {
 	return false
 }
 
-// gone says whether the agent m was meant for quit. A tab still names an agent
-// that quit until the next frame, so the prompts since its last hook count too.
+// gone says whether the agent m was meant for quit. A tab names an agent that
+// quit until the next frame or process check, so the shell's prompts since the
+// agent was last seen count too.
 func (h *controlHost) gone(id string, s *term.Session, m ownerMessage) bool {
 	if !m.agent {
 		return false
 	}
 	now, snapshot := shellPrompts(s), h.snapshot.Load()
-	at, hooked := snapshot.hookedAt[id]
-	return !h.agentIn(id) || now != m.prompts || hooked && now > at
+	return !h.agentIn(id) || now != m.prompts || now > snapshot.agentAt[id]
 }
 
 // deliverWaiting submits the waiting messages in order. The caller claimed it

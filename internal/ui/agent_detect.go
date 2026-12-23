@@ -23,6 +23,8 @@ type detection struct {
 	out   uint64
 	pg    int
 	agent string
+	// shellAt is shellSeq just before the check: a later prompt means it is out of date.
+	shellAt uint64
 }
 
 func defaultProbe() agentProbe {
@@ -43,7 +45,7 @@ func (win *window) detectAgents(now time.Time) (wake time.Time) {
 	if win.detected == nil {
 		win.detected = map[tabs.TabID]detection{}
 	}
-	live := map[tabs.TabID]bool{}
+	live, publish := map[tabs.TabID]bool{}, false
 	for _, t := range win.mgr.Tabs() {
 		live[t.ID] = true
 		d, seen := win.detected[t.ID]
@@ -57,7 +59,8 @@ func (win *window) detectAgents(now time.Time) (wake time.Time) {
 			}
 			continue
 		}
-		d.at, d.out = now, out
+		checkedAt := d.shellAt
+		d.at, d.out, d.shellAt = now, out, shellSeq(t)
 		if pg := win.probe.fg(t); pg != d.pg || !seen {
 			was := d.agent
 			d.pg, d.agent = pg, win.probe.name(pg)
@@ -66,6 +69,10 @@ func (win *window) detectAgents(now time.Time) (wake time.Time) {
 			}
 		}
 		win.detected[t.ID] = d
+		publish = publish || d.agent != "" && (!seen || checkedAt != d.shellAt)
+	}
+	if publish {
+		win.publishControl() // messages go only to an agent seen since the shell's last prompt
 	}
 	for id := range win.detected {
 		if !live[id] {

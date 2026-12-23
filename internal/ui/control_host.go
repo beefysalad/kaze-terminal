@@ -36,7 +36,7 @@ type controlSnapshot struct {
 	ownerKeys map[string]string // private immutable authentication data; never serialized
 	tabs      []ctl.TabInfo
 	sessions  map[string]*controlSession
-	hookedAt  map[string]uint64 // shellSeq at the last hook of the agent in a tab
+	agentAt   map[string]uint64 // shellSeq when the agent in a tab was last seen, by a hook or its process
 }
 
 // controlHost keeps socket access on immutable snapshots and synchronized sessions.
@@ -264,7 +264,7 @@ func (win *window) publishControl() {
 	defer win.control.labelsMu.Unlock()
 	old := win.control.snapshot.Load()
 	list := win.mgr.Tabs()
-	next := &controlSnapshot{ownerKeys: make(map[string]string, len(list)), tabs: make([]ctl.TabInfo, 0, len(list)), sessions: make(map[string]*controlSession, len(list)), hookedAt: make(map[string]uint64, len(list))}
+	next := &controlSnapshot{ownerKeys: make(map[string]string, len(list)), tabs: make([]ctl.TabInfo, 0, len(list)), sessions: make(map[string]*controlSession, len(list)), agentAt: make(map[string]uint64, len(list))}
 	for _, t := range list {
 		id := "t" + strconv.Itoa(int(t.ID))
 		if key := win.mgr.OwnerKey(t.ID); key != "" {
@@ -289,7 +289,9 @@ func (win *window) publishControl() {
 		}
 		a := win.rowAgent(t.ID)
 		if known := win.agentOf(t.ID); known.agentName() != "" {
-			next.hookedAt[id] = known.shellAt
+			next.agentAt[id] = known.shellAt
+		} else {
+			next.agentAt[id] = win.detected[t.ID].shellAt
 		}
 		status := "shell"
 		if a.agentName() != "" {

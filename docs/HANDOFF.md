@@ -86,7 +86,8 @@ A send also waits while the agent shows an approval prompt; a worker's prompt st
 (an answer can bring up a second question), so `ownerInput.blocked` ends with the agent's next prompt, done, interrupt or session hook, with Escape or
 Ctrl+C, or when the agent quits. Each `ownerMessage` carries the shell's prompt count it was sent at, and both writes, text and Enter,
 check again that the same agent is there and asks nothing (`typeMessage`, `gone`). `finish` settles the message and the held keys in one step. If only the Enter is refused
-the message stays queued as `typed`, so it is never pasted twice. If the owner types into that box first, the text is theirs to send. If the agent quits right between the
+the message stays queued as `typed`, so it is never pasted twice. If the owner edits that box or presses Enter first, the text is theirs and Kaze adds no Enter.
+A tab names an agent until the next frame or process check, so the snapshot's `agentAt` (hook or `detection.shellAt`) tells whether the shell has prompted since. If the agent quits right between the
 two writes, the text stays on the shell's line without an Enter, and keys held in that moment are dropped with a notice.
 
 The six leftovers of the soft redesign are fixed in the same branch. A taller terminal takes its newest history lines
