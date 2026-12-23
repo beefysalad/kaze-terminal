@@ -58,6 +58,12 @@ Known gaps:
   busy machine. Run those packages by themselves.
 - At the narrowest tab width, a title with a state mark is cut shorter than before.
 
+**Quiet idle agents (2026-12-24), branch `feat/quiet-idle-agents`.** Idle rows in the sidebar are 28 dp, task
+first, newest first, with how long they have been idle (`agentState.idled`). Three show, the rest sit behind
+"N more", and a click on "Idle N" folds the group (`sidebar_idle.go`, `shownAgents`). Spec
+`docs/superpowers/specs/2026-12-24-kaze-quiet-idle-and-reorder-design.md`; its Part 2, dragging tabs and
+spaces, is the next branch.
+
 Next, a small follow-up PR with these minor fixes:
 
 - Ignore wheel input on the workers popover during its first, transparent frame (Codex round 5).

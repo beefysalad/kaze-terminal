@@ -236,7 +236,7 @@ func (win *window) deliver(q queued, now time.Time) {
 }
 
 // noteTurn keeps when the tab's turn began: a prompt starts it, a done or an
-// interrupt ends it, and a done returns how long it ran (0 when unknown).
+// interrupt ends it (idled says when), and a done returns how long it ran (0 when unknown).
 func (win *window) noteTurn(id tabs.TabID, k notify.Kind, at time.Time) (ran time.Duration) {
 	a, ok := win.agents[id]
 	if !ok {
@@ -244,12 +244,18 @@ func (win *window) noteTurn(id tabs.TabID, k notify.Kind, at time.Time) (ran tim
 	}
 	switch k {
 	case notify.KindPrompt:
-		a.since = at
+		a.since, a.idled = at, time.Time{}
+	case notify.KindSession:
+		a.idled = at
+	case notify.KindNeeds:
+		if a.idled.IsZero() { // the reminder after a finished turn keeps its time
+			a.idled = at
+		}
 	case notify.KindDone, notify.KindInterrupt:
 		if !a.since.IsZero() && at.After(a.since) && k == notify.KindDone {
 			ran = at.Sub(a.since)
 		}
-		a.since = time.Time{}
+		a.since, a.idled = time.Time{}, at
 	default:
 		return 0
 	}

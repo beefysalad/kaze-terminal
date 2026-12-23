@@ -52,7 +52,7 @@ func TestSoftSidebarRowGeometry(t *testing.T) {
 		if h.search != h.plus.Sub(image.Pt(28, 0)) {
 			t.Fatalf("right %v: search %v beside plus %v", right, h.search, h.plus)
 		}
-		// Waiting first (the worker stays under its parent), 34 high, 48 for the waiting worker.
+		// Waiting first (the worker stays under its parent), 28 high for an idle agent, 48 for the waiting worker.
 		var hs []int
 		for _, r := range h.rows {
 			hs = append(hs, r.rect.Dy())
@@ -60,7 +60,7 @@ func TestSoftSidebarRowGeometry(t *testing.T) {
 				t.Fatalf("right %v: agent row %v, want %d..%d", right, r.rect, x0, x1)
 			}
 		}
-		if len(hs) != 3 || hs[0]+hs[1]+hs[2] != 34+48+34 {
+		if len(hs) != 3 || hs[0]+hs[1]+hs[2] != 28+48+28 {
 			t.Fatalf("right %v: agent row heights %v", right, hs)
 		}
 		// The section ends 4 above the bottom: 32 header, 24 per group label.

@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,7 +33,7 @@ func TestSidebarSoftRenders(t *testing.T) {
 			t.Fatalf("no theme %q", key)
 		}
 		for _, sc := range []string{"full", "rail", "right", "right-rail", "hover", "rail-hover", "docs", "runs", "filter",
-			"filter-none", "rename", "scrolled", "short", "rail-short", "folded"} {
+			"filter-none", "rename", "scrolled", "short", "rail-short", "folded", "idle", "idle-all", "idle-folded"} {
 			win, _ := sideWindow(t, true)
 			win.opt.Config.Theme = key
 			win.applyTheme(th)
@@ -97,6 +98,19 @@ func TestSidebarSoftRenders(t *testing.T) {
 				for i := range 14 {
 					open(osPath(fmt.Sprintf("/code/repo-%02d/x", i)), "claude", agentState{})
 				}
+			case "idle", "idle-all", "idle-folded":
+				for i, x := range []struct{ dir, agent string }{{"todo-api/fix-login-redirect", "claude"}, {"notes-cli/index", "claude"}, {"web-app/button-styles", "codex"},
+					{"todo-api/rate-limits", "claude"}, {"web-app/image-upload-with-a-long-name", "claude"}, {"notes-cli/release-notes", "codex"}} {
+					_, task, _ := strings.Cut(x.dir, "/")
+					tab := open(osPath("/code/"+x.dir), x.agent, agentState{arg: strings.ReplaceAll(task, "-", " "), idled: time.Unix(1000-int64(240*(i*i*3+1)), 0)})
+					if i == 0 {
+						win.alerts.marks[tab.ID] = markDone
+					}
+				}
+				delete(win.alerts.marks, web.ID)
+				delete(win.alerts.marks, notes.ID)
+				delete(win.alerts.marks, dw.ID)
+				win.side.st.idleAll, win.side.st.idleFolded = sc == "idle-all", sc == "idle-folded"
 			case "short", "rail-short":
 				openMember(t, win, "api")
 				openMember(t, win, "web")

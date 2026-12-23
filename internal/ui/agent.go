@@ -22,6 +22,9 @@ type agentState struct {
 	session, transcript, cwd string
 	// since is when the current turn's prompt arrived; zero once the turn ended.
 	since time.Time
+	// idled is when the last turn ended, or the session began with none yet;
+	// zero while a turn runs and for an agent known only by its process.
+	idled time.Time
 }
 
 // agentName keeps old in-memory/test states compatible with Claude-only rows.

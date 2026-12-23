@@ -57,6 +57,9 @@ type sideState struct {
 	hoverBtn      sideBtn         // the header icon under the pointer
 	settings      bool            // the pinned "Settings" row is open
 	settingsOn    bool            // and shown
+	idleFolded    bool            // the idle agents are folded away
+	idleAll       bool            // every idle agent shows, not the first few
+	hoverIdle     idleHit         // the idle group's line under the pointer
 	hover         tabs.TabID      // agent row or rail tile under the pointer
 	scroll        int             // px the list is scrolled
 	filter        string          // as typed, for the placeholder/clear state
@@ -77,6 +80,15 @@ const (
 	btnNone sideBtn = iota
 	btnSearch
 	btnPlus
+)
+
+// idleHit is one of the idle group's own lines.
+type idleHit uint8
+
+const (
+	idleNone idleHit = iota
+	idleHead
+	idleMore
 )
 
 type sideRowHit struct {
@@ -120,6 +132,7 @@ type sideHits struct {
 	list                    image.Rectangle // the scrollable area, for wheel events
 	tip                     image.Rectangle // the rail's tile tooltip, empty when none shows
 	tipCall                 op.CallOp       // the rail's tooltip, drawn over the terminal by drawSideTip
+	idleHead, idleMore      image.Rectangle // the idle group's heading, and its "N more" line
 	scrollMax               int
 	noMatches               bool // the filter hides every session
 	// The selected space line and agent row (or rail tile), whole, when they
