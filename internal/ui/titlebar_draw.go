@@ -54,13 +54,14 @@ func (win *window) crumb() crumbParts {
 // titleDimsFor is the bar's sizes at this scale.
 func titleDimsFor(gtx layout.Context) titleDims {
 	return titleDims{
-		BarH: gtx.Dp(barDp), Btn: gtx.Dp(32), BtnH: gtx.Dp(32), CapW: gtx.Dp(46), Mark: gtx.Dp(26),
+		BarH: gtx.Dp(barDp), Btn: gtx.Dp(32), BtnH: gtx.Dp(32), CapW: gtx.Dp(46),
 		Pad: gtx.Dp(18), LeadPad: gtx.Dp(12), Gap: gtx.Dp(8), LightsGap: gtx.Dp(14),
 		SearchMin: gtx.Dp(190), SearchMax: gtx.Dp(380), SearchH: gtx.Dp(32), KeyPad: gtx.Dp(6),
 	}
 }
 
-// titleWord is the app's name beside the mark.
+// titleWord is the app's name at the bar's left. The logo is left out there on
+// purpose: the owner found it odd beside the window buttons.
 const titleWord = "Kaze"
 
 // drawBar lays out and draws the shared title bar (spec 5) and records its
@@ -105,14 +106,6 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 	bg := c.surf.Shell
 	paint.FillShape(ops, bg, clip.Rect{Max: size}.Op())
 
-	// The app's mark and name, like a Windows app's icon and title (the mark from the approved lockup).
-	if m := b.Mark; !m.Empty() {
-		col := aboutMarkDark
-		if isLight(bg) {
-			col = aboutMarkLight
-		}
-		lockupShapes().drawMark(ops, m, gtx.Dp(18), col)
-	}
 	if w := b.Word; !w.Empty() {
 		call, sz := c.labelW(gtx, titleWord, wordSize, c.bars.title, font.Bold)
 		place(ops, call, image.Pt(w.Min.X, w.Min.Y+(w.Dy()-sz.Y)/2))

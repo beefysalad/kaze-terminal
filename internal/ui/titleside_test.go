@@ -31,8 +31,8 @@ func TestTitleRightFullMac(t *testing.T) {
 	if !(l.Agents.Max.X <= l.Gear.Min.X && l.Gear.Max.X <= l.Toggle.Min.X) {
 		t.Fatalf("want agents %v, gear %v, toggle %v left to right", l.Agents, l.Gear, l.Toggle)
 	}
-	if l.Mark.Min.X != 70+titleTestDims.Gap {
-		t.Fatalf("mark %v, want it after the lights", l.Mark)
+	if l.Word.Min.X != 70+titleTestDims.Gap {
+		t.Fatalf("name %v, want it after the lights", l.Word)
 	}
 	if !l.Search.Empty() {
 		t.Fatalf("search %v: the full sidebar's header holds it", l.Search)

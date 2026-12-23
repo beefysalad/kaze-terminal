@@ -50,10 +50,10 @@ pre code{font-size:12.5px;line-height:1.7;color:#d9d7e3}
 .header-inner{height:var(--header);display:flex;align-items:center;gap:28px}
 .brand-group{display:flex;align-items:center;gap:10px;flex-shrink:0}
 /* The approved lockup; "by Patrick" is text under the wordmark, starting at the k's stem. */
-.brand-lock{position:relative;display:block;width:94px;height:38px;flex-shrink:0}
-.brand-lock img{display:block;width:94px;height:auto}
+.brand-lock{position:relative;display:block;width:98px;height:38px;flex-shrink:0}
+.brand-lock img{display:block;width:98px;height:auto}
 .brand-by{position:absolute;left:32px;top:29px;font:8px/1 var(--mono);letter-spacing:.04em;color:var(--muted);white-space:nowrap}
-.brand-foot img{display:block;width:80px;height:auto}
+.brand-foot img{display:block;width:83px;height:auto}
 .beta-badge{display:inline-block;flex-shrink:0;font:11px/1.5 var(--mono);color:var(--k1);border:1px solid var(--k-line);border-radius:999px;padding:1px 9px;white-space:nowrap}
 .nav{position:relative;display:flex;gap:26px;margin-left:auto;font-size:13px;color:var(--muted)}
 .nav a:hover,.nav a[aria-current]{color:var(--text)}

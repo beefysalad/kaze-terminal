@@ -12,10 +12,14 @@ import (
 	"testing"
 )
 
-// The Kaze bird is one flat lilac; the folded K's violet gradient is gone.
+// The folded K's three flat shades, and the bird's lilac it replaced. The dark
+// shade differs a little in the drawing for small sizes.
 var (
-	oldViolet = color.NRGBA{R: 0x8b, G: 0x7b, B: 0xff, A: 0xff}
 	birdLilac = color.NRGBA{R: 0xbc, G: 0xac, B: 0xff, A: 0xff}
+	markMid   = color.NRGBA{R: 0xb8, G: 0xa5, B: 0xf6, A: 0xff}
+	markHi    = color.NRGBA{R: 0xee, G: 0xe8, B: 0xff, A: 0xff}
+	markLo    = color.NRGBA{R: 0x80, G: 0x65, B: 0xcf, A: 0xff}
+	markLo16  = color.NRGBA{R: 0x72, G: 0x52, B: 0xc2, A: 0xff}
 )
 
 func near(a, b color.NRGBA, tol int) bool {
@@ -28,7 +32,7 @@ func near(a, b color.NRGBA, tol int) bool {
 	return d(a.R, b.R) <= tol && d(a.G, b.G) <= tol && d(a.B, b.B) <= tol
 }
 
-// Check transparency, the solid tile and the bird's flat colour in an export.
+// Check transparency, the solid tile and the K's shades in an export.
 func checkIcon(t *testing.T, name string, img image.Image) {
 	t.Helper()
 	b := img.Bounds()
@@ -39,26 +43,31 @@ func checkIcon(t *testing.T, name string, img image.Image) {
 	if c := at(b.Min.X+b.Dx()/2, b.Min.Y+b.Dy()*15/100); c.A < 250 {
 		t.Errorf("%s %v: tile is not solid near the top: %v", name, b.Size(), c)
 	}
-	bird, old := 0, 0
+	old, mid, hi, lo := 0, 0, 0, 0
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
 			c := at(x, y)
 			if c.A < 250 {
 				continue
 			}
-			if near(c, oldViolet, 6) {
+			switch {
+			case near(c, birdLilac, 2):
 				old++
-			}
-			if near(c, birdLilac, 10) {
-				bird++
+			case near(c, markMid, 8):
+				mid++
+			case near(c, markHi, 8):
+				hi++
+			case near(c, markLo, 8), near(c, markLo16, 8):
+				lo++
 			}
 		}
 	}
-	if old > 0 {
-		t.Errorf("%s %v: %d pixels of the old violet K", name, b.Size(), old)
+	area := b.Dx() * b.Dy()
+	if old > area/100 {
+		t.Errorf("%s %v: %d pixels of the old bird", name, b.Size(), old)
 	}
-	if bird < b.Dx()*b.Dy()/20 {
-		t.Errorf("%s %v: only %d lilac pixels", name, b.Size(), bird)
+	if mid < area/20 || hi < area/50 || lo == 0 {
+		t.Errorf("%s %v: %d middle, %d light and %d dark pixels: a shade is missing", name, b.Size(), mid, hi, lo)
 	}
 }
 
@@ -122,7 +131,7 @@ func TestMacIconSetIsTheApprovedMark(t *testing.T) {
 	}
 }
 
-// Every SVG (the app's and the website's copies) draws the approved bird, flat.
+// Every SVG (the app's and the website's copies) draws the approved folded K, flat.
 func TestSVGsUseTheApprovedMark(t *testing.T) {
 	for _, p := range []string{"kaze-mark.svg", "kaze-icon.svg", "kaze-app-icon-macos.svg", "kaze-logo.svg", "kaze-logo-light.svg",
 		"kaze-lockup.svg", "kaze-lockup-light.svg", "../../docs/site-assets/kaze-icon.svg", "../../docs/site-assets/kaze-lockup.svg"} {
@@ -131,8 +140,8 @@ func TestSVGsUseTheApprovedMark(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := strings.ToLower(string(b))
-		if !strings.Contains(s, "m3 6c22 6 35 14 43 27") || strings.Contains(s, "m114 100h139") || strings.Contains(s, "gradient") {
-			t.Errorf("%s is not the approved bird", p)
+		if !strings.Contains(s, "m6 12l22 4l22 24l62 4") || strings.Contains(s, "m3 6c22 6 35 14") || strings.Contains(s, "gradient") {
+			t.Errorf("%s is not the approved folded K", p)
 		}
 	}
 }

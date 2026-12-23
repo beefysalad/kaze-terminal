@@ -71,11 +71,11 @@ func actionFor(c captionButton, maximized bool) system.Action {
 
 // titleDims are the shared title bar's fixed sizes, in px.
 type titleDims struct {
-	BarH, Btn, BtnH, CapW, Mark int // bar height, icon button width and height, caption button width, logo mark box
-	Pad, LeadPad, Gap           int // outer padding, padding inside the lead strip, gap between parts
-	SearchMin, SearchMax        int
-	SearchH, KeyPad             int // search field height; padding around the key cap text
-	LightsGap                   int // between the traffic lights and the mark
+	BarH, Btn, BtnH, CapW int // bar height, icon button width and height, caption button width
+	Pad, LeadPad, Gap     int // outer padding, padding inside the lead strip, gap between parts
+	SearchMin, SearchMax  int
+	SearchH, KeyPad       int // search field height; padding around the key cap text
+	LightsGap             int // between the traffic lights and the mark
 }
 
 // crumbParts are the session crumb's texts. State is "", "running", "needs" or "done".
@@ -91,7 +91,7 @@ type titleIn struct {
 	SideFull bool // the sidebar is full: its header holds the search and new-session buttons, so the bar has neither
 	Crumb    crumbParts
 	Key      string // the palette key cap text
-	WordW    int    // the width of the name "Kaze" beside the mark; 0 leaves it out
+	WordW    int    // the width of the name "Kaze"; 0 leaves it out
 	Dims     titleDims
 	Measure  func(s string, mono bool) int
 }
@@ -99,8 +99,8 @@ type titleIn struct {
 // titleLayout is where the shared title bar's parts go, in px.
 type titleLayout struct {
 	Lead           image.Rectangle // the strip over the sidebar
-	Mark, Toggle   image.Rectangle
-	Word           image.Rectangle // the name beside the mark; empty when it gives way
+	Toggle         image.Rectangle
+	Word           image.Rectangle // the app's name; empty when it gives way
 	Crumb          image.Rectangle
 	CrumbShow      crumbParts // the parts that fit (spec 5.3); Title may still need shortening to Crumb
 	Search         image.Rectangle
@@ -189,19 +189,16 @@ func layoutTitle(in titleIn) titleLayout {
 		hi = l.Lead.Min.X - d.Pad
 	}
 
-	// Left: the lights (macOS), the mark and the name, the toggle, and the lead strip.
+	// Left: the lights (macOS), the name, the toggle, and the lead strip.
 	x := d.Pad
 	if in.Mac && in.LightsW > 0 {
 		x = in.LightsW + max(d.LightsGap, d.Gap)
 	}
-	my := (h - d.Mark) / 2
-	l.Mark = image.Rect(x, my, x+d.Mark, my+d.Mark)
-	x = l.Mark.Max.X + d.Gap/2
+	start := x
 	if in.WordW > 0 {
 		// The name fits in the sidebar column, or leaves the crumb and search
 		// their room when the sidebar is hidden; otherwise it gives way first.
-		wx := l.Mark.Max.X + d.Gap/4
-		tx := wx + in.WordW + d.Gap*3/2
+		tx := start + in.WordW + d.Gap*3/2
 		var fits bool
 		if in.SideW > 0 && !in.Right {
 			fits = tx+d.Btn+d.LeadPad <= in.SideW
@@ -209,14 +206,14 @@ func layoutTitle(in titleIn) titleLayout {
 			fits = hi-(tx+d.Btn+d.LeadPad+d.Pad) >= 2*d.SearchMin
 		}
 		if fits {
-			l.Word = image.Rect(wx, 0, wx+in.WordW, h)
+			l.Word = image.Rect(start, 0, start+in.WordW, h)
 			x = tx
 		}
 	}
 	var lo int // where the middle starts
 	switch {
-	case in.Right: // nothing else on the left: the middle starts after the mark or the name
-		lo = l.Mark.Max.X + d.Pad
+	case in.Right: // nothing else on the left: the middle starts there, or after the name
+		lo = start
 		if !l.Word.Empty() {
 			lo = l.Word.Max.X + d.Pad
 		}

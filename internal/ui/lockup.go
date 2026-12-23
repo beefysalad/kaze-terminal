@@ -26,7 +26,32 @@ type lockSeg struct {
 	pts [3]f32.Point
 }
 
-type lockPath struct{ segs []lockSeg }
+// markTone is which shade of the folded K a shape takes.
+type markTone uint8
+
+const (
+	toneMid markTone = iota // the planes facing you
+	toneLo                  // where the fold turns away
+	toneHi                  // the arm that catches the light
+)
+
+// logoInk is the mark's three shades on one kind of background.
+type logoInk struct{ Lo, Mid, Hi color.NRGBA }
+
+func (k logoInk) of(t markTone) color.NRGBA {
+	switch t {
+	case toneLo:
+		return k.Lo
+	case toneHi:
+		return k.Hi
+	}
+	return k.Mid
+}
+
+type lockPath struct {
+	segs []lockSeg
+	tone markTone // the mark's shapes only
+}
 
 // lockBox is a box in the SVG's coordinates.
 type lockBox struct{ Min, Max f32.Point }
@@ -47,7 +72,7 @@ func (b lockBox) Union(o lockBox) lockBox {
 type lockup struct {
 	mark, word             []lockPath
 	markBounds, wordBounds lockBox
-	small                  []lockPath // the bird hand-tuned for 20 px and under
+	small                  []lockPath // the K hand-tuned for 20 px and under
 	smallBounds            lockBox
 	bounds                 lockBox // mark and word together
 }
@@ -56,6 +81,7 @@ var (
 	lockOnce  sync.Once
 	lockData  lockup
 	lockPathR = regexp.MustCompile(`<path d="([^"]*)"(?: transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([-\d.]+) ([-\d.]+)\)")?/>`)
+	lockToneR = regexp.MustCompile(`(?s)<g id="(lo|mid|hi)"[^>]*>(.*?)</g>`)
 	lockToken = regexp.MustCompile(`[MLHVCQZ]|-?(?:\d+\.?\d*|\.\d+)`)
 )
 
@@ -83,9 +109,21 @@ func parseLockup(svg string) lockup {
 	}
 	for _, g := range doc.Groups {
 		var dst *[]lockPath
+		shapes := []struct {
+			tone markTone
+			svg  string
+		}{{svg: g.Paths}}
 		switch g.ID {
 		case "mark":
 			dst = &lk.mark
+			// One inner group per shade, in painting order.
+			shapes = shapes[:0]
+			for _, m := range lockToneR.FindAllStringSubmatch(g.Paths, -1) {
+				shapes = append(shapes, struct {
+					tone markTone
+					svg  string
+				}{map[string]markTone{"lo": toneLo, "mid": toneMid, "hi": toneHi}[m[1]], m[2]})
+			}
 		case "word":
 			dst = &lk.word
 		default:
@@ -93,14 +131,17 @@ func parseLockup(svg string) lockup {
 		}
 		var gx, gy float32
 		fmt.Sscanf(g.Transform, "translate(%f %f)", &gx, &gy)
-		for _, m := range lockPathR.FindAllStringSubmatch(g.Paths, -1) {
-			tx, ty, sx, sy := float32(0), float32(0), float32(1), float32(1)
-			if m[2] != "" {
-				tx, ty, sx, sy = atof(m[2]), atof(m[3]), atof(m[4]), atof(m[5])
-			}
-			at := func(x, y float32) f32.Point { return f32.Pt(gx+tx+sx*x, gy+ty+sy*y) }
-			if p := parsePathD(m[1], at); len(p.segs) > 0 {
-				*dst = append(*dst, p)
+		for _, sh := range shapes {
+			for _, m := range lockPathR.FindAllStringSubmatch(sh.svg, -1) {
+				tx, ty, sx, sy := float32(0), float32(0), float32(1), float32(1)
+				if m[2] != "" {
+					tx, ty, sx, sy = atof(m[2]), atof(m[3]), atof(m[4]), atof(m[5])
+				}
+				at := func(x, y float32) f32.Point { return f32.Pt(gx+tx+sx*x, gy+ty+sy*y) }
+				if p := parsePathD(m[1], at); len(p.segs) > 0 {
+					p.tone = sh.tone
+					*dst = append(*dst, p)
+				}
 			}
 		}
 	}
@@ -208,17 +249,17 @@ func (lk *lockup) place(at image.Point, w int) lockupGeom {
 }
 
 // draw fills the mark and wordmark at g in their colours.
-func (lk *lockup) draw(ops *op.Ops, g lockupGeom, markCol, wordCol color.NRGBA) {
+func (lk *lockup) draw(ops *op.Ops, g lockupGeom, ink logoInk, wordCol color.NRGBA) {
 	o := f32.Pt(float32(g.rect.Min.X), float32(g.rect.Min.Y))
 	at := func(p f32.Point) f32.Point { return p.Sub(lk.bounds.Min).Mul(g.scale).Add(o) }
-	fillLock(ops, lk.mark, at, markCol)
-	fillLock(ops, lk.word, at, wordCol)
+	fillLock(ops, lk.mark, at, ink.of)
+	fillLock(ops, lk.word, at, func(markTone) color.NRGBA { return wordCol })
 }
 
 // smallMarkPx is the tallest the mark is drawn from its small-size tuning.
 const smallMarkPx = 20
 
-// markFor is the bird to draw h pixels tall.
+// markFor is the K to draw h pixels tall.
 func (lk *lockup) markFor(h int) ([]lockPath, lockBox) {
 	if h <= smallMarkPx && len(lk.small) > 0 {
 		return lk.small, lk.smallBounds
@@ -227,21 +268,21 @@ func (lk *lockup) markFor(h int) ([]lockPath, lockBox) {
 }
 
 // drawMark fills the mark alone, h pixels tall and centred in box.
-func (lk *lockup) drawMark(ops *op.Ops, box image.Rectangle, h int, col color.NRGBA) {
+func (lk *lockup) drawMark(ops *op.Ops, box image.Rectangle, h int, ink logoInk) {
 	mark, b := lk.markFor(h)
 	if len(mark) == 0 || b.Dy() <= 0 {
 		return
 	}
 	s := min(float32(h)/b.Dy(), float32(box.Dx())/b.Dx())
 	o := f32.Pt(float32(box.Min.X)+(float32(box.Dx())-b.Dx()*s)/2, float32(box.Min.Y)+(float32(box.Dy())-b.Dy()*s)/2)
-	fillLock(ops, mark, func(p f32.Point) f32.Point { return p.Sub(b.Min).Mul(s).Add(o) }, col)
+	fillLock(ops, mark, func(p f32.Point) f32.Point { return p.Sub(b.Min).Mul(s).Add(o) }, ink.of)
 }
 
 // fillLock fills each path, its points mapped through at. Gio fills by winding,
-// so holes (the eye, the letters' counters) run the other way in the SVG.
-func fillLock(ops *op.Ops, ps []lockPath, at func(f32.Point) f32.Point, col color.NRGBA) {
-	paint.ColorOp{Color: col}.Add(ops)
+// so holes (the letters' counters) run the other way in the SVG.
+func fillLock(ops *op.Ops, ps []lockPath, at func(f32.Point) f32.Point, col func(markTone) color.NRGBA) {
 	for _, lp := range ps {
+		paint.ColorOp{Color: col(lp.tone)}.Add(ops)
 		var p clip.Path
 		p.Begin(ops)
 		for _, sg := range lp.segs {
