@@ -422,7 +422,7 @@ func (h *controlHost) ownerWrite(t *tabs.Tab, p []byte) term.SubmitResult {
 func (h *controlHost) keyLocked(id string, target *controlSession, p []byte) {
 	o := &target.owner
 	waited := len(o.waiting) > 0
-	if o.typedLocked() && !o.asking && string(p) == "\r" {
+	if o.typedLocked() && !o.asking && string(p) == "\r" && !o.enterEdits() {
 		h.holdPending(target) // it sends that message: working until the prompt hook, as after any send
 	}
 	o.noteLocked(p)

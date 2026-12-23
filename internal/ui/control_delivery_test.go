@@ -574,3 +574,18 @@ func TestTheEnterForTheMessageInTheBoxStartsATurn(t *testing.T) {
 		}
 	}
 }
+
+// An Enter that only picks a file sends nothing, so a cancel after it leaves the
+// tab idle at once.
+func TestAFilePickInTheBoxIsNoSend(t *testing.T) {
+	win, tb, _, _ := leftInTheBox(t)
+	win.writeInput(tb, []byte(" @file"))
+	win.writeInput(tb, []byte{'\r'})
+	if got := win.control.Tabs()[0].Status; got != "working" {
+		t.Errorf("the message still waits, yet the tab reads %s", got)
+	}
+	win.writeInput(tb, []byte{3})
+	if got := win.control.Tabs()[0].Status; got != "idle" {
+		t.Errorf("cancelled, yet the tab reads %s", got)
+	}
+}
