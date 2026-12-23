@@ -15,8 +15,16 @@ func (s *Screen) pullable(cols, rows int) int {
 		return 0 // cleared, or never filled: the text belongs at the top
 	}
 	n, most := 0, min(rows-s.rows, s.sb.count)
-	for n < most && len(s.sb.at(s.sb.count-1-n)) <= min(cols, s.cols) {
-		n++ // a longer line would lose its end on the grid
+	for n < most {
+		line := s.sb.at(s.sb.count - 1 - n)
+		w := len(line)
+		if w > min(cols, s.cols) {
+			break // it would lose its end on the grid
+		}
+		if w > 0 && w != cols && line[w-1].Attrs&AttrWrapped != 0 {
+			break // its mark counts only in the last column: the next row would come loose
+		}
+		n++
 	}
 	return n
 }

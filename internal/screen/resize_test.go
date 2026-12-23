@@ -305,3 +305,22 @@ func TestResizeGrowLeavesLongLinesInHistory(t *testing.T) {
 		t.Fatalf("rows %q %q", rowText(s, 0), rowText(s, 1))
 	}
 }
+
+// A line that ran on into the next one keeps its mark only at its own width. At
+// another width it stays in history, so copied text does not break in two.
+func TestResizeGrowKeepsWrappedLinesWhole(t *testing.T) {
+	for _, cols := range []int{4, 6} {
+		s := screen.NewWithScrollback(4, 2, 100)
+		s.PullHistory(true)
+		for _, r := range "abcde" {
+			s.Print(r)
+		}
+		s.CarriageReturn()
+		s.LineFeed()
+		s.Print('X')
+		s.Resize(cols, 3)
+		if got := strings.TrimRight(screen.Text(s, 100), "\n"); got != "abcde\nX" {
+			t.Errorf("%d columns: %q", cols, got)
+		}
+	}
+}
