@@ -1,6 +1,6 @@
 # kaze handoff
 
-Last updated: 2026-12-23, the Kaze bird (PR #237) replaces the folded K and ships in 0.51.
+Last updated: 2026-12-24, quiet idle agents (PR #239) and dragging tabs and spaces (PR #240) ship in 0.52.
 
 ## The Kaze bird (merged in PR #237, ships in 0.51)
 
@@ -61,8 +61,17 @@ Known gaps:
 **Quiet idle agents (2026-12-24), branch `feat/quiet-idle-agents`.** Idle rows in the sidebar are 28 dp, task
 first, newest first, with how long they have been idle (`agentState.idled`). Three show, the rest sit behind
 "N more", and a click on "Idle N" folds the group (`sidebar_idle.go`, `shownAgents`). Spec
-`docs/superpowers/specs/2026-12-24-kaze-quiet-idle-and-reorder-design.md`; its Part 2, dragging tabs and
-spaces, is the next branch.
+`docs/superpowers/specs/2026-12-24-kaze-quiet-idle-and-reorder-design.md`; its Part 2 is below.
+
+**Dragging tabs and spaces (2026-12-24), branch `feat/drag-reorder`.** `reorder.go` holds one drag for both
+lists: the pointer code calls `arm`, `move`, `release`, `cancel`; the drawing calls `frame` and paints each item
+`shift` away from its place. The real order changes only on release, through `tabs.Manager.Arrange`, so the saved
+sessions keep it. An agent and its workers are one item. Shell stays last until it is dragged elsewhere, which
+`shell_placed` in the sessions file remembers. Escape is read in the same
+loop as the pointer (`dragEvent`), so it counts in the order it came and never reaches the shell. Any second button
+puts the drag back. Known and left alone: if the window loses focus mid-touch without a Release or Cancel, the next tap
+only clears the old drag. A
+filtered list does not drag. Gio sends a Cancel to every new handler: do not redraw on one unless a drag is on.
 
 Next, a small follow-up PR with these minor fixes:
 

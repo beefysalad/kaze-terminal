@@ -391,6 +391,25 @@ func (m *Manager) SetActive(id TabID) {
 	}
 }
 
+// Arrange puts the tabs of ids, in that order, into the places those tabs hold
+// now; every other tab keeps its place. Unknown and repeated ids are skipped.
+func (m *Manager) Arrange(ids []TabID) {
+	m.mu.Lock()
+	var at []int
+	var moved []*entry
+	for _, id := range ids {
+		if i := m.indexLocked(id); i >= 0 && !slices.Contains(at, i) {
+			at, moved = append(at, i), append(moved, m.entries[i])
+		}
+	}
+	slices.Sort(at)
+	for n, i := range at {
+		m.entries[i] = moved[n]
+	}
+	m.mu.Unlock()
+	m.stateChanged()
+}
+
 func (m *Manager) step(d int) {
 	defer m.stateChanged()
 	m.mu.Lock()

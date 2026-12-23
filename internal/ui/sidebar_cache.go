@@ -64,6 +64,7 @@ type sideCache struct {
 	inputs            []sideTabInput
 	docs              []sideDocInput
 	folded            map[string]bool
+	shellPlaced       bool
 	runFolded         map[uint64]bool
 	filter, home, def string
 	revision          uint64
@@ -96,7 +97,7 @@ func sameRuns(a, b []sideRun) bool {
 func (win *window) cachedSide(now time.Time) sideModel {
 	s, c := &win.side, &win.side.cache
 	s.tabs = win.mgr.TabsInto(s.tabs)
-	dirty := !c.valid || len(c.inputs) != len(s.tabs) || c.home != win.home || c.def != win.defTitle || c.revision != win.subs.Revision() || (!c.until.IsZero() && !now.Before(c.until))
+	dirty := !c.valid || len(c.inputs) != len(s.tabs) || c.home != win.home || c.def != win.defTitle || c.revision != win.subs.Revision() || c.shellPlaced != win.shellPlaced || (!c.until.IsZero() && !now.Before(c.until))
 	if cap(c.inputs) < len(s.tabs) {
 		c.inputs = make([]sideTabInput, 0, len(s.tabs))
 	}
@@ -148,6 +149,7 @@ func (win *window) cachedSide(now time.Time) sideModel {
 			c.docs = append(c.docs, sideDocInput{d.session, sideDoc{d.id, d.name, d.folder}})
 		}
 		c.revision = win.subs.Revision()
+		c.shellPlaced = win.shellPlaced
 		c.home = win.home
 		c.def = win.defTitle
 		c.until, _ = win.subTimer(now)

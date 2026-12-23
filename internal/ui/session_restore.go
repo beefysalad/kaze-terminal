@@ -103,6 +103,7 @@ func (win *window) trackRestore() {
 	}
 	win.mgr.SetStateObserver(win.captureRestore)
 	win.restore.Freeze(false)
+	win.restore.SetShellPlaced(win.shellPlaced)
 	win.captureRestore()
 	for id, name := range win.names {
 		win.restore.Rename(int(id), name)
@@ -226,6 +227,7 @@ func (win *window) restoreStartup() bool {
 	if win.restore == nil || !win.opt.Config.RestoreSessions || strings.TrimSpace(win.opt.Workspace) != "" || len(win.restoreSaved.Entries) == 0 {
 		return false
 	}
+	win.restoreShellPlace()
 	var selected tabs.TabID
 	groups := map[uint64]*wsRun{}
 	var recipes workspaces.Document

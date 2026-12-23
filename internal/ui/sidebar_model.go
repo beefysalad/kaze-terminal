@@ -66,9 +66,11 @@ type sideRun struct {
 type sideModel struct {
 	Groups []sideGroup
 	Loose  []sideRow
-	Runs   []sideRun
-	Spaces []spaceEntry // the spaces as drawn: one per group, then Shell; filtered like the groups
-	Agents []agentRow   // the Agents section's rows, filtered like the groups
+	// AfterLoose is how many of the Groups come after Loose: 0 unless the owner moved Shell.
+	AfterLoose int
+	Runs       []sideRun
+	Spaces     []spaceEntry // the spaces as drawn: one per group, then Shell; filtered like the groups
+	Agents     []agentRow   // the Agents section's rows, filtered like the groups
 }
 
 type sideInput struct {
@@ -88,6 +90,8 @@ type sideInput struct {
 	Name     func(tabs.TabID) string         // the owner's name for a row; nil or "" for none
 	Lines    func(tabs.TabID) (add, del int) // nil: no counts
 	Agents   func(tabs.TabID) sideTray       // nil: no subagents
+
+	ShellPlaced bool // Shell sits where its first tab is, not last
 }
 
 // branchPrefixes are the leading segments dropped from a branch name.
@@ -132,6 +136,7 @@ func buildSide(in sideInput) sideModel {
 	var all []sideGroup
 	var members [][]sideRow // every row per group, unfiltered
 	var loose []sideRow
+	looseAt := 0 // how many groups came before the first loose tab
 	for _, t := range workerTabOrder(in.Tabs) {
 		if _, ok := in.Member(t); ok {
 			continue // members are not sessions
@@ -207,6 +212,9 @@ func buildSide(in sideInput) sideModel {
 			row.TrayTotal, row.TrayWaiting = tr.Total, tr.Waiting
 		}
 		if loc.cwd == "" || loc.repo == "" {
+			if len(loose) == 0 {
+				looseAt = len(all)
+			}
 			loose = append(loose, row)
 			continue
 		}
@@ -236,6 +244,9 @@ func buildSide(in sideInput) sideModel {
 		}
 		g.Folded = in.Folded[g.Key] && filter == ""
 		m.Groups = append(m.Groups, g)
+		if in.ShellPlaced && len(loose) > 0 && i >= looseAt {
+			m.AfterLoose++
+		}
 	}
 	shellHit := filter != "" && strings.Contains("shell", filter)
 	for _, r := range loose {
@@ -248,29 +259,38 @@ func buildSide(in sideInput) sideModel {
 	return m
 }
 
-// sessionRows is every row, groups then loose, ignoring fold; build the model
+// sessionRows is every row in display order, ignoring fold; build the model
 // with an empty Filter.
 func sessionRows(m sideModel) []sideRow {
 	var rows []sideRow
-	for _, g := range m.Groups {
-		rows = append(rows, g.Rows...)
+	for _, s := range m.ordered() {
+		rows = append(rows, s.Rows...)
 	}
-	return append(rows, m.Loose...)
+	return rows
 }
 
-// sessionOrder is every row, groups then loose, ignoring fold and filter; build
+// sessionOrder is every row in display order, ignoring fold and filter; build
 // the model with an empty Filter.
 func sessionOrder(m sideModel) []tabs.TabID {
 	var ids []tabs.TabID
-	for _, g := range m.Groups {
-		for _, r := range g.Rows {
+	for _, s := range m.ordered() {
+		for _, r := range s.Rows {
 			ids = append(ids, r.ID)
 		}
 	}
-	for _, r := range m.Loose {
-		ids = append(ids, r.ID)
-	}
 	return ids
+}
+
+// ordered is the groups with rows, in display order. The Shell group, with
+// shellSpaceKey, is last unless the owner put it before some of the others.
+func (m sideModel) ordered() []sideGroup {
+	out := make([]sideGroup, 0, len(m.Groups)+1)
+	at := max(len(m.Groups)-m.AfterLoose, 0)
+	out = append(out, m.Groups[:at]...)
+	if len(m.Loose) > 0 {
+		out = append(out, sideGroup{Key: shellSpaceKey, Name: "Shell", Rows: m.Loose})
+	}
+	return append(out, m.Groups[at:]...)
 }
 
 // curRuns is this frame's runs while it is drawn, else a fresh sideRuns.

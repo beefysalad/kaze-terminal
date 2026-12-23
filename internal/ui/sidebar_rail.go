@@ -49,7 +49,7 @@ type railItem struct {
 }
 
 // railItems lays the groups and loose rows out top to bottom: a label and the tiles
-// per group, then the loose tiles. Folds are ignored, so every session has a
+// per group, and the loose tiles after a gap. Folds are ignored, so every session has a
 // tile. total is the list's height.
 func railItems(gtx layout.Context, m sideModel) (items []railItem, total int) {
 	gap, tile := gtx.Dp(railGap), gtx.Dp(railTile)
@@ -60,20 +60,21 @@ func railItems(gtx layout.Context, m sideModel) (items []railItem, total int) {
 			y += tile + gap
 		}
 	}
-	for _, g := range m.Groups {
+	for _, g := range m.ordered() {
 		if len(g.Rows) == 0 {
+			continue
+		}
+		if g.Key == shellSpaceKey { // a gap instead of a label
+			if len(items) > 0 {
+				y += gtx.Dp(railLooseGap)
+			}
+			rows(g.Rows)
 			continue
 		}
 		y += gtx.Dp(railLabelTop)
 		items = append(items, railItem{kind: railLabel, y: y, name: g.Name})
 		y += gtx.Dp(railLabelH) + gap
 		rows(g.Rows)
-	}
-	if len(m.Loose) > 0 {
-		if len(items) > 0 {
-			y += gtx.Dp(railLooseGap)
-		}
-		rows(m.Loose)
 	}
 	return items, y
 }
