@@ -393,7 +393,13 @@ func (h *controlHost) deliverWaiting(id string, target *controlSession) {
 		target.send.Lock()
 		err := h.submitLocked(id, []byte(text), target)
 		target.send.Unlock()
-		if err == errOwnerTyping || errors.As(err, new(*ctl.Error)) {
+		if err == errOwnerTyping {
+			// next stops here, unless the draft is gone again already: then no
+			// later input would start the delivery.
+			time.Sleep(controlDraftSettle)
+			continue
+		}
+		if errors.As(err, new(*ctl.Error)) {
 			o.stop()
 			break
 		}
