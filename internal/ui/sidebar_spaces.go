@@ -152,19 +152,26 @@ func agentsSpanState(gtx layout.Context, rows []agentRow, st sideState) int {
 		return 0
 	}
 	h := gtx.Dp(sideAgentHeadH) + gtx.Dp(sideAgentPad)
-	for _, r := range rows {
+	v := shownAgents(rows, st)
+	for _, r := range v.Rows {
 		h += agentRowHeight(gtx, r) + agentChildrenHeight(gtx, r, st)
 	}
-	for _, n := range agentCounts(rows) {
+	for g, n := range v.Counts {
 		if n > 0 {
-			h += gtx.Dp(sideAgentLabelH)
+			h += agentLabelHeight(gtx, agentGroup(g))
 		}
+	}
+	if v.Toggle {
+		h += gtx.Dp(sideIdleRowH)
 	}
 	return h
 }
 
 // agentRowHeight is an agent's own row, without what hangs under it.
 func agentRowHeight(gtx layout.Context, r agentRow) int {
+	if r.quiet() {
+		return gtx.Dp(sideIdleRowH)
+	}
 	h := gtx.Dp(sideAgentRowH)
 	if workerAttention(r) {
 		h += gtx.Dp(sideWaitH)
@@ -266,7 +273,7 @@ func (c *chrome) spaceLine(gtx layout.Context, h *sideHits, s spaceEntry, st sid
 	h.spaces = append(h.spaces, sideKeyHit{key: s.Key, rect: rect.Intersect(h.list)})
 }
 
-// agentAge is the time since an agent's turn began: "now", "5m" or "2h"; "" for none.
+// agentAge is the time since an agent's turn began or ended: "now", "5m", "2h" or "3d"; "" for none.
 func agentAge(now, since time.Time) string {
 	if since.IsZero() {
 		return ""
@@ -276,8 +283,10 @@ func agentAge(now, since time.Time) string {
 		return "now"
 	case d < time.Hour:
 		return strconv.Itoa(int(d/time.Minute)) + "m"
-	default:
+	case d < 48*time.Hour:
 		return strconv.Itoa(int(d/time.Hour)) + "h"
+	default:
+		return strconv.Itoa(int(d/(24*time.Hour))) + "d"
 	}
 }
 
@@ -305,17 +314,22 @@ func (c *chrome) agentsSection(gtx layout.Context, h *sideHits, rows []agentRow,
 	call, sz := c.labelW(gtx, "Agents", 12, th.Muted, font.Medium)
 	place(ops, call, image.Pt(x0+pad, y+(hdH-sz.Y)/2))
 	y += hdH
-	counts := agentCounts(rows)
-	names := [3]string{"Needs you ", "Working ", "Idle "}
+	v := shownAgents(rows, st)
+	rows = v.Rows
+	names := [2]string{"Needs you ", "Working "}
 	last := agentGroup(-1)
 	for i, r := range rows {
-		if !r.Worker && r.State != last {
+		if r.quiet() && last != agentIdle {
+			last = agentIdle
+			c.idleHeading(gtx, h, v, st, x0, x1, y)
+			y += gtx.Dp(sideIdleHeadH)
+		} else if !r.Worker && r.State != last {
 			last = r.State
 			lcol := th.Muted
 			if r.State == agentNeeds {
 				lcol = th.Needs
 			}
-			lCall, lSize := c.label(gtx, names[r.State]+strconv.Itoa(counts[r.State]), 11.5, lcol)
+			lCall, lSize := c.label(gtx, names[r.State]+strconv.Itoa(v.Counts[r.State]), 11.5, lcol)
 			place(ops, lCall, image.Pt(x0+pad, y+(labelH-lSize.Y)/2))
 			y += labelH
 		}
@@ -337,7 +351,11 @@ func (c *chrome) agentsSection(gtx layout.Context, h *sideHits, rows []agentRow,
 			continue
 		}
 		lastWorker := i+1 == len(rows) || !rows[i+1].Worker || rows[i+1].Parent != r.Parent
-		c.agentLine(gtx, r, st, rect, lastWorker)
+		if r.quiet() {
+			c.idleLine(gtx, r, st, rect)
+		} else {
+			c.agentLine(gtx, r, st, rect, lastWorker)
+		}
 		if c.rowShown(r.ID, st) {
 			h.selRow = sideSel{uint64(r.ID), rect}
 		}
@@ -352,6 +370,13 @@ func (c *chrome) agentsSection(gtx layout.Context, h *sideHits, rows []agentRow,
 			h.folds = append(h.folds, sideRowHit{id: r.ID, rect: fold.Intersect(h.list)})
 		}
 		h.rows = append(h.rows, sideRowHit{id: r.ID, rect: rect.Intersect(h.list)})
+	}
+	if last != agentIdle && v.Counts[agentIdle] > 0 { // folded, with no row left to lead with the heading
+		c.idleHeading(gtx, h, v, st, x0, x1, y)
+		y += gtx.Dp(sideIdleHeadH)
+	}
+	if v.Toggle {
+		c.idleMoreLine(gtx, h, v, st, x0, x1, y)
 	}
 }
 
@@ -374,20 +399,7 @@ func (c *chrome) agentLine(gtx layout.Context, r agentRow, st sideState, rect im
 		}
 		c.workerBranch(gtx, rect.Min.X+gtx.Dp(16), rect.Min.Y, bottom, mid, rect.Min.X+gtx.Dp(23))
 	}
-	// The logos share a 14 dp slot; Claude's is drawn a little wider than it.
-	slot := gtx.Dp(14)
-	logoPx := slot
-	if r.Name == "claude" {
-		logoPx = gtx.Dp(17)
-	}
-	if logo, img := agentLogo(r.Name, logoPx, agentLogoColor(r.Name, fg)); img != nil {
-		off := op.Offset(image.Pt(x+(slot-logoPx)/2, mid-logoPx/2)).Push(ops)
-		logo.Add(ops)
-		paint.PaintOp{}.Add(ops)
-		off.Pop()
-	} else {
-		c.icon(gtx, "terminal", image.Rect(x, mid-slot/2, x+slot, mid+slot/2), fg)
-	}
+	c.rowLogo(gtx, r.Name, x, mid, fg, 0)
 	x = cols.name
 	m := gtx.Dp(14)
 	c.sideMark(gtx, image.Rect(cols.dot, mid-m/2, cols.dot+m, mid-m/2+m), r.Mark, r.Running, under)

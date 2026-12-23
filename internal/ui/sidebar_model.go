@@ -25,6 +25,7 @@ type sideRow struct {
 	Add, Del              int  // lines added and removed in the folder's repo
 	Mark                  mark
 	Since                 time.Time            // when the agent's current turn began; zero when idle
+	Idled                 time.Time            // when it went idle; zero when unknown or working
 	Agents                []sideAgent          // its tray's lines; empty while folded
 	Hidden                subagents.TrayCounts // tray agents past the lines, by state
 	AgentCount            int                  // running and waiting, for the group chip
@@ -161,6 +162,7 @@ func buildSide(in sideInput) sideModel {
 			Claude:  a.claude,
 			Mark:    in.Mark(t.ID),
 			Since:   a.since,
+			Idled:   a.idled,
 		}
 		row.Worker, row.Parent = t.Role == "worker", t.Parent
 		row.Detail = row.Branch

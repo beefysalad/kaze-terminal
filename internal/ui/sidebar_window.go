@@ -171,7 +171,7 @@ func (win *window) sideWidth(gtx layout.Context, width int) int {
 	if m != win.side.mode {
 		// The rows and tiles move: what was under the pointer is not now, and the
 		// other mode's scroll need not show the shown session.
-		win.side.st.hover, win.side.st.hoverSpace, win.side.st.hoverBtn = 0, "", btnNone
+		win.side.st.hover, win.side.st.hoverSpace, win.side.st.hoverBtn, win.side.st.hoverIdle = 0, "", btnNone, idleNone
 		win.side.reveal = true
 	}
 	win.side.mode = m
@@ -195,6 +195,7 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 	s.at = r.Min
 	if r.Empty() {
 		s.hits, s.st.hover, s.st.hoverSpace, s.st.hoverBtn, s.reveal = sideHits{}, 0, "", btnNone, false
+		s.st.hoverIdle = idleNone
 		s.cache.drawValid = false // the cached ops still match the full list; its hits are gone
 		return
 	}
@@ -229,7 +230,7 @@ func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 			room = r.Min.X
 		}
 		s.st.tipRoom = max(room, 1) // the tooltip stays inside the window
-		key := sideDrawKey{surf: win.ui.surf, trayFolds: trayFoldKey(s.st.trayFolded), openAgent: s.st.openAgent, activeRepo: s.st.activeRepo, space: s.st.space, hoverSpace: s.st.hoverSpace, hoverBtn: s.st.hoverBtn, filterOpen: s.st.filterOpen, ages: agentAges(gtx.Now, m.Agents), size: r.Size(), metric: sg.Metric, locale: sg.Locale, shown: s.st.shown, doc: s.st.doc, hoverDoc: s.st.hoverDoc, hover: s.st.hover, scroll: s.st.scroll, settings: s.st.settings, settingsOn: s.st.settingsOn, right: s.st.right, tipRoom: s.st.tipRoom, mode: s.mode, docked: s.st.docked, theme: win.ui.th, shaper: win.ui.shaper, generation: s.cache.builds}
+		key := sideDrawKey{surf: win.ui.surf, trayFolds: trayFoldKey(s.st.trayFolded), openAgent: s.st.openAgent, activeRepo: s.st.activeRepo, space: s.st.space, hoverSpace: s.st.hoverSpace, hoverBtn: s.st.hoverBtn, hoverIdle: s.st.hoverIdle, idleFolded: s.st.idleFolded, idleAll: s.st.idleAll, filterOpen: s.st.filterOpen, ages: agentAges(gtx.Now, m.Agents), size: r.Size(), metric: sg.Metric, locale: sg.Locale, shown: s.st.shown, doc: s.st.doc, hoverDoc: s.st.hoverDoc, hover: s.st.hover, scroll: s.st.scroll, settings: s.st.settings, settingsOn: s.st.settingsOn, right: s.st.right, tipRoom: s.st.tipRoom, mode: s.mode, docked: s.st.docked, theme: win.ui.th, shaper: win.ui.shaper, generation: s.cache.builds}
 		if !s.cache.drawValid || s.cache.drawKey != key || s.reveal {
 			s.cache.ops.Reset()
 			cg := sg
@@ -644,10 +645,10 @@ func revealScroll(gtx layout.Context, m sideModel, st sideState, h sideHits) (in
 		}
 		y += gtx.Dp(sideAgentHeadH)
 		last := agentGroup(-1)
-		for _, r := range m.Agents {
+		for _, r := range shownAgents(m.Agents, st).Rows {
 			if !r.Worker && r.State != last {
 				last = r.State
-				y += gtx.Dp(sideAgentLabelH)
+				y += agentLabelHeight(gtx, last)
 			}
 			y += agentRowHeight(gtx, r)
 			if !st.trayFolded[r.ID] {
@@ -711,6 +712,14 @@ func (win *window) sidePointer(e pointer.Event) {
 				break
 			}
 		}
+		hoverIdle := idleNone
+		switch {
+		case !in:
+		case p.In(s.hits.idleHead):
+			hoverIdle = idleHead
+		case p.In(s.hits.idleMore):
+			hoverIdle = idleMore
+		}
 		hoverBtn := btnNone
 		switch {
 		case !in:
@@ -719,8 +728,8 @@ func (win *window) sidePointer(e pointer.Event) {
 		case p.In(s.hits.plus):
 			hoverBtn = btnPlus
 		}
-		if hover != s.st.hover || hoverDoc != s.st.hoverDoc || hoverSpace != s.st.hoverSpace || hoverBtn != s.st.hoverBtn {
-			s.st.hoverDoc, s.st.hover, s.st.hoverSpace, s.st.hoverBtn = hoverDoc, hover, hoverSpace, hoverBtn
+		if hover != s.st.hover || hoverDoc != s.st.hoverDoc || hoverSpace != s.st.hoverSpace || hoverBtn != s.st.hoverBtn || hoverIdle != s.st.hoverIdle {
+			s.st.hoverDoc, s.st.hover, s.st.hoverSpace, s.st.hoverBtn, s.st.hoverIdle = hoverDoc, hover, hoverSpace, hoverBtn, hoverIdle
 			win.sideRedraw()
 		}
 	case pointer.Scroll:
@@ -816,6 +825,14 @@ func (win *window) sidePress(p image.Point, b pointer.Buttons) {
 		return
 	}
 	if !primary {
+		return
+	}
+	switch {
+	case p.In(h.idleHead):
+		win.side.st.idleFolded = !win.side.st.idleFolded
+		return
+	case p.In(h.idleMore):
+		win.side.st.idleAll = !win.side.st.idleAll
 		return
 	}
 	for _, sp := range h.spaces {

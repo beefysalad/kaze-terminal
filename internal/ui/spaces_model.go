@@ -3,6 +3,7 @@ package ui
 import (
 	"hash/fnv"
 	"image/color"
+	"slices"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -115,9 +116,9 @@ type agentRow struct {
 	ID       tabs.TabID
 	Parent   tabs.TabID
 	Worker   bool
-	Name     string // agent name, also the logo key
-	Subtitle string // the running command, else the branch or folder
-	Since    time.Time
+	Name     string    // agent name, also the logo key
+	Subtitle string    // the running command, else the branch or folder
+	Since    time.Time // when its turn began, or when it went idle
 	State    agentGroup
 	Space    string // the name of the space holding its session
 	Mark     mark   // the session's alert mark, for the state dot
@@ -127,7 +128,7 @@ type agentRow struct {
 type agentsModel struct{ Rows []agentRow }
 
 // buildAgents lists every session with a known agent: Needs you, then Working,
-// then Idle, each in space then tab order. Build side with an empty Filter.
+// each in space then tab order, then Idle, the newest first. Build side with an empty Filter.
 func buildAgents(side sideModel) agentsModel {
 	var by [3][]agentRow
 	add := func(space string, rows []sideRow) {
@@ -145,7 +146,13 @@ func buildAgents(side sideModel) agentsModel {
 			case r.Running:
 				st = agentWorking
 			}
-			sub := r.Command
+			sub, since := r.Command, r.Since
+			if st == agentIdle && r.Title != r.Agent {
+				sub = r.Title // the task says more than the last command once it is over
+			}
+			if st == agentIdle {
+				since = r.Idled
+			}
 			if sub == "" && r.Title != r.Agent {
 				sub = r.Title
 			}
@@ -159,7 +166,7 @@ func buildAgents(side sideModel) agentsModel {
 					sub = ""
 				}
 			}
-			by[st] = append(by[st], agentRow{Docs: r.Docs, Agents: r.Agents, Hidden: r.Hidden, TrayTotal: r.TrayTotal, ID: r.ID, Name: r.Agent, Subtitle: sub, Since: r.Since, State: st,
+			by[st] = append(by[st], agentRow{Docs: r.Docs, Agents: r.Agents, Hidden: r.Hidden, TrayTotal: r.TrayTotal, ID: r.ID, Name: r.Agent, Subtitle: sub, Since: since, State: st,
 				Space: label, Mark: r.Mark, Running: r.Running})
 		}
 	}
@@ -167,6 +174,7 @@ func buildAgents(side sideModel) agentsModel {
 		add(g.Name, g.Rows)
 	}
 	add("Shell", side.Loose)
+	slices.SortStableFunc(by[agentIdle], func(a, b agentRow) int { return b.Since.Compare(a.Since) }) // no time sorts last
 	var children []sideRow
 	for _, g := range side.Groups {
 		for _, r := range g.Rows {
