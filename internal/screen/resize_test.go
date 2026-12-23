@@ -191,3 +191,117 @@ func TestResizeShiftsSavedRowOnAltScreen(t *testing.T) {
 		t.Fatalf("restored row = %d, want 0", row)
 	}
 }
+
+// Growing back after a shrink takes the lines the shrink pushed into history,
+// so the text stays at the bottom instead of leaving a gap under it.
+func TestResizeGrowPullsHistoryBack(t *testing.T) {
+	s := screen.NewWithScrollback(4, 4, 100)
+	s.PullHistory(true)
+	for r, txt := range []string{"r0", "r1", "r2", "r3"} {
+		printAt(s, 0, r, txt)
+	}
+	s.Resize(4, 2)
+	s.Resize(4, 4)
+	for r, want := range []string{"r0", "r1", "r2", "r3"} {
+		if got := rowText(s, r); got != want {
+			t.Fatalf("row %d = %q, want %q", r, got, want)
+		}
+	}
+	if col, row := s.Cursor(); col != 2 || row != 3 {
+		t.Fatalf("cursor (%d,%d)", col, row)
+	}
+	if s.ScrollbackLen() != 0 {
+		t.Fatalf("%d lines left in history", s.ScrollbackLen())
+	}
+}
+
+func TestResizeGrowPullKeepsHistoryRing(t *testing.T) {
+	s := screen.NewWithScrollback(4, 2, 3)
+	s.PullHistory(true)
+	for _, r := range "abcdefgh" {
+		s.Print(r)
+		s.CarriageReturn()
+		s.LineFeed()
+	}
+	// The ring has wrapped: history e f g, live h and a blank row.
+	before := s.Evicted()
+	s.Resize(4, 4)
+	for r, want := range []string{"f", "g", "h", ""} {
+		if got := rowText(s, r); got != want {
+			t.Fatalf("row %d = %q, want %q", r, got, want)
+		}
+	}
+	if s.ScrollbackLen() != 1 || s.ScrollbackLine(0)[0].Rune != 'e' || s.Evicted() != before {
+		t.Fatalf("history %d, evicted %d", s.ScrollbackLen(), s.Evicted())
+	}
+	for range 3 { // and it still fills and wraps: f, g and h scroll off after e
+		s.LineFeed()
+	}
+	if s.ScrollbackLen() != 3 {
+		t.Fatalf("history %d after refilling", s.ScrollbackLen())
+	}
+	if got := s.ScrollbackLine(0); len(got) == 0 || got[0].Rune != 'f' {
+		t.Fatalf("oldest line %v", got)
+	}
+}
+
+// A cleared screen, the alternate screen and a screen with pulling off keep
+// their text where it is.
+func TestResizeGrowLeavesOtherScreensAlone(t *testing.T) {
+	for name, set := range map[string]func(*screen.Screen){
+		"cleared":   func(s *screen.Screen) { s.PullHistory(true); s.ScrollUp(2); s.SetCursor(0, 0); s.Print('$') },
+		"alternate": func(s *screen.Screen) { s.PullHistory(true); s.UseAltScreen(true); printAt(s, 0, 1, "$") },
+		"off":       func(s *screen.Screen) {},
+	} {
+		s := screen.NewWithScrollback(4, 2, 10)
+		for range 5 {
+			s.Print('x')
+			s.CarriageReturn()
+			s.LineFeed()
+		}
+		set(s)
+		held, top := s.ScrollbackLen(), rowText(s, 0)
+		s.Resize(4, 5)
+		if s.ScrollbackLen() != held || rowText(s, 0) != top {
+			t.Errorf("%s: history %d, was %d; top %q, was %q", name, s.ScrollbackLen(), held, rowText(s, 0), top)
+		}
+	}
+}
+
+// A view scrolled back keeps showing the same lines.
+func TestResizeGrowKeepsScrolledView(t *testing.T) {
+	s := screen.NewWithScrollback(4, 2, 100)
+	s.PullHistory(true)
+	for _, r := range "abcdefgh" {
+		s.Print(r)
+		s.CarriageReturn()
+		s.LineFeed()
+	}
+	s.SetViewOffset(5)
+	top := s.VisibleCell(0, 0).Rune
+	s.Resize(4, 4)
+	if got := s.VisibleCell(0, 0).Rune; got != top {
+		t.Fatalf("view top %q, was %q", got, top)
+	}
+}
+
+// A line longer than the screen would lose its end on the grid: it stays in history.
+func TestResizeGrowLeavesLongLinesInHistory(t *testing.T) {
+	s := screen.NewWithScrollback(8, 2, 100)
+	s.PullHistory(true)
+	printAt(s, 0, 0, "longline")
+	printAt(s, 0, 1, "b")
+	s.CarriageReturn()
+	s.LineFeed()
+	printAt(s, 0, 1, "c")
+	s.CarriageReturn()
+	s.LineFeed()
+	s.Resize(4, 2)
+	s.Resize(4, 4)
+	if s.ScrollbackLen() != 1 || len(s.ScrollbackLine(0)) != 8 {
+		t.Fatalf("history %d", s.ScrollbackLen())
+	}
+	if rowText(s, 0) != "b" || rowText(s, 1) != "c" {
+		t.Fatalf("rows %q %q", rowText(s, 0), rowText(s, 1))
+	}
+}

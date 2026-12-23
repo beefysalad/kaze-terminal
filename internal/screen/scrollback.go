@@ -1,5 +1,7 @@
 package screen
 
+import "slices"
+
 const defaultScrollback = 10000
 
 // reuseSlack lets a short line still reuse a slightly bigger evicted line.
@@ -48,6 +50,19 @@ func (b *scrollback) push(row []Cell) {
 	b.lines[b.start] = old
 	b.widths[b.start] = width
 	b.start = (b.start + 1) % b.max
+}
+
+// pop takes the newest n lines back out; the caller has copied them. The ring is
+// put in order first, because push appends while it is not full.
+func (b *scrollback) pop(n int) {
+	if b.start != 0 {
+		b.lines = append(slices.Clone(b.lines[b.start:]), b.lines[:b.start]...)
+		b.widths = append(slices.Clone(b.widths[b.start:]), b.widths[:b.start]...)
+		b.start = 0
+	}
+	b.count -= n
+	clear(b.lines[b.count:])
+	b.lines, b.widths = b.lines[:b.count], b.widths[:b.count]
 }
 
 func (b *scrollback) at(i int) []Cell { return b.lines[(b.start+i)%len(b.lines)] }

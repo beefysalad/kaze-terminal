@@ -19,8 +19,9 @@ type Screen struct {
 	saved                   savedCursor
 	altSaved                savedCursor // mode 1049's own slot, so an app's DECSC can't clobber it
 
-	sb         scrollback
-	viewOffset int // lines scrolled back from the bottom
+	sb          scrollback
+	viewOffset  int  // lines scrolled back from the bottom
+	pullHistory bool // see PullHistory
 
 	alt        bool
 	otherCells []Cell // the buffer that is not showing
