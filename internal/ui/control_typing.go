@@ -249,15 +249,6 @@ func (o *ownerInput) noteEscape(p []byte) {
 	}
 }
 
-// answered notes a key another agent sent: it can answer an approval prompt.
-func (o *ownerInput) answered(p []byte) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if o.asking || o.blocked && (string(p) == "\x1b" || string(p) == "\x03") {
-		o.noteLocked(p)
-	}
-}
-
 func (o *ownerInput) asks() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -421,16 +412,38 @@ func (h *controlHost) ownerWrite(t *tabs.Tab, p []byte) term.SubmitResult {
 	}
 	r := t.Session.Write(p)
 	if r == term.Accepted {
-		waited := len(o.waiting) > 0
-		o.noteLocked(p)
-		if waited && len(o.waiting) == 0 {
-			go h.wakeWaiters() // the tab no longer reads as working; not under mu
-		}
-		if o.readyLocked() {
-			go h.deliverWaiting(id, target)
-		}
+		h.keyLocked(id, target, p)
 	}
 	return r
+}
+
+// keyLocked follows a key that went into the tab and what it does to the waiting
+// messages. The caller holds owner.mu.
+func (h *controlHost) keyLocked(id string, target *controlSession, p []byte) {
+	o := &target.owner
+	waited := len(o.waiting) > 0
+	if o.typedLocked() && !o.asking && string(p) == "\r" {
+		h.holdPending(target) // it sends that message: working until the prompt hook, as after any send
+	}
+	o.noteLocked(p)
+	if waited && len(o.waiting) == 0 {
+		go h.wakeWaiters() // not under mu
+	}
+	if o.readyLocked() {
+		go h.deliverWaiting(id, target)
+	}
+}
+
+// controlKey follows a key another agent sent. It goes in at once and is no draft
+// of the owner's, but it can answer an approval prompt, end one, or send the
+// message whose text is in the box.
+func (h *controlHost) controlKey(id string, target *controlSession, p []byte) {
+	o := &target.owner
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.asking || o.typedLocked() || o.blocked && (string(p) == "\x1b" || string(p) == "\x03") {
+		h.keyLocked(id, target, p)
+	}
 }
 
 // ownerHook folds what an agent's hook says about its prompt box.

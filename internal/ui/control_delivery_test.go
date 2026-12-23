@@ -537,3 +537,40 @@ func TestNoteBehindAWaitingMessageAsksForNoFrame(t *testing.T) {
 		t.Fatal("the report still waits")
 	}
 }
+
+// Whoever presses the Enter for the text in the box, it is the only one, and a
+// wait under way goes on until the agent has taken the turn.
+func TestTheEnterForTheMessageInTheBoxStartsATurn(t *testing.T) {
+	for _, by := range []string{"owner", "keys"} {
+		win, tb, p, target := leftInTheBox(t)
+		done := make(chan ctl.Reply, 1)
+		go func() { done <- ctl.Handle(&win.control, ctl.Request{Op: "wait", Tab: "t1", Timeout: 5}) }()
+		time.Sleep(30 * time.Millisecond)
+		if by == "owner" {
+			win.writeInput(tb, []byte{'\r'})
+		} else if err := win.control.Keys("t1", []string{"enter"}); err != nil {
+			t.Fatal(err)
+		}
+		if n := target.owner.count.Load(); n != 0 {
+			t.Errorf("%s: %d still waiting", by, n)
+		}
+		select {
+		case r := <-done:
+			t.Errorf("%s: the wait ended before the turn began: %+v", by, r)
+			done <- r
+		case <-time.After(50 * time.Millisecond):
+		}
+		win.noteAgent(notify.Msg{Kind: notify.KindPrompt, Agent: "claude"}, tb.ID, 0)
+		if got := win.control.Tabs()[0].Status; got != "working" {
+			t.Errorf("%s: %s", by, got)
+		}
+		win.noteAgent(notify.Msg{Kind: notify.KindDone, Agent: "claude"}, tb.ID, 0)
+		if r := <-done; !r.OK {
+			t.Errorf("%s: %+v", by, r)
+		}
+		time.Sleep(5 * controlDraftSettle)
+		if got := p.sent(); got != "PEER1\r" {
+			t.Errorf("%s: %q", by, got)
+		}
+	}
+}

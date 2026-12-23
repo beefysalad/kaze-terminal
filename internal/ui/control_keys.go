@@ -39,7 +39,6 @@ func (h *controlHost) Interrupt(id string, ctrlC bool) error {
 func (h *controlHost) keys(id string, target *controlSession, keys []string) error {
 	target.send.Lock()
 	defer target.send.Unlock()
-	waited := target.owner.count.Load() > 0
 	s := target.session
 	s.Lock()
 	modes := s.Applier().Modes()
@@ -51,7 +50,7 @@ func (h *controlHost) keys(id string, target *controlSession, keys []string) err
 			if submitErr != nil {
 				return term.Closed
 			}
-			target.owner.answered(data)
+			h.controlKey(id, target, data)
 			return term.Accepted
 		})
 		if submitErr != nil {
@@ -60,12 +59,6 @@ func (h *controlHost) keys(id string, target *controlSession, keys []string) err
 		if err != nil {
 			return err
 		}
-	}
-	if waited && target.owner.count.Load() == 0 {
-		h.wakeWaiters() // the tab no longer reads as working
-	}
-	if target.owner.ready() {
-		go h.deliverWaiting(id, target)
 	}
 	return nil
 }
