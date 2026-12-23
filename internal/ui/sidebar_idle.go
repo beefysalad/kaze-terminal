@@ -44,21 +44,16 @@ func shownAgents(rows []agentRow, st sideState) agentsView {
 	}
 	kept := append(make([]agentRow, 0, len(rows)), rows[:first]...)
 	for i, nth := first, 0; i < len(rows); nth++ {
-		end := i + 1
-		for end < len(rows) && rows[end].Worker {
-			end++
+		block := agentBlock(rows, i)
+		i += len(block)
+		if !hidesIdle(block, nth, st) {
+			kept = append(kept, block...)
+			continue
 		}
-		keep := nth < idleShown || idleStays(rows[i], end-i > 1, st)
-		if st.idleFolded {
-			keep = liveWorker(rows[i+1 : end])
-			v.Unseen = v.Unseen || !keep && rows[i].Mark == markDone
+		v.Hidden++
+		for _, r := range block {
+			v.Unseen = v.Unseen || st.idleFolded && r.Mark == markDone
 		}
-		if keep {
-			kept = append(kept, rows[i:end]...)
-		} else {
-			v.Hidden++
-		}
-		i = end
 	}
 	switch {
 	case st.idleFolded:
@@ -71,6 +66,46 @@ func shownAgents(rows []agentRow, st sideState) agentsView {
 		v.Rows, v.Toggle = kept, true
 	}
 	return v
+}
+
+// agentBlock is the agent at i with its workers.
+func agentBlock(rows []agentRow, i int) []agentRow {
+	end := i + 1
+	for end < len(rows) && rows[end].Worker {
+		end++
+	}
+	return rows[i:end]
+}
+
+// hidesIdle reports whether an idle agent's block, the nth of them, is folded
+// away or past the first few.
+func hidesIdle(block []agentRow, nth int, st sideState) bool {
+	if st.idleFolded {
+		return !liveWorker(block[1:])
+	}
+	return nth >= idleShown && !idleStays(block[0], len(block) > 1, st)
+}
+
+// idleAllDrawn reports whether shownAgents leaves nothing out.
+func idleAllDrawn(rows []agentRow, st sideState) bool {
+	if st.filter != "" {
+		return true
+	}
+	if st.idleFolded {
+		return false
+	}
+	hidden, nth := 0, 0
+	for i := 0; i < len(rows); {
+		block := agentBlock(rows, i)
+		i += len(block)
+		if block[0].State == agentIdle {
+			if hidesIdle(block, nth, st) {
+				hidden++
+			}
+			nth++
+		}
+	}
+	return st.idleAll || hidden <= 1
 }
 
 // idleStays reports whether an idle agent is drawn however far down it is.
