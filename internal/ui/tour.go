@@ -37,6 +37,7 @@ func (w *window) tourDir() string {
 }
 func (w *window) openTour(replay bool) {
 	w.tour = tourState{open: true, replay: replay}
+	w.dropDrags() // the tour takes all input, the release too
 	if !replay && w.tourDir() != "" {
 		_ = tour.MarkSeen(w.tourDir())
 	}

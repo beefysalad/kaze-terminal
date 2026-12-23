@@ -66,7 +66,8 @@ type stripState struct {
 	key      stripDrawKey
 	keyOK    bool
 	draws    uint64
-	fill     glider // the active tab's fill
+	fill     glider              // the active tab's fill
+	drag     reorder[tabs.TabID] // the tabs being put in another order
 }
 
 // spaceIndex is the index in spaces of the space holding id, or -1.
@@ -155,15 +156,13 @@ func rowByID(m sideModel, id tabs.TabID) (sideRow, bool) {
 // stripEvents takes the strip's pointer input: hover, wheel and clicks.
 func (win *window) stripEvents(gtx layout.Context) {
 	rng := pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}
-	kinds := pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave
+	kinds := pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave | pointer.Drag | pointer.Release | pointer.Cancel
 	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: &win.strip.tag, Kinds: kinds, ScrollX: rng, ScrollY: rng})
+		e, ok := dragEvent(win, gtx, &win.strip.drag, pointer.Filter{Target: &win.strip.tag, Kinds: kinds, ScrollX: rng, ScrollY: rng})
 		if !ok {
 			return
 		}
-		if e, ok := ev.(pointer.Event); ok && !win.bench.IgnoreInput() {
-			win.stripPointer(e)
-		}
+		win.stripPointer(e)
 	}
 }
 
@@ -176,6 +175,10 @@ type titleClick struct {
 func (win *window) stripPointer(e pointer.Event) {
 	s := &win.strip
 	p := e.Position.Round()
+	if s.drag.stray(e) {
+		win.w.Invalidate()
+		return
+	}
 	switch e.Kind {
 	case pointer.Move, pointer.Enter, pointer.Leave:
 		h := stripHit{}
@@ -199,7 +202,26 @@ func (win *window) stripPointer(e pointer.Event) {
 			s.scroll = sc
 			win.w.Invalidate()
 		}
+	case pointer.Drag:
+		if s.drag.move(p.X, win.dp(dragSlopDp)) {
+			s.click = titleClick{} // not the first half of a double click
+			s.hover, s.hoverID = hitNone, 0
+			win.w.Invalidate()
+		}
+	case pointer.Release:
+		if s.drag.move(p.X, win.dp(dragSlopDp)) {
+			win.w.Invalidate()
+		}
+		if order, changed := s.drag.release(); changed {
+			win.moveTabs(order)
+		}
+	case pointer.Cancel:
+		if s.drag.dragging() { // Gio also sends one when nothing is held
+			win.w.Invalidate()
+		}
+		s.drag.cancel()
 	case pointer.Press:
+		s.drag.cancel()
 		primary, middle := e.Buttons.Contain(pointer.ButtonPrimary), e.Buttons.Contain(pointer.ButtonTertiary)
 		if !primary && !middle {
 			return
@@ -223,6 +245,7 @@ func (win *window) stripPointer(e pointer.Event) {
 				win.startRename(id) // a double click renames the tab
 			} else {
 				s.click = titleClick{id, e.Time}
+				win.armTab(id, p.X, e.PointerID)
 			}
 		}
 		win.w.Invalidate()
@@ -261,6 +284,7 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 	if r.Empty() || win.mgr == nil {
 		s.lay, s.layOK, s.keyOK = tabStripLayout{}, false, false
 		s.hover, s.hoverID = hitNone, 0
+		s.drag.phase = dragOff
 		return
 	}
 	win.cachedSide(gtx.Now)
@@ -283,6 +307,9 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 			ids = sp.Tabs
 			break
 		}
+	}
+	if s.drag.dragging() {
+		s.scroll = s.drag.edge(&win.motion, 0, s.lay.ViewW, s.scroll, s.lay.MaxScroll, gtx.Metric.PxPerDp)
 	}
 	lk := stripLayKey{builds: c.builds, space: s.spaceKey, active: active, width: r.Dx(), scroll: s.scroll, px: gtx.Metric.PxPerDp}
 	if !s.layOK || lk != s.layKey {
@@ -314,9 +341,10 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 			s.hover, s.hoverID = hitNone, 0 // the hovered tab is gone
 		}
 	}
+	dragged := s.drag.moving() && s.drag.frame(&win.motion, win.stripSpans(), s.scroll)
 	key := stripDrawKey{lay: s.layKey, renaming: win.side.renaming, hover: s.hover, hoverID: s.hoverID, theme: win.ui.th, surf: win.ui.surf,
 		shaper: win.ui.shaper, metric: gtx.Metric, locale: gtx.Locale.Language, generated: true}
-	if !s.keyOK || key != s.key {
+	if !dragged && (!s.keyOK || key != s.key) {
 		s.ops.Reset()
 		cg := gtx
 		cg.Ops = &s.ops
@@ -331,8 +359,12 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 	off := op.Offset(r.Min).Push(ops)
 	// The sheet, then the active tab's fill on its way, then the retained tabs.
 	paint.FillShape(ops, win.ui.surf.Sheet, clip.Rect{Max: r.Size()}.Op())
-	win.stripFill(gtx, r, active)
-	s.call.Add(ops)
+	if dragged {
+		win.drawStripDrag(gtx, r.Size(), active)
+	} else {
+		win.stripFill(gtx, r, active)
+		s.call.Add(ops)
+	}
 	if win.side.renaming != 0 && !s.rename.Empty() {
 		// The editor is live over the retained strip, like the sidebar's filter field.
 		in := s.rename.Inset(gtx.Dp(renameRingDp)).Intersect(image.Rect(0, 0, s.lay.ViewW, r.Dy()))
@@ -342,8 +374,52 @@ func (win *window) drawStrip(gtx layout.Context, r image.Rectangle) {
 	}
 	area := clip.Rect{Max: r.Size()}.Push(ops)
 	event.Op(ops, &s.tag)
+	if s.drag.dragging() {
+		pointer.CursorGrabbing.Add(ops)
+	}
 	area.Pop()
 	off.Pop()
+}
+
+// drawStripDrag draws the tabs away from their places: the others first, then
+// the held tab with its workers on a raised card.
+func (win *window) drawStripDrag(gtx layout.Context, size image.Point, active tabs.TabID) {
+	s, c, ops := &win.strip, win.ui, gtx.Ops
+	gtx.Constraints = layout.Exact(size)
+	metrics := newStripMetrics(gtx.Metric.PxPerDp)
+	rest, held := s.lay, s.lay
+	rest.Tabs, held.Tabs, held.Plus = nil, nil, image.Rectangle{}
+	var lead tabs.TabID
+	var card image.Rectangle
+	dx := 0
+	for _, t := range s.lay.Tabs {
+		if row, _ := rowByID(win.side.cache.base, t.ID); !row.Worker || lead == 0 {
+			lead = t.ID
+			dx = s.drag.shift(&win.motion, lead)
+		}
+		t.Rect, t.Close = t.Rect.Add(image.Pt(dx, 0)), t.Close.Add(image.Pt(dx, 0))
+		if lead == s.drag.held {
+			held.Tabs = append(held.Tabs, t)
+			card = card.Union(stripBody(metrics, t.Rect))
+		} else {
+			rest.Tabs = append(rest.Tabs, t)
+		}
+	}
+	view, rad := image.Rect(0, 0, s.lay.ViewW, size.Y), gtx.Dp(stripRadiusDp)
+	for _, l := range [2]tabStripLayout{rest, held} {
+		cl := clip.Rect(view).Push(ops)
+		if len(l.Tabs) > 0 && l.Plus.Empty() {
+			c.softShadow(gtx, card, rad)
+			paint.FillShape(ops, c.surf.Sheet, clip.UniformRRect(card, rad).Op(ops))
+		}
+		for _, t := range l.Tabs {
+			if t.ID == active {
+				paint.FillShape(ops, c.surf.Lift, clip.UniformRRect(stripBody(metrics, t.Rect), rad).Op(ops))
+			}
+		}
+		cl.Pop()
+		c.layoutStrip(gtx, win.side.cache.base, l, active, hitNone, 0, 0)
+	}
 }
 
 const (
@@ -489,6 +565,9 @@ func (c *chrome) layoutStrip(gtx layout.Context, m sideModel, lay tabStripLayout
 	}
 	cl.Pop()
 
+	if lay.Plus.Empty() {
+		return
+	}
 	pr := stripBody(metrics, lay.Plus)
 	fg := c.inks.sheet.muted
 	if hover == hitPlus {

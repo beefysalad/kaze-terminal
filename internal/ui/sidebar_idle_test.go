@@ -263,3 +263,32 @@ func TestAgesFollowWhatIsDrawn(t *testing.T) {
 		t.Errorf("the key allocates %g", n)
 	}
 }
+
+// The rail draws no ages, so a minute passing does not redraw it.
+func TestTheRailIgnoresAges(t *testing.T) {
+	for _, mode := range []sideMode{sideFull, sideRail} {
+		win, r, ts := spacesWindow(t)
+		now := time.Unix(1000, 0)
+		setAgent(win, ts["a1"].ID, agentState{claude: true, idled: now})
+		win.setSideMode(mode)
+		sideFrame(t, win, r)
+		w := 260
+		if mode == sideRail {
+			w = railW
+		}
+		var ops op.Ops
+		g := pageContext(1000, 900)
+		g.Ops = &ops
+		draw := func(at time.Time) uint64 {
+			ops.Reset()
+			g.Now = at
+			win.drawSide(g, image.Rect(0, 42, w, 868))
+			return win.side.cache.draws
+		}
+		draw(now.Add(50 * time.Second))
+		before := draw(now.Add(50 * time.Second))
+		if redrew := draw(now.Add(70*time.Second)) != before; redrew != (mode == sideFull) {
+			t.Errorf("mode %v: redrew %v across a minute", mode, redrew)
+		}
+	}
+}
