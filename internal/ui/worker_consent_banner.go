@@ -10,6 +10,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
 	"github.com/beefysalad/kaze-terminal/internal/theme"
@@ -109,6 +110,9 @@ func (win *window) buildConsentBanner(gtx layout.Context, c *workerConsent, term
 	}
 	y := r.Min.Y + pad + text + len(lines)*between + gap
 	r.Max.Y = y + max(as.Y, ds.Y) + pad
+	// The margin around the banner is narrower than a line of text: left clear,
+	// it shows slices of the terminal's first lines.
+	paint.FillShape(ops, win.pal.BG, clip.Rect(image.Rectangle{Min: termRect.Min, Max: image.Pt(termRect.Max.X, min(r.Max.Y, termRect.Max.Y))}).Op())
 	chrome.floatSurface(gtx, r, gtx.Dp(floatRadiusDp))
 	textClip := clip.Rect(r.Inset(pad)).Push(ops)
 	ty := r.Min.Y + pad

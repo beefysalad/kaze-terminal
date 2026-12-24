@@ -97,6 +97,7 @@ func (win *window) noteAgent(m notify.Msg, id tabs.TabID, seq uint64) {
 		win.agents = map[tabs.TabID]agentState{}
 	}
 	win.agents[id] = a
+	win.control.ownerHook(id, m.Kind)
 	win.publishControl()
 	if m.Kind == notify.KindPrompt {
 		// After the publish: a reader that sees the hold cleared sees working.
@@ -126,6 +127,7 @@ func (win *window) leaveAgents(list []*tabs.Tab) {
 		}
 		a.claude, a.running, a.command, a.agent = false, false, "", ""
 		win.agents[t.ID] = a
+		win.control.ownerAgentLeft(t.ID)
 		win.publishControl()
 		win.subs.EndTab(int(t.ID), time.Now()) // Claude left: no SubagentStop will come
 	}

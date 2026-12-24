@@ -2,6 +2,7 @@ package term
 
 import (
 	"fmt"
+	"runtime"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -94,6 +95,9 @@ func NewSessionOpts(p ptyx.Session, cols, rows int, o Opts, onChange func()) *Se
 	if o.Scrollback > 0 {
 		scr = screen.NewWithScrollback(cols, rows, o.Scrollback)
 	}
+	// ConPTY redraws the whole screen from the top after a resize, over anything
+	// pulled back, so on Windows the history keeps its lines.
+	scr.PullHistory(runtime.GOOS != "windows")
 	s := &Session{
 		scr:      scr,
 		pty:      p,

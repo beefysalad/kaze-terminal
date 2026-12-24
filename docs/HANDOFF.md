@@ -75,15 +75,25 @@ puts the drag back. Known and left alone: if the window loses focus mid-touch wi
 only clears the old drag. A
 filtered list does not drag. Gio sends a Cancel to every new handler: do not redraw on one unless a drag is on.
 
-Next, a small follow-up PR with these minor fixes:
+**Night fixes (2026-12-24), branch `fix/night-fixes`.** Messages between agents and the owner's typing (#233):
+`control_typing.go` follows what the owner typed into a tab and has not sent (`ownerInput`), going by the keys, since an
+agent's prompt box cannot be read. While there is a draft, `send` queues the message (reason `waiting`, the tab
+reads as working) and worker reports wait too. They go in one second after the owner's Enter or Ctrl+C. Keys pressed while a message goes
+in are held until its Enter is through. When unsure it assumes a draft: a late message beats a mixed-up one. A
+message is dropped, with a notice, if the agent quit meanwhile, so it never runs in the shell. Known: Escape
+that brings back an interrupted prompt is not seen as a draft, and `kaze keys` still goes in at once.
+A send also waits while the agent shows an approval prompt; a worker's prompt still refuses it. Keys never prove the prompt is over
+(an answer can bring up a second question), so `ownerInput.blocked` ends with the agent's next prompt, done, interrupt or session hook, with Escape or
+Ctrl+C, or when the agent quits. Each `ownerMessage` carries the shell's prompt count it was sent at, and both writes, text and Enter,
+check again that the same agent is there and asks nothing (`typeMessage`, `gone`). `finish` settles the message and the held keys in one step. If only the Enter is refused
+the message stays queued as `typed`, so it is never pasted twice. If the owner edits that box or presses Enter first, the text is theirs and Kaze adds no Enter.
+A tab names an agent until the next frame or process check, so the snapshot's `agentAt` (hook or `detection.shellAt`) tells whether the shell has prompted since. If the agent quits right between the
+two writes, the text stays on the shell's line without an Enter, and keys held in that moment are dropped with a notice.
 
-- Ignore wheel input on the workers popover during its first, transparent frame (Codex round 5).
-- Growing the terminal back after the panel shrinks leaves a gap under the text (`internal/screen/resize.go` does not
-  pull lines back from scrollback; older than the redesign).
-- The tops of the first terminal line can show above a worker request (older than the redesign).
-- In Settings, Workspaces, some command chips stop short of the row's right edge.
-- The agents board shows a long absolute path when a subagent searches a whole folder.
-- An edit that removes nothing shows "-0".
+The six leftovers of the soft redesign are fixed in the same branch. A taller terminal takes its newest history lines
+back (`Screen.PullHistory`), except on Windows, where ConPTY redraws from the top over them. The alternate screen
+does not pull either. Nor does a wrapped line when the width changes too, since its mark counts only in the last column. #200 (a Codex alert opening the wrong tab) needed no change: 0.36 starts each Codex with
+`--no-daemon`, so its hooks carry their own tab.
 
 ## Control space isolation (branch fix/control-space-isolation, unmerged)
 

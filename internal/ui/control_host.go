@@ -30,11 +30,13 @@ type controlSession struct {
 	lastKey     atomic.Int64 // last owner key press, retained across publications
 	noteSending atomic.Bool
 	pending     atomic.Int64 // unix nanos of the last send still awaiting its prompt hook; 0 when none
+	owner       ownerInput   // the owner's unsent text, and sends waiting for it
 }
 type controlSnapshot struct {
 	ownerKeys map[string]string // private immutable authentication data; never serialized
 	tabs      []ctl.TabInfo
 	sessions  map[string]*controlSession
+	agentAt   map[string]uint64 // shellSeq when the agent in a tab was last seen, by a hook or its process
 }
 
 // controlHost keeps socket access on immutable snapshots and synchronized sessions.
@@ -77,12 +79,16 @@ func (h *controlHost) Tabs() []ctl.TabInfo {
 func overlayPending(s *controlSnapshot, now int64) []ctl.TabInfo {
 	out, cloned := s.tabs, false
 	for i, tab := range s.tabs {
-		if tab.Status != "idle" && tab.Status != "needs" || (tab.Status == "needs" && tab.Role == "worker") {
+		if tab.Status != "idle" && tab.Status != "needs" && tab.Status != "unknown" || (tab.Status == "needs" && tab.Role == "worker") {
 			continue
 		}
-		at := s.sessions[tab.ID].pending.Load()
-		if at == 0 || now-at >= int64(controlPendingGrace) {
-			continue
+		target := s.sessions[tab.ID]
+		if target.owner.count.Load() > 0 {
+			if tab.Status == "needs" && target.owner.asks() {
+				continue // the message waits for the owner's answer: say so
+			}
+		} else if at := target.pending.Load(); tab.Status == "unknown" || at == 0 || now-at >= int64(controlPendingGrace) {
+			continue // without hooks nothing would end the hold but its grace
 		}
 		if !cloned {
 			out, cloned = slices.Clone(s.tabs), true
@@ -139,30 +145,113 @@ func (h *controlHost) Submit(id string, text []byte) error {
 	if err != nil {
 		return err
 	}
+	m := h.message(id, target, text) // before any wait: the agent may quit meanwhile
 	target.send.Lock()
 	defer target.send.Unlock()
-	return h.submitLocked(id, text, target)
+	for {
+		if err := h.refusal(id); err != nil {
+			return err // a worker's prompt is the owner's: nothing is queued behind it
+		}
+		if !m.agent {
+			m = h.message(id, target, text)
+		}
+		if h.gone(id, target.session, m) {
+			return errAgentGone
+		}
+		held, err := target.owner.wait(m)
+		if held || err != nil {
+			if held && h.wake != nil {
+				h.wake() // the owner is told that something waits
+			}
+			if held {
+				err = ctl.ErrWaiting
+			}
+			return err
+		}
+		// The owner may start typing right here, or an approval prompt come up:
+		// then it waits after all.
+		if target.owner.begin(m.agent) != nil {
+			continue
+		}
+		if err := h.submitClaimed(id, m, target, false); err != errAsking {
+			return err
+		}
+	}
 }
 
-// submitLocked keeps the paste and Enter under the caller's send lock.
-func (h *controlHost) submitLocked(id string, text []byte, target *controlSession) error {
+func (h *controlHost) message(id string, target *controlSession, text []byte) ownerMessage {
+	return ownerMessage{text: string(text), agent: h.agentIn(id), prompts: shellPrompts(target.session)}
+}
+
+// submitClaimed types m into the prompt box that begin or take claimed, and lets
+// go of it. The caller's send lock keeps the paste and Enter together. Keys the
+// owner presses meanwhile are held back, so they land after the Enter. When only
+// the Enter is refused, m waits for it: ErrWaiting for a message that was not
+// waiting yet.
+func (h *controlHost) submitClaimed(id string, m ownerMessage, target *controlSession, queued bool) error {
+	typed, err := h.typeMessage(id, m, target)
+	err = target.owner.finish(target.session, m, queued, typed, err)
+	if err == ctl.ErrWaiting && target.owner.ready() { // the prompt is over already
+		go h.deliverWaiting(id, target)
+	}
+	return err
+}
+
+// typeMessage checks what m was meant for again at each write. typed says its
+// text is in the box, also when the Enter then failed.
+func (h *controlHost) typeMessage(id string, m ownerMessage, target *controlSession) (typed bool, err error) {
 	s := target.session
 	s.Lock()
 	modes := s.Applier().Modes()
 	s.Unlock()
 	// Hold before Enter is observable, so the prompt hook cannot clear first.
 	release := h.holdPending(target)
+	defer func() {
+		if err != nil {
+			release()
+		}
+	}()
+	write := func(data []byte) error {
+		return h.submitChecked(id, target, data, func() error {
+			switch {
+			case h.gone(id, s, m):
+				return errAgentGone
+			case m.agent && target.owner.approval():
+				return errAsking
+			}
+			return nil
+		})
+	}
+	if !m.typed {
+		mark := s.EchoMark()
+		if err := write(input.EncodePaste(m.text, modes)); err != nil {
+			return false, err
+		}
+		s.WaitEcho(mark, controlPasteEnterDelay)
+	}
 	mark := s.EchoMark()
-	if err := h.submitInput(id, target, input.EncodePaste(string(text), modes)); err != nil {
-		release()
-		return err
+	if err := write([]byte{'\r'}); err != nil {
+		return true, err
 	}
-	s.WaitEcho(mark, controlPasteEnterDelay)
-	if err := h.submitInput(id, target, []byte{'\r'}); err != nil {
-		release()
-		return err
+	if target.owner.held() {
+		s.WaitEcho(mark, controlPasteEnterDelay) // an Enter read together with text is only a new line
 	}
-	return nil
+	return true, nil
+}
+
+// refusal is why a tab takes no control input now, or nil.
+func (h *controlHost) refusal(id string) error {
+	if s := h.snapshot.Load(); s != nil {
+		for _, tab := range s.tabs {
+			if tab.ID == id {
+				if err := ctl.WorkerInputGuard(tab); err != nil {
+					return err
+				}
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("tab %s is closed or unknown", id)
 }
 
 // publishControl runs only on the UI goroutine at existing state changes. It
@@ -175,7 +264,7 @@ func (win *window) publishControl() {
 	defer win.control.labelsMu.Unlock()
 	old := win.control.snapshot.Load()
 	list := win.mgr.Tabs()
-	next := &controlSnapshot{ownerKeys: make(map[string]string, len(list)), tabs: make([]ctl.TabInfo, 0, len(list)), sessions: make(map[string]*controlSession, len(list))}
+	next := &controlSnapshot{ownerKeys: make(map[string]string, len(list)), tabs: make([]ctl.TabInfo, 0, len(list)), sessions: make(map[string]*controlSession, len(list)), agentAt: make(map[string]uint64, len(list))}
 	for _, t := range list {
 		id := "t" + strconv.Itoa(int(t.ID))
 		if key := win.mgr.OwnerKey(t.ID); key != "" {
@@ -199,6 +288,11 @@ func (win *window) publishControl() {
 			spaceKey = "unresolved:" + id
 		}
 		a := win.rowAgent(t.ID)
+		if known := win.agentOf(t.ID); known.agentName() != "" {
+			next.agentAt[id] = known.shellAt
+		} else {
+			next.agentAt[id] = win.detected[t.ID].shellAt
+		}
 		status := "shell"
 		if a.agentName() != "" {
 			status = "idle"
@@ -265,6 +359,11 @@ func (win *window) publishControl() {
 		}
 	}
 	win.control.publish(next)
+	for id, target := range next.sessions {
+		if target.owner.ready() {
+			go win.control.deliverWaiting(id, target)
+		}
+	}
 }
 
 func controlAdapter(host ctl.Host) func(json.RawMessage) any {
@@ -327,6 +426,11 @@ func (h *controlHost) OwnerKey(id string) string {
 // input enqueue. Publication uses the same lock, so a published refusal cannot
 // be bypassed by a request waiting on send or echo. No UI state is read here.
 func (h *controlHost) submitInput(id string, target *controlSession, data []byte) error {
+	return h.submitChecked(id, target, data, func() error { return nil })
+}
+
+// submitChecked is submitInput with one more check, made right at the enqueue.
+func (h *controlHost) submitChecked(id string, target *controlSession, data []byte, check func() error) error {
 	h.changesMu.Lock()
 	defer h.changesMu.Unlock()
 	snapshot := h.snapshot.Load()
@@ -336,6 +440,9 @@ func (h *controlHost) submitInput(id string, target *controlSession, data []byte
 	for _, tab := range snapshot.tabs {
 		if tab.ID == id {
 			if err := ctl.WorkerInputGuard(tab); err != nil {
+				return err
+			}
+			if err := check(); err != nil {
 				return err
 			}
 			if result := target.session.Submit(data); result != term.Accepted {

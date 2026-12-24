@@ -164,6 +164,9 @@ func TestReadableFoldsEdits(t *testing.T) {
 		subagents.TranscriptStep{Tool: "Edit", Path: "internal/ui/logic.go", Added: 2, Removed: 9},
 		subagents.TranscriptStep{Tool: "Write", Path: "internal/config/config.go", Added: 4, Removed: 20},
 	)))
+	if rdMeta(got[0]) != "−12" {
+		t.Fatalf("an edit that only removes shows %q", rdMeta(got[0]))
+	}
 	if len(got) != 3 || rdSentence(got[1]) != "Edited internal/ui/logic.go" || rdMeta(got[1]) != "+2 −9" || rdMeta(got[2]) != "+4 −20" {
 		t.Fatalf("%+v", got)
 	}
@@ -417,6 +420,16 @@ func TestHookReadsAndSearchesStaySeparate(t *testing.T) {
 	a.Steps = []subagents.Step{{At: tl0, Tool: "Grep", Summary: "foo"}, {At: tl0.Add(time.Second), Tool: "Read", Summary: "a.go"}, {At: tl0.Add(2 * time.Second), Tool: "Read", Summary: "b.go"}}
 	got := rdSteps(readableItems(a, nil))
 	if len(got) != 2 || rdSentence(got[0]) != "Searched the code" || rdSentence(got[1]) != "Read 2 files" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// An edit that removes nothing has no removed count, not "−0".
+func TestEditWithNothingRemovedHasNoZero(t *testing.T) {
+	got := rdSteps(readableItems(rdAgent(), rdTr(
+		subagents.TranscriptStep{Tool: "Write", Path: "a.go", Added: 4, Done: true},
+	)))
+	if len(got) != 1 || rdMeta(got[0]) != "+4" {
 		t.Fatalf("%+v", got)
 	}
 }

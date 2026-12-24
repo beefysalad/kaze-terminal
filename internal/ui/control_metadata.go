@@ -149,12 +149,13 @@ func (h *controlHost) Label(id, key, value string) *ctl.Error {
 		h.labels[id] = labels
 	}
 	labels[key] = value
-	next := &controlSnapshot{ownerKeys: old.ownerKeys, tabs: slices.Clone(old.tabs), sessions: old.sessions}
+	next := *old
+	next.tabs = slices.Clone(old.tabs)
 	for i := range next.tabs {
 		if next.tabs[i].ID == id {
 			next.tabs[i].Labels = cloneLabels(labels)
 		}
 	}
-	h.publish(next)
+	h.publish(&next)
 	return nil
 }

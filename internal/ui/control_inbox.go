@@ -186,8 +186,8 @@ func (win *window) noteTick(now time.Time, submit func(string, []byte) error) (w
 			continue
 		}
 		target := s.sessions[tab.ID]
-		if target == nil || target.noteSending.Load() || tab.Status != "idle" {
-			continue
+		if target == nil || target.noteSending.Load() || tab.Status != "idle" || target.owner.busy() {
+			continue // the end of a draft or an approval draws a frame, which looks again
 		}
 		at := target.pending.Load()
 		if at != 0 && now.UnixNano()-at < int64(controlPendingGrace) {
@@ -215,14 +215,15 @@ func (win *window) noteTick(now time.Time, submit func(string, []byte) error) (w
 			continue
 		}
 		var parts []string
+		taken := map[uint64]bool{}
 		for i := range box.entries {
 			if !box.entries[i].delivered {
 				parts = append(parts, box.entries[i].message.Text)
 				box.entries[i].delivered = true
+				taken[box.entries[i].message.Sequence] = true
 			}
 		}
 		text := strings.Join(parts, "\n")
-		through := box.entries[len(box.entries)-1].message.Sequence
 		id := tab.ID
 		target.noteSending.Store(true)
 		go func() {
@@ -231,7 +232,7 @@ func (win *window) noteTick(now time.Time, submit func(string, []byte) error) (w
 				h.labelsMu.Lock()
 				if current := h.inbox[id]; current != nil {
 					for i := range current.entries {
-						if current.entries[i].message.Sequence <= through {
+						if taken[current.entries[i].message.Sequence] {
 							current.entries[i].delivered = false
 						}
 					}
@@ -258,6 +259,7 @@ func (h *controlHost) submitNote(id string, text []byte) error {
 	if err != nil {
 		return err
 	}
+	m := h.message(id, target, text)
 	target.send.Lock()
 	defer target.send.Unlock()
 	now := time.Now()
@@ -279,5 +281,15 @@ func (h *controlHost) submitNote(id string, text []byte) error {
 	if !idle {
 		return errNoteDeferred
 	}
-	return h.submitLocked(id, text, target)
+	if target.owner.begin(m.agent) != nil {
+		return errNoteDeferred
+	}
+	err = h.submitClaimed(id, m, target, false)
+	if err == ctl.ErrWaiting {
+		return nil // its text is in, and its Enter follows
+	}
+	if err == errAsking {
+		return errNoteDeferred
+	}
+	return err
 }

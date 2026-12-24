@@ -1,18 +1,60 @@
 package screen
 
+import "slices"
+
+// PullHistory makes a taller main screen take its newest history lines back when
+// its text reached the bottom, so the text stays there with no gap under it.
+func (s *Screen) PullHistory(on bool) { s.pullHistory = on }
+
+// pullable is how many history lines a resize to cols x rows brings back.
+func (s *Screen) pullable(cols, rows int) int {
+	if !s.pullHistory || s.alt || rows <= s.rows {
+		return 0
+	}
+	if s.curRow < s.rows-1 && !slices.ContainsFunc(s.row(s.rows-1), func(c Cell) bool { return c != blankCell }) {
+		return 0 // cleared, or never filled: the text belongs at the top
+	}
+	n, most := 0, min(rows-s.rows, s.sb.count)
+	for n < most {
+		line := s.sb.at(s.sb.count - 1 - n)
+		w := len(line)
+		if w > min(cols, s.cols) {
+			break // it would lose its end on the grid
+		}
+		if w > 0 && w != cols && line[w-1].Attrs&AttrWrapped != 0 {
+			break // its mark counts only in the last column: the next row would come loose
+		}
+		n++
+	}
+	return n
+}
+
 // Resize changes the grid to cols x rows by truncating or padding; there is no reflow.
 // When rows shrink below the cursor, the top rows scroll off (into history on the
-// main screen) so the line being edited stays visible.
+// main screen) so the line being edited stays visible. See PullHistory for growing.
 func (s *Screen) Resize(cols, rows int) {
 	cols, rows = max(cols, 1), max(rows, 1)
 	if cols == s.cols && rows == s.rows {
 		return
 	}
+	pull := s.pullable(cols, rows)
 	drop := max(0, s.curRow-(rows-1))
 	if drop > 0 && !s.alt {
 		s.recordScrolled(drop)
 	}
-	s.cells = resizeGrid(s.lines, s.cols, s.rows, cols, rows, drop)
+	live, liveRows := s.lines, s.rows
+	if pull > 0 {
+		live, liveRows = make([][]Cell, 0, pull+s.rows), pull+s.rows
+		for i := s.sb.count - pull; i < s.sb.count; i++ {
+			row := slices.Repeat([]Cell{blankCell}, s.cols)
+			copy(row, s.sb.at(i))
+			live = append(live, row)
+		}
+		live = append(live, s.lines...)
+		s.sb.pop(pull)
+		s.viewOffset = max(s.viewOffset-pull, 0)
+	}
+	s.cells = resizeGrid(live, s.cols, liveRows, cols, rows, drop)
 	if s.otherCells != nil {
 		s.otherCells = resizeGrid(s.otherLines, s.cols, s.rows, cols, rows, 0)
 	}
@@ -27,9 +69,9 @@ func (s *Screen) Resize(cols, rows int) {
 	s.cols, s.rows = cols, rows
 	s.dirty = make([]bool, rows)
 	s.curCol = clamp(s.curCol, 0, cols-1)
-	s.curRow = clamp(s.curRow-drop, 0, rows-1)
+	s.curRow = clamp(s.curRow+pull-drop, 0, rows-1)
 	s.saved.col = clamp(s.saved.col, 0, cols-1)
-	s.saved.row -= drop // the DECSC slot belongs to whichever screen is showing, and the grid shifted
+	s.saved.row += pull - drop // the DECSC slot belongs to whichever screen is showing, and the grid shifted
 	s.saved.row = clamp(s.saved.row, 0, rows-1)
 	s.altSaved.col = clamp(s.altSaved.col, 0, cols-1) // the main cursor, which drop never shifts while on alt
 	s.altSaved.row = clamp(s.altSaved.row, 0, rows-1)

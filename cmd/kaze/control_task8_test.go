@@ -106,3 +106,21 @@ func TestControlNameAddressability(t *testing.T) {
 		}
 	}
 }
+
+// A message held for the owner's unsent text must not read as delivered.
+func TestSendSaysWhenItWaits(t *testing.T) {
+	base, _ := controlServer(t, ctl.Reply{OK: true, Reason: ctl.ReasonWaiting, Warning: "the owner has unsent text in t3", Tabs: []ctl.TabInfo{{ID: "t3", Agent: "claude"}}})
+	env := func(k string) string {
+		if k == "KAZE_TAB_ID" {
+			return "1"
+		}
+		return base(k)
+	}
+	var out, errs bytes.Buffer
+	if c := runControl([]string{"send", "t3", "hello"}, env, nil, &out, &errs); c != 0 {
+		t.Fatal(c, errs.String())
+	}
+	if !strings.HasPrefix(out.String(), "waiting for t3") || strings.Contains(out.String(), "sent to") || !strings.Contains(errs.String(), "unsent text") {
+		t.Fatalf("%q %q", out.String(), errs.String())
+	}
+}

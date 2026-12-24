@@ -175,6 +175,16 @@ func (p *page) wsHeader(r image.Rectangle, top int, row wsListRow, idx int, narr
 	p.hit(ctlButton, bg, "ws.toggle", idx, false)
 }
 
+// wsChipWidth is a command chip's width: its text's, or all of its room when the
+// text was cut, so the chip ends in line with the row and not a letter short.
+func wsChipWidth(text, pad, room int, cut bool) int {
+	w := text + 2*pad
+	if cut {
+		w = max(w, room)
+	}
+	return w
+}
+
 // wsTab draws one tab on two lines: a color bar, the title and its wait tag on
 // the first, the folder, command chip and "+N more" on the second. When the
 // card is too narrow for the chip beside the folder it drops to a third line.
@@ -205,7 +215,7 @@ func (p *page) wsTab(r image.Rectangle, y int, t wsListTab) int {
 	}
 	cmd := p.fitEndMono(t.Cmd, 11, max(room-2*chipPad-moreW, 1))
 	_, cs := p.mono(cmd, 11, p.k().code)
-	chipW := cs.X + 2*chipPad
+	chipW := wsChipWidth(cs.X, chipPad, room-moreW, cmd != t.Cmd)
 	_, fs := p.mono("M", 11.5, col.muted)
 	lineH := max(fs.Y, cs.Y+g.Dp(4))
 

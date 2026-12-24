@@ -50,6 +50,7 @@ func (h *controlHost) keys(id string, target *controlSession, keys []string) err
 			if submitErr != nil {
 				return term.Closed
 			}
+			h.controlKey(id, target, data)
 			return term.Accepted
 		})
 		if submitErr != nil {
