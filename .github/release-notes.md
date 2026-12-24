@@ -1,8 +1,9 @@
 ## What's changed
 
-- Drag tabs along the strip and spaces up and down the sidebar to put them in the order you want. The others slide aside, Escape puts it back, and the order is kept when Kaze restarts.
-- Idle agents take one quiet line each: the task first, the newest first, with how long they have been idle.
-- Three idle agents show and the rest wait behind a line you can open. Click the Idle heading to fold the whole group.
+- Messages from other agents no longer mix with what you are typing. They wait until you send or clear your text, and the sender is told they are waiting.
+- A message never answers an agent's approval prompt, and never runs in the shell when the agent has quit.
+- On macOS, making the terminal taller again brings back your latest lines instead of leaving a gap under the text.
+- Tidier details: the worker request banner, scrolling in the workers list, long commands in Settings, Workspaces, line counts on edits, and folder names on the agents board.
 
 ## Download
 

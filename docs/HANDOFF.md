@@ -1,6 +1,6 @@
 # kaze handoff
 
-Last updated: 2026-12-24, the Cut logo replaces the bird and the title bar loses its logo; both ship in 0.53.
+Last updated: 2026-12-24, the night fixes (PR #244): agent messages wait for unsent text, and six visual fixes; they ship in 0.53.1.
 
 ## The Cut logo (ships in 0.53)
 
@@ -75,7 +75,7 @@ puts the drag back. Known and left alone: if the window loses focus mid-touch wi
 only clears the old drag. A
 filtered list does not drag. Gio sends a Cancel to every new handler: do not redraw on one unless a drag is on.
 
-**Night fixes (2026-12-24), branch `fix/night-fixes`.** Messages between agents and the owner's typing (#233):
+**Night fixes (2026-12-24), PR #244, ships in 0.53.1.** Messages between agents and the owner's typing (#233):
 `control_typing.go` follows what the owner typed into a tab and has not sent (`ownerInput`), going by the keys, since an
 agent's prompt box cannot be read. While there is a draft, `send` queues the message (reason `waiting`, the tab
 reads as working) and worker reports wait too. They go in one second after the owner's Enter or Ctrl+C. Keys pressed while a message goes
