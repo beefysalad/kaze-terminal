@@ -399,6 +399,7 @@ func (h *controlHost) ownerWrite(t *tabs.Tab, p []byte) term.SubmitResult {
 	if err != nil || target.session != t.Session {
 		return t.Session.Write(p) // not published yet, so nothing can be sent to it either
 	}
+	sent := target.enters(p)
 	o := &target.owner
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -412,6 +413,7 @@ func (h *controlHost) ownerWrite(t *tabs.Tab, p []byte) term.SubmitResult {
 	}
 	r := t.Session.Write(p)
 	if r == term.Accepted {
+		sent()
 		h.keyLocked(id, target, p)
 	}
 	return r

@@ -132,6 +132,8 @@ func (win *window) canSwitchHere(t *tabs.Tab) string {
 	switch front := win.frontOf(t); {
 	case win.accts.reopening[t.ID] != nil:
 		return "Claude is still opening in this tab." + only
+	case front == frontShell && win.runsHere(t):
+		return "A command in this tab may be waiting for an answer." + only
 	case front == frontShell:
 		return ""
 	case a.agentName() == "claude" && front != frontOther:
@@ -146,6 +148,13 @@ func (win *window) canSwitchHere(t *tabs.Tab) string {
 		return "Kaze does not know this Claude's chat: its hooks are off or it has just started." + only
 	}
 	return "Another program runs in this tab." + only
+}
+
+// runsHere says whether the shell in front of t still runs something, such as a
+// sourced script that asks a question.
+func (win *window) runsHere(t *tabs.Tab) bool {
+	target, err := win.control.session(workerID(t.ID))
+	return err == nil && target.runs()
 }
 
 // pickAccount makes id the account of new tabs, and of the tab in front where
@@ -445,7 +454,7 @@ func (win *window) finishSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time) (
 		sw.shellAt = now
 	}
 	// Not every shell marks every prompt; in front for a while is good enough.
-	back := front == frontShell && (prompt || now.Sub(sw.shellAt) >= switchSettle) || front == frontUnknown && prompt
+	back := front == frontShell && (prompt || now.Sub(sw.shellAt) >= switchSettle && !win.runsHere(t)) || front == frontUnknown && prompt
 	switch {
 	case back:
 		win.typeSwitch(t, sw, now, "Reopening this chat on "+win.accts.store.Name(sw.to)+".")
