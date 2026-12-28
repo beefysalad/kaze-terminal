@@ -10,12 +10,25 @@ import (
 )
 
 // own is what Claude keeps in an account's folder for that login and this machine.
-// It goes with the account. So does every name that starts with a dot, where the
-// login is. Anything not named here is kept, since it may exist nowhere else.
+// It goes with the account, and so does what isLogin names. Anything else is kept,
+// since it may exist nowhere else.
 var own = []string{
+	".DS_Store", ".deep-link-register-failed", ".last-cleanup", ".last-update-result.json", ".storage-write.lock", ".update.lock",
 	"backups", "cache", "child-logs", "daemon", "daemon.lock", "daemon.log", "debug", "history.jsonl", "ide", "image-cache",
 	"logs", "paste-cache", "policy-limits.json", "remote", "remote-settings.json", "seed-admin", "session-env", "sessions",
 	"shell-snapshots", "stats-cache.json", "statsig", "teams", "telemetry", "todos",
+}
+
+// isLogin says whether n, in an account's folder, can hold its login: a config or
+// credentials file of Claude's, a backup or half-written copy of one, or a lock on
+// it. These must never be kept.
+func isLogin(n string) bool {
+	for _, f := range []string{".claude.json", ".config.json"} {
+		if n == f || strings.HasPrefix(n, f+".") {
+			return true
+		}
+	}
+	return strings.HasPrefix(n, ".") && (strings.Contains(n, "credentials") || strings.Contains(n, "oauth"))
 }
 
 // Kept is where Delete puts what only an account's own folder had.
@@ -48,7 +61,7 @@ func (s *Store) contents(id string) (keep, drop []string, err error) {
 	}
 	for _, e := range list {
 		n := e.Name()
-		goes := e.Type()&os.ModeSymlink != 0 || strings.HasPrefix(n, ".") || slices.Contains(own, n)
+		goes := e.Type()&os.ModeSymlink != 0 || isLogin(n) || slices.Contains(own, n)
 		if !goes && e.IsDir() {
 			in, err := os.ReadDir(filepath.Join(dir, n))
 			goes = err == nil && len(in) == 0

@@ -362,10 +362,13 @@ func TestDeleteKeepsWhatIsOnlyThere(t *testing.T) {
 	write(t, filepath.Join(dir, "statusline.sh"), "script") // not on any list
 	os.Mkdir(filepath.Join(dir, "empty"), 0o700)
 	os.Symlink(s.Home, filepath.Join(dir, "elsewhere"))
-	for _, n := range []string{".credentials.json", ".claude.json", "history.jsonl", "backups/.claude.json.backup.1", "ide/1.lock", "cache/x"} {
+	for _, n := range []string{".credentials.json", ".credentials.json.tmp.12.ab", ".claude.json", ".claude.json.backup.17", ".config.json", ".oauth_refresh.lock/owner",
+		".last-cleanup", ".update.lock", ".DS_Store", "history.jsonl", "backups/.claude.json.backup.1", "ide/1.lock", "cache/x"} {
 		write(t, filepath.Join(dir, n), "state")
 	}
-	want := []string{"projects", "settings.json", "statusline.sh"}
+	write(t, filepath.Join(dir, ".notes.md"), "mine") // the owner's, though it is hidden
+	write(t, filepath.Join(dir, ".git", "HEAD"), "ref")
+	want := []string{".git", ".notes.md", "projects", "settings.json", "statusline.sh"}
 	if got := s.Unshared(a.ID); !slices.Equal(got, want) {
 		t.Fatal(got)
 	}
@@ -375,6 +378,9 @@ func TestDeleteKeepsWhatIsOnlyThere(t *testing.T) {
 	}
 	if read(t, filepath.Join(kept, "projects", "p", "mine.jsonl")) != "only here" || read(t, filepath.Join(kept, "settings.json")) != "mine" {
 		t.Fatal("changed on the way")
+	}
+	if read(t, filepath.Join(kept, ".notes.md")) != "mine" {
+		t.Fatal("a hidden file of the owner's is gone")
 	}
 	if st, err := os.Stat(kept); err != nil || st.Mode().Perm() != 0o700 {
 		t.Fatal(st, err)

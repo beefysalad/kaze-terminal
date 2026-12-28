@@ -186,7 +186,7 @@ func TestRemovingSaysWhatIsKeptAndWhere(t *testing.T) {
 	f := accountsWindow(t)
 	f.accts.page.ask = &fakeAsker{}
 	f.accountsAct("account_remove", 1)
-	if text := strings.Join(f.accountsDialog().lines, " "); !strings.Contains(text, "prompt history") || strings.Contains(text, "Not shared") {
+	if text := strings.Join(f.accountsDialog().lines, " "); !strings.Contains(text, "prompt history") || strings.Contains(text, "Not shared") || !strings.Contains(text, "login") {
 		t.Fatal(text)
 	}
 	f.accountsAct("dialog_cancel", 0)

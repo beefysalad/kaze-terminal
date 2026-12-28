@@ -239,7 +239,7 @@ func (win *window) accountsDialog() *dialogBox {
 	}
 	name := win.accts.store.Name(id)
 	lines := []string{
-		"Claude signs out of " + name + ", and its folder in Kaze is deleted. Its prompt history and any MCP servers you added only there go with it.",
+		"Claude signs out of " + name + ", and its folder in Kaze is deleted. Its login, prompt history and any MCP servers you added only there go with it.",
 		"What it shares stays in ~/.claude: chats, settings, skills, plugins and your other personal files.",
 	}
 	if keeps := win.accts.page.keeps; len(keeps) > 0 {
