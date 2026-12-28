@@ -141,6 +141,7 @@ func (win *window) onNotify(m notify.Msg) {
 		if m.Kind == notify.KindDoc {
 			return
 		}
+		m.Transcript = win.accts.transcript(m.Transcript)
 		if m.Kind != notify.KindUsage && !subKind(m.Kind) {
 			if st := mgr.Lookup(id); st != nil {
 				win.originIdentity(m, st)
@@ -158,6 +159,9 @@ func (win *window) onNotify(m notify.Msg) {
 	// Taken now, so a shell prompt that comes back before the next frame still
 	// counts as after this message: it hides ctx and ends Claude.
 	shell := shellSeq(t)
+	if !subKind(m.Kind) {
+		win.accts.report(id, m.ConfigDir, shell)
+	}
 	if m.Kind != notify.KindUsage {
 		win.subIn.put(eventsOf(m, src, time.Now())...)
 	}
@@ -170,7 +174,7 @@ func (win *window) onNotify(m notify.Msg) {
 	if m.Kind == notify.KindUsage {
 		// Never an alert: no chime, flash or mark.
 		if m.Usage != nil {
-			win.usageIn.put(id, *m.Usage, cwdSeq(t), shell)
+			win.usageIn.put(id, win.accts.of(t), *m.Usage, cwdSeq(t), shell)
 		}
 		if win.w != nil {
 			win.w.Invalidate()

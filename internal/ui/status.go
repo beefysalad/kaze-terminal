@@ -224,7 +224,7 @@ func (win *window) statusModel(now time.Time) statusModel {
 	}
 	t := win.mgr.Active()
 	if win.opt.Config.ShowUsage {
-		u := win.acct
+		u := win.accountUsage(win.shownAccount(t))
 		if t != nil {
 			if e, ok := win.ctx[t.ID]; ok && e.cwdSeq == cwdSeq(t) {
 				u.Ctx = &e.pct

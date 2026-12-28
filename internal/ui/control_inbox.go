@@ -281,7 +281,7 @@ func (h *controlHost) submitNote(id string, text []byte) error {
 	if !idle {
 		return errNoteDeferred
 	}
-	if target.owner.begin(m.agent) != nil {
+	if target.switching.Load() || target.owner.begin(m.agent) != nil {
 		return errNoteDeferred
 	}
 	err = h.submitClaimed(id, m, target, false)

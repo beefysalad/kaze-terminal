@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/beefysalad/kaze-terminal/internal/accounts"
 	"github.com/beefysalad/kaze-terminal/internal/notify"
 	"github.com/beefysalad/kaze-terminal/internal/sessionstate"
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
@@ -92,6 +94,7 @@ func (win *window) initRestore() {
 					p.warnings = append(p.warnings, err.Error())
 				}
 			}
+			p.warnings = append(p.warnings, win.lostAccount(e.Account)...)
 			win.restorePlans = append(win.restorePlans, p)
 		}
 	}
@@ -131,6 +134,9 @@ func (win *window) captureRestoreLocked() {
 			dir = win.opt.Dir
 		}
 		l := sessionstate.Live{ID: int(t.ID), Cwd: dir, FixedTitle: t.FixedTitle, Color: t.Color, Seq: t.Seq, Exited: t.Exited}
+		if a := win.savedAccount(t.ID); a != accounts.Main {
+			l.Account = a
+		}
 		if g := t.Group; g != nil {
 			l.Workspace, l.WorkspaceName, l.Run, l.Member = g.Workspace, g.Name, g.Run, g.Member
 		}
@@ -264,7 +270,7 @@ func (win *window) restoreStartup() bool {
 			group = &tabs.Group{Workspace: e.Workspace, Name: e.WorkspaceName, Run: r.id, Member: len(r.members)}
 		}
 		resume := p.line
-		t, err := win.mgr.NewOpts(tabs.StartOpts{Dir: dir, Title: e.FixedTitle, Color: e.Color, Group: group, Prefeed: func(s *term.Session) { injectWarnings(s, warns) }})
+		t, err := win.mgr.NewOpts(tabs.StartOpts{Dir: dir, Title: e.FixedTitle, Color: e.Color, Group: group, Account: cmp.Or(e.Account, accounts.Main), Prefeed: func(s *term.Session) { injectWarnings(s, warns) }})
 		if err != nil {
 			win.restoreWarning("could not open " + dir + ": " + err.Error())
 			continue
