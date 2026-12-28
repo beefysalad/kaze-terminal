@@ -31,11 +31,27 @@ type Entry struct {
 	Exe, Command string
 }
 
-// Report is the check of all eight entries.
+// Report is the check of kaze's entries.
 type Report struct {
 	Stop, Needs, Prompt, StatusLine Entry
 	AgentStart, AgentStop, Tools    Entry // the subagent hooks
 	Session                         Entry // names the agent as soon as it opens
+
+	// Optional: the hooks that say a turn ended without a reply. Interrupt needs
+	// Claude Code 2.1.335; older ones warn about it at every start.
+	Interrupt, StopFailure Entry
+}
+
+// TurnEnd is the optional hooks as one: Broken or Missing when either is.
+func (r Report) TurnEnd() State {
+	switch a, b := r.Interrupt.State, r.StopFailure.State; {
+	case a == Broken || b == Broken:
+		return Broken
+	case a == Missing || b == Missing:
+		return Missing
+	default:
+		return max(a, b)
+	}
 }
 
 // NeedsMatcher is the Notification matcher for the alerts that mean "Claude needs you".
@@ -47,6 +63,7 @@ const (
 	argsPrompt  = "notify prompt"
 	argsStatus  = "statusline"
 	argsSession = "notify session"
+	argsTurnEnd = "notify interrupt"
 
 	argsAgentStart = "notify agent-start"
 	argsAgentStop  = "notify agent-stop"
@@ -58,7 +75,7 @@ func Inspect(settings []byte, exists func(string) bool) Report {
 	root, err := load(settings)
 	if err != nil {
 		u := Entry{State: Unreadable}
-		return Report{Stop: u, Needs: u, Prompt: u, StatusLine: u, AgentStart: u, AgentStop: u, Tools: u, Session: u}
+		return Report{Stop: u, Needs: u, Prompt: u, StatusLine: u, AgentStart: u, AgentStop: u, Tools: u, Session: u, Interrupt: u, StopFailure: u}
 	}
 	hooks := root.Get("hooks")
 	r := Report{
@@ -70,6 +87,9 @@ func Inspect(settings []byte, exists func(string) bool) Report {
 		AgentStop:  findHook(hooks.Get("SubagentStop"), argsAgentStop, exists),
 		Tools:      findHook(hooks.Get("PreToolUse"), argsTool, exists),
 		Session:    findHook(hooks.Get("SessionStart"), argsSession, exists),
+
+		Interrupt:   findHook(hooks.Get("Interrupt"), argsTurnEnd, exists),
+		StopFailure: findHook(hooks.Get("StopFailure"), argsTurnEnd, exists),
 	}
 	r.StatusLine = Entry{State: Missing}
 	if s := root.Get("statusLine"); s != nil {
@@ -96,7 +116,7 @@ func load(settings []byte) (*node, error) {
 		if h.Kind != '{' {
 			return nil, errors.New(`"hooks" is not an object`)
 		}
-		for _, ev := range []string{"Stop", "Notification", "UserPromptSubmit", "SubagentStart", "SubagentStop", "PreToolUse", "SessionStart"} {
+		for _, ev := range []string{"Stop", "Notification", "UserPromptSubmit", "SubagentStart", "SubagentStop", "PreToolUse", "SessionStart", "Interrupt", "StopFailure"} {
 			if g := h.Get(ev); g != nil && g.Kind != '[' {
 				return nil, fmt.Errorf("hooks %q is not a list", ev)
 			}
@@ -188,8 +208,18 @@ func hookNode(exe, args string) *node {
 
 // Fix adds missing kaze hooks and a missing status line and repoints broken
 // kaze entries to exe. It leaves OK and Taken entries and everything else
-// alone. summary says what changed; with nothing to do it returns settings as they are.
+// alone, and never adds the optional hooks. summary says what changed; with
+// nothing to do it returns settings as they are.
 func Fix(settings []byte, r Report, exe string) (out []byte, summary []string, err error) {
+	return change(settings, r, exe, false)
+}
+
+// AddTurnEnd is Fix for the optional hooks alone: it adds them.
+func AddTurnEnd(settings []byte, r Report, exe string) (out []byte, summary []string, err error) {
+	return change(settings, Report{Interrupt: r.Interrupt, StopFailure: r.StopFailure}, exe, true)
+}
+
+func change(settings []byte, r Report, exe string, optional bool) (out []byte, summary []string, err error) {
 	root, err := load(settings)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot read the settings: %w", err)
@@ -219,7 +249,12 @@ func Fix(settings []byte, r Report, exe string) (out []byte, summary []string, e
 		{r.AgentStop, "SubagentStop", argsAgentStop, "", "the subagent stop hook (subagent reports)"},
 		{r.Tools, "PreToolUse", argsTool, "*", "the tool hook (each subagent's steps)"},
 		{r.Session, "SessionStart", argsSession, "", "the session hook (names the agent as soon as it opens)"},
+		{r.Interrupt, "Interrupt", argsTurnEnd, "", "the Interrupt hook (says when you stop a reply)"},
+		{r.StopFailure, "StopFailure", argsTurnEnd, "", "the StopFailure hook (says when a usage limit or an error ends a reply)"},
 	} {
+		if h.args == argsTurnEnd && h.e.State == Missing && !optional {
+			continue
+		}
 		switch h.e.State {
 		case Missing:
 			g := object()

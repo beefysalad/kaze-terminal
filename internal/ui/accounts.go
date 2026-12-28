@@ -25,12 +25,13 @@ type accountState struct {
 	live  map[tabs.TabID]liveAccount // what a running Claude said it uses
 
 	// UI goroutine only from here.
-	usage    map[string]*notify.Usage // plan limits of the added accounts; window.acct has the main one's
-	switches map[tabs.TabID]*accountSwitch
-	front    func(*tabs.Tab) tabFront // what is in front of a tab's pty; tests replace it
-	warned   map[string]bool          // link problems the owner was told about
-	pop      accountPopover
-	page     accountsPage
+	usage     map[string]*notify.Usage // plan limits of the added accounts; window.acct has the main one's
+	switches  map[tabs.TabID]*accountSwitch
+	reopening map[tabs.TabID]*reopening
+	front     func(*tabs.Tab) tabFront // what is in front of a tab's pty; tests replace it
+	warned    map[string]bool          // link problems the owner was told about
+	pop       accountPopover
+	page      accountsPage
 }
 
 type liveAccount struct {

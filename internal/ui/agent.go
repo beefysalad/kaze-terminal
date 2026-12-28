@@ -54,7 +54,10 @@ func shellSeq(t *tabs.Tab) uint64 {
 // noteAgent folds one hook message into the tab's state; UI goroutine only.
 // seq is shellSeq when the message arrived, not when a frame applies it.
 func (win *window) noteAgent(m notify.Msg, id tabs.TabID, seq uint64) {
-	win.workerHook(id, m.Kind)
+	compaction := m.Compaction() // the same session goes on, mid-reply or not
+	if !compaction {
+		win.workerHook(id, m.Kind)
+	}
 	a := win.agents[id]
 	agent := m.Agent
 	if agent == "" {
@@ -78,7 +81,10 @@ func (win *window) noteAgent(m notify.Msg, id tabs.TabID, seq uint64) {
 		a.claude, a.running = agent == "claude", false
 	case notify.KindSession:
 		// A new session (or /clear): the agent is here, idle, with no command yet.
-		a.claude, a.running, a.command, a.arg = agent == "claude", false, "", ""
+		a.claude = agent == "claude"
+		if !compaction {
+			a.running, a.command, a.arg = false, "", ""
+		}
 	case notify.KindUsage:
 		a.claude = true
 	default:
@@ -97,7 +103,12 @@ func (win *window) noteAgent(m notify.Msg, id tabs.TabID, seq uint64) {
 		win.agents = map[tabs.TabID]agentState{}
 	}
 	win.agents[id] = a
-	win.control.ownerHook(id, m.Kind)
+	if !compaction {
+		win.control.ownerHook(id, m.Kind)
+		if m.Kind == notify.KindSession || m.Kind == notify.KindPrompt {
+			win.reopened(id, seq)
+		}
+	}
 	win.publishControl()
 	if m.Kind == notify.KindPrompt {
 		// After the publish: a reader that sees the hold cleared sees working.

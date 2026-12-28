@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ type acctFixture struct {
 	now   time.Time
 	work  string
 	chat  string // the chat's file
+	// frames counts the frames the tabs asked for.
+	frames atomic.Int64
 }
 
 func accountsWindow(t *testing.T) *acctFixture {
@@ -58,7 +61,7 @@ func accountsWindow(t *testing.T) *acctFixture {
 	win.mgr = tabs.NewManagerWithArgv(func(_, env []string, dir string) (ptyx.Session, error) {
 		f.envs = append(f.envs, env)
 		return st.start(env, dir)
-	}, 80, 24, nil)
+	}, 80, 24, func() { f.frames.Add(1) })
 	win.mgr.SetEnv(win.accountEnv)
 	win.liveMgr.Store(win.mgr)
 	t.Cleanup(win.mgr.CloseAll)
@@ -216,7 +219,8 @@ func TestSwitchWaitsForTheReply(t *testing.T) {
 	waitSent(t, p, "\x03\x03")
 }
 
-// No hook says that the owner interrupted a reply, or that a limit ended it.
+// Without the Interrupt and StopFailure hooks nothing says that the owner
+// interrupted a reply, or that a limit ended it.
 func TestSwitchAfterAnInterruptedReply(t *testing.T) {
 	f := accountsWindow(t)
 	tb, p := f.claude()

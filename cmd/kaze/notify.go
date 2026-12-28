@@ -52,10 +52,8 @@ func notifyArgs(args []string) (notify.Kind, string, bool) {
 	}
 	kind := notify.Kind(args[0])
 	switch kind {
-	case notify.KindDone, notify.KindNeeds, notify.KindPrompt, notify.KindSession:
+	case notify.KindDone, notify.KindNeeds, notify.KindPrompt, notify.KindSession, notify.KindInterrupt:
 		return kind, agent, true
-	case notify.KindInterrupt:
-		return kind, agent, agent == "codex"
 	case notify.KindAgentStart, notify.KindAgentStop, notify.KindTool:
 		return kind, agent, true
 	}
@@ -99,6 +97,7 @@ func runNotifyOutput(args []string, stdin io.Reader, env func(string) string, st
 			ToolName   string          `json:"tool_name"`
 			ToolInput  json.RawMessage `json:"tool_input"`
 			Last       string          `json:"last_assistant_message"`
+			Source     string          `json:"source"`
 		}
 		parsed := json.Unmarshal(readStdinLimited(stdin, stdinWait), &hook) == nil
 		if parsed && kind == notify.KindPrompt && agent == "codex" && hook.AgentID != "" {
@@ -107,6 +106,15 @@ func runNotifyOutput(args []string, stdin io.Reader, env func(string) string, st
 			kind = notify.KindAgentStart
 			msg.Kind = kind
 			msg.TaskPrompt = notify.FitReport(strings.TrimSpace(hook.Prompt), notify.MaxPrompt)
+		}
+		if parsed && kind == notify.KindSession && agent != "codex" && hook.Source == notify.SourceCompact {
+			if hook.AgentID != "" {
+				return 0 // a subagent compacted; the session goes on
+			}
+			msg.Source = notify.SourceCompact
+		}
+		if parsed && kind == notify.KindInterrupt && agent != "codex" && hook.AgentID != "" {
+			return 0 // only a subagent's turn ended
 		}
 		var docs []string
 		if parsed && kind == notify.KindTool {
