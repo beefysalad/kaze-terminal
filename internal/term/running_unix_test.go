@@ -29,9 +29,10 @@ func TestRunningInARealShell(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// TERM is set as in a tab: without one, the bash of macOS prints its prompt twice.
 	start := func(args ...string) *term.Session {
 		t.Helper()
-		p, err := ptyx.Start(append([]string{bash}, args...), 80, 24, append(os.Environ(), "HISTFILE="), dir)
+		p, err := ptyx.Start(append([]string{bash}, args...), 80, 24, append(os.Environ(), "HISTFILE=", "TERM=xterm-256color"), dir)
 		if err != nil {
 			t.Fatal(err)
 		}
