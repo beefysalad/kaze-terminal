@@ -30,9 +30,9 @@ const (
 	// finished background command sends it on. Working, it prints all the time; idle
 	// at its prompt, nothing.
 	switchStill = 2 * time.Second
-	// switchNoise is how long to wait for that. A status line with a clock never
-	// stops.
-	switchNoise = 2 * time.Minute
+	// switchNoise is when Kaze says that only the tab's output still holds a switch
+	// back. A status line with a clock never stops, and looks the same as work.
+	switchNoise = 3 * time.Minute
 	// switchAgain is when a Claude still in front is told to quit once more: an open
 	// menu takes the first keys to close itself.
 	switchAgain = 1500 * time.Millisecond
@@ -85,12 +85,14 @@ type accountSwitch struct {
 	closing  bool // Claude was told to quit; before that the switch waits for it to be idle
 	due      time.Time
 	again    time.Time // when to tell it once more; zero after that
-	prompts  uint64    // shellSeq when Claude was told to quit
-	shellAt  time.Time // when the shell was first seen in front again
+	prompts  uint64    // shellSeq when the owner asked, then when Claude was told to quit
+	shellAt  time.Time // since when the shell is in front again
+	cantAt   time.Time // since when the tab is not one that changes account
 	line     string    // typed once the shell is back
 	target   *controlSession
 	since    time.Time // when the owner asked for it
 	noisy    time.Time // since when only the tab's output holds it back
+	told     bool      // the owner knows that it keeps printing
 	out      uint64    // the tab's output count, and when it last moved
 	outAt    time.Time
 	watched  bool // out and outAt are set
@@ -132,7 +134,7 @@ func (win *window) canSwitchHere(t *tabs.Tab) string {
 	switch front := win.frontOf(t); {
 	case win.accts.reopening[t.ID] != nil:
 		return "Claude is still opening in this tab." + only
-	case front == frontShell && win.runsHere(t):
+	case front == frontShell && t.Session.Running():
 		return "A command in this tab may be waiting for an answer." + only
 	case front == frontShell:
 		return ""
@@ -148,13 +150,6 @@ func (win *window) canSwitchHere(t *tabs.Tab) string {
 		return "Kaze does not know this Claude's chat: its hooks are off or it has just started." + only
 	}
 	return "Another program runs in this tab." + only
-}
-
-// runsHere says whether the shell in front of t still runs something, such as a
-// sourced script that asks a question.
-func (win *window) runsHere(t *tabs.Tab) bool {
-	target, err := win.control.session(workerID(t.ID))
-	return err == nil && target.runs()
 }
 
 // pickAccount makes id the account of new tabs, and of the tab in front where
@@ -205,7 +200,7 @@ func (win *window) pickAccount(id string) {
 		if win.accts.switches == nil {
 			win.accts.switches = map[tabs.TabID]*accountSwitch{}
 		}
-		win.accts.switches[t.ID] = &accountSwitch{from: from, to: id, since: win.wsNow()}
+		win.accts.switches[t.ID] = &accountSwitch{from: from, to: id, since: win.wsNow(), prompts: shellSeq(t)}
 		win.mgr.Watch(t.ID, true) // it may finish in the background
 		win.switchTick(win.wsNow())
 		if s := win.accts.switches[t.ID]; s != nil && !s.closing {
@@ -253,20 +248,23 @@ func (win *window) draftIn(t *tabs.Tab) bool {
 // get a message. at is when to look again if only time has to pass.
 func (win *window) claudeBusy(t *tabs.Tab, sw *accountSwitch, target *controlSession, now time.Time) (busy bool, at time.Time) {
 	a := win.agentOf(t.ID)
-	printed := sw.printed(t.Session, now)
+	quiet := sw.printed(t.Session, now).Add(switchStill)
 	noisy := sw.noisy
 	sw.noisy = time.Time{}
 	if win.alerts.markOf(t.ID) == markNeeds || target.owner.busy() || target.owner.asks() {
 		return true, at
 	}
-	if a.running || win.subs.Active(int(t.ID)) > 0 {
-		quiet := printed
-		if quiet.Before(sw.since) {
-			quiet = sw.since
+	switch running := a.running || win.subs.Active(int(t.ID)) > 0; {
+	case running && sw.outAt.Before(sw.since):
+		quiet = sw.since.Add(switchQuiet)
+	case running || sw.told: // what printed for minutes may be work with short pauses
+		quiet = sw.outAt.Add(switchQuiet)
+	}
+	if now.Before(quiet) {
+		if sw.noisy = noisy; noisy.IsZero() {
+			sw.noisy = now
 		}
-		if quiet = quiet.Add(switchQuiet); now.Before(quiet) {
-			return true, quiet
-		}
+		return true, quiet
 	}
 	if due := a.idled.Add(switchSettle); now.Before(due) {
 		return true, due
@@ -275,12 +273,6 @@ func (win *window) claudeBusy(t *tabs.Tab, sw *accountSwitch, target *controlSes
 		if due := time.Unix(0, p).Add(controlPendingGrace); now.Before(due) {
 			return true, due
 		}
-	}
-	if still := printed.Add(switchStill); now.Before(still) {
-		if sw.noisy = noisy; noisy.IsZero() {
-			sw.noisy = now
-		}
-		return true, still
 	}
 	return false, at
 }
@@ -349,6 +341,9 @@ func (win *window) reopenTick(id tabs.TabID, r *reopening, now time.Time) (again
 	// Claude takes a moment to start, and a shell may mark one prompt twice.
 	back := prompt && (front == frontShell || front == frontUnknown) && open >= switchStill || front == frontShell && open >= switchQuitFor
 	if exited || back {
+		if r.target != nil {
+			r.target.owner.setOpening(false)
+		}
 		win.reopened(id, r.seq)
 		return again
 	}
@@ -382,24 +377,39 @@ func (win *window) reopened(id tabs.TabID, seq uint64) {
 // quit, or at a bare prompt types the new setting at once.
 func (win *window) beginSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time) (again time.Time) {
 	target, err := win.control.session(workerID(t.ID))
-	if err != nil || target.owner.typing() {
+	if err != nil {
+		return again
+	}
+	if target.owner.typing() {
+		sw.noisy, sw.cantAt = time.Time{}, time.Time{}
 		return again // the owner's next key draws a frame
 	}
-	st := win.accts.store
+	st, front := win.accts.store, win.frontOf(t)
+	shell, back := front == frontShell, win.shellBack(t, sw, front, now)
 	if why := win.canSwitchHere(t); why != "" || !st.Has(sw.to) {
+		// Claude may just have quit: its shell has yet to get to the prompt, and what
+		// that runs is in front for a moment.
+		if sw.cantAt.IsZero() {
+			sw.cantAt = now
+		}
+		if now.Sub(sw.cantAt) < switchQuitFor {
+			return now.Add(switchPoll)
+		}
 		win.dropSwitch(t.ID, sw)
 		win.note(strings.TrimSpace("This tab stays on " + st.Name(sw.from) + ". " + why))
 		return again
 	}
-	shell := win.frontOf(t) == frontShell
+	sw.cantAt = time.Time{}
+	if shell && sw.watched && !back {
+		return now.Add(switchPoll) // it waited for a Claude that has quit
+	}
 	if !shell {
 		busy, at := win.claudeBusy(t, sw, target, now)
-		if busy && !sw.noisy.IsZero() && now.Sub(sw.noisy) >= switchNoise {
-			win.dropSwitch(t.ID, sw)
-			win.note("This tab stays on " + st.Name(sw.from) + ". It keeps printing, so Kaze can't tell if Claude is done. Close Claude, then switch again.")
-			return again
-		}
 		if busy {
+			if !sw.told && !sw.noisy.IsZero() && now.Sub(sw.noisy) >= switchNoise {
+				sw.told = true
+				win.note("This tab keeps printing, so Kaze still waits to change it to " + st.Name(sw.to) + ". If Claude is done, close it: the tab then changes, and claude --resume opens the chat.")
+			}
 			return at
 		}
 	}
@@ -446,17 +456,26 @@ func (win *window) quitClaude(t *tabs.Tab, sw *accountSwitch) bool {
 	return err == nil
 }
 
+// shellBack says whether the shell is at its prompt again after Claude. Not every
+// shell marks every prompt; in front for a while is good enough for those.
+func (win *window) shellBack(t *tabs.Tab, sw *accountSwitch, front tabFront, now time.Time) bool {
+	prompt := shellSeq(t) > sw.prompts
+	if front != frontShell {
+		sw.shellAt = time.Time{}
+		return front == frontUnknown && prompt
+	}
+	if sw.shellAt.IsZero() {
+		sw.shellAt = now
+	}
+	return prompt || now.Sub(sw.shellAt) >= switchSettle && !t.Session.Running()
+}
+
 // finishSwitch waits until Claude has quit and the shell is at its prompt, then
 // types the line that reopens the chat. It never types over anything else.
 func (win *window) finishSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time) (again time.Time) {
-	front, prompt := win.frontOf(t), shellSeq(t) > sw.prompts
-	if front == frontShell && sw.shellAt.IsZero() {
-		sw.shellAt = now
-	}
-	// Not every shell marks every prompt; in front for a while is good enough.
-	back := front == frontShell && (prompt || now.Sub(sw.shellAt) >= switchSettle && !win.runsHere(t)) || front == frontUnknown && prompt
+	front := win.frontOf(t)
 	switch {
-	case back:
+	case win.shellBack(t, sw, front, now):
 		win.typeSwitch(t, sw, now, "Reopening this chat on "+win.accts.store.Name(sw.to)+".")
 	case !now.Before(sw.due) && front == frontClaude:
 		win.stopSwitch(t, sw, "Claude did not close, so this tab stays on "+win.accts.store.Name(sw.from)+". Close it, then switch again.")
@@ -484,6 +503,7 @@ func (win *window) typeSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time, don
 	}
 	win.accts.setShell(t.ID, sw.to)
 	if sw.closing {
+		sw.target.owner.setOpening(true)
 		if win.accts.reopening == nil {
 			win.accts.reopening = map[tabs.TabID]*reopening{}
 		}

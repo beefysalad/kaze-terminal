@@ -32,6 +32,22 @@ type acctFixture struct {
 	chat  string // the chat's file
 	// frames counts the frames the tabs asked for.
 	frames atomic.Int64
+	// foreign says that a program in front, such as ssh, prints the prompt marks.
+	foreign atomic.Bool
+}
+
+// shellPTY is a pty that can tell whether its own shell is in front.
+type shellPTY struct {
+	ptyx.Session
+	foreign *atomic.Bool
+}
+
+func (p shellPTY) RootPID() int { return 1 << 30 }
+func (p shellPTY) Foreground() int {
+	if p.foreign.Load() {
+		return 1<<30 + 1
+	}
+	return 1 << 30
 }
 
 func accountsWindow(t *testing.T) *acctFixture {
@@ -60,7 +76,8 @@ func accountsWindow(t *testing.T) *acctFixture {
 	win.mgr.CloseAll()
 	win.mgr = tabs.NewManagerWithArgv(func(_, env []string, dir string) (ptyx.Session, error) {
 		f.envs = append(f.envs, env)
-		return st.start(env, dir)
+		p, err := st.start(env, dir)
+		return shellPTY{p, &f.foreign}, err
 	}, 80, 24, func() { f.frames.Add(1) })
 	win.mgr.SetEnv(win.accountEnv)
 	win.liveMgr.Store(win.mgr)

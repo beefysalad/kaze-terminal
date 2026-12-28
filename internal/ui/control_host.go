@@ -29,38 +29,15 @@ type controlSession struct {
 	send        sync.Mutex   // keep control sequences and paste/Enter pairs together
 	lastKey     atomic.Int64 // last owner key press, retained across publications
 	noteSending atomic.Bool
-	pending     atomic.Int64  // unix nanos of the last send still awaiting its prompt hook; 0 when none
-	switching   atomic.Bool   // Kaze closes Claude here and reopens it on another account, until that one reports in
-	entered     atomic.Uint64 // the shell's prompt marks when Enter was last pressed here
-	owner       ownerInput    // the owner's unsent text, and sends waiting for it
+	pending     atomic.Int64 // unix nanos of the last send still awaiting its prompt hook; 0 when none
+	switching   atomic.Bool  // Kaze closes Claude here and reopens it on another account, until that one reports in
+	owner       ownerInput   // the owner's unsent text, and sends waiting for it
 }
 type controlSnapshot struct {
 	ownerKeys map[string]string // private immutable authentication data; never serialized
 	tabs      []ctl.TabInfo
 	sessions  map[string]*controlSession
 	agentAt   map[string]uint64 // shellSeq when the agent in a tab was last seen, by a hook or its process
-}
-
-// enters returns what to call once p went in: it notes when p was an Enter.
-func (c *controlSession) enters(p []byte) (sent func()) {
-	if string(p) != "\r" {
-		return func() {}
-	}
-	n := promptMarks(c.session) // before the write: its answer may be a prompt
-	return func() { c.entered.Store(n) }
-}
-
-// runs says whether what the last Enter started still runs. Only a shell that
-// marks its prompts tells; for any other this is false.
-func (c *controlSession) runs() bool {
-	n := promptMarks(c.session)
-	return n > 0 && n == c.entered.Load()
-}
-
-func promptMarks(s *term.Session) uint64 {
-	s.Lock()
-	defer s.Unlock()
-	return s.Applier().PromptSeq()
 }
 
 // controlHost keeps socket access on immutable snapshots and synchronized sessions.
@@ -475,11 +452,9 @@ func (h *controlHost) submitChecked(id string, target *controlSession, data []by
 			if err := check(); err != nil {
 				return err
 			}
-			sent := target.enters(data)
 			if result := target.session.Submit(data); result != term.Accepted {
 				return fmt.Errorf("input to %s: %s", id, result)
 			}
-			sent()
 			return nil
 		}
 	}

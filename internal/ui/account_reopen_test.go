@@ -2,6 +2,7 @@ package ui
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -186,5 +187,38 @@ func TestTheChatStaysRestorableDuringASwitch(t *testing.T) {
 	f.restore.Flush()
 	if got, _ := sessionstate.Load(f.restorePath); len(got.Entries) != 1 || got.Entries[0].Session != "" {
 		t.Fatalf("a chat the owner left is still saved: %+v", got)
+	}
+}
+
+// Claude's question about the account takes a number key, without Enter. That is no
+// unsent text; what the owner types into the prompt box is.
+func TestAnsweringTheAccountQuestionLeavesNoDraft(t *testing.T) {
+	for typed, draft := range map[string]bool{"1": false, "\x1b[A2": false, "1fix it": true, "2 bugs": true, "hello": true} {
+		for _, late := range []bool{false, true} { // answered after Kaze stopped waiting
+			f := accountsWindow(t)
+			tb, _ := f.reopen()
+			if late {
+				f.tick(switchReopenFor)
+			}
+			if rest, ok := strings.CutPrefix(typed, "\x1b[A"); ok {
+				f.writeInput(tb, []byte("\x1b[A"))
+				f.writeInput(tb, []byte(rest))
+			} else {
+				for _, r := range typed {
+					f.writeInput(tb, []byte(string(r)))
+				}
+			}
+			f.hook(tb, notify.KindSession, f.accts.store.Dir(f.work))
+			if f.draftIn(tb) != draft {
+				t.Errorf("late %v: %q counts as unsent text: %v", late, typed, !draft)
+			}
+		}
+	}
+	f := accountsWindow(t) // the question is over: a number is text again
+	tb, _ := f.reopen()
+	f.hook(tb, notify.KindSession, f.accts.store.Dir(f.work))
+	f.writeInput(tb, []byte("1"))
+	if !f.draftIn(tb) {
+		t.Error("lost track of text in the prompt box")
 	}
 }
