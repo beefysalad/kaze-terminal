@@ -33,6 +33,9 @@ const (
 	// switchNoise is how long to wait for that. A status line with a clock never
 	// stops.
 	switchNoise = 2 * time.Minute
+	// switchAgain is when a Claude still in front is told to quit once more: an open
+	// menu takes the first keys to close itself.
+	switchAgain = 1500 * time.Millisecond
 	// switchPoll is how often a closing tab is looked at. A shell that marks no
 	// prompt gives no other sign.
 	switchPoll = 100 * time.Millisecond
@@ -78,6 +81,7 @@ type accountSwitch struct {
 	from, to string
 	closing  bool // Claude was told to quit; before that the switch waits for it to be idle
 	due      time.Time
+	again    time.Time // when to tell it once more; zero after that
 	prompts  uint64    // shellSeq when Claude was told to quit
 	shellAt  time.Time // when the shell was first seen in front again
 	line     string    // typed once the shell is back
@@ -340,19 +344,25 @@ func (win *window) beginSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time) (a
 		win.typeSwitch(t, sw, "New Claude chats in this tab use "+st.Name(sw.to)+".")
 		return again
 	}
-	s := t.Session
-	sw.closing, sw.due, sw.prompts = true, now.Add(switchQuitFor), shellSeq(t)
+	sw.closing, sw.due, sw.again, sw.prompts = true, now.Add(switchQuitFor), now.Add(switchAgain), shellSeq(t)
 	if win.restore != nil { // quitting Kaze meanwhile must not lose the chat
 		win.restore.Pending(int(t.ID), sessionstate.Entry{Agent: "claude", Session: a.session, Transcript: a.transcript, Cwd: a.cwd}, sw.prompts)
 	}
-	// Twice: the first Ctrl+C at an empty prompt asks for the second.
-	err = submitControlKeys([]string{"ctrl+c", "ctrl+c"}, modes(s), func(b []byte) term.SubmitResult { return s.Submit(b) })
-	if err != nil {
-		win.stopSwitch(t, sw, "Could not close Claude: "+err.Error())
+	if !win.quitClaude(t, sw) {
 		return again
 	}
 	win.redraw()
 	return now.Add(switchPoll)
+}
+
+// quitClaude presses Ctrl+C twice: the first at an empty prompt asks for the second.
+func (win *window) quitClaude(t *tabs.Tab, sw *accountSwitch) bool {
+	s := t.Session
+	err := submitControlKeys([]string{"ctrl+c", "ctrl+c"}, modes(s), func(b []byte) term.SubmitResult { return s.Submit(b) })
+	if err != nil {
+		win.stopSwitch(t, sw, "Could not close Claude: "+err.Error())
+	}
+	return err == nil
 }
 
 // finishSwitch waits until Claude has quit and the shell is at its prompt, then
@@ -371,6 +381,11 @@ func (win *window) finishSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time) (
 		win.stopSwitch(t, sw, "Claude did not close, so this tab stays on "+win.accts.store.Name(sw.from)+". Close it, then switch again.")
 	case !now.Before(sw.due):
 		win.stopSwitch(t, sw, "The shell did not come back in time, so the chat was not reopened. It is saved: run claude --resume.")
+	case front == frontClaude && !sw.again.IsZero() && !now.Before(sw.again):
+		sw.again = time.Time{}
+		if win.quitClaude(t, sw) {
+			return now.Add(switchPoll)
+		}
 	default:
 		return now.Add(switchPoll)
 	}
