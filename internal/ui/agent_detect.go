@@ -64,7 +64,7 @@ func (win *window) detectAgents(now time.Time) (wake time.Time) {
 		if pg := win.probe.fg(t); pg != d.pg || !seen {
 			was := d.agent
 			d.pg, d.agent = pg, win.probe.name(pg)
-			if seen && was != "" && d.agent == "" && pg != 0 {
+			if seen && was != "" && d.agent == "" && pg != 0 && !win.switchHolds(t.ID) {
 				win.restoreAgentQuit(t.ID) // the shell is back: nothing left to resume
 			}
 		}

@@ -105,6 +105,9 @@ func (win *window) noteAgent(m notify.Msg, id tabs.TabID, seq uint64) {
 	win.agents[id] = a
 	if !compaction {
 		win.control.ownerHook(id, m.Kind)
+		if m.Kind == notify.KindSession || m.Kind == notify.KindPrompt {
+			win.reopened(id, seq)
+		}
 	}
 	win.publishControl()
 	if m.Kind == notify.KindPrompt {

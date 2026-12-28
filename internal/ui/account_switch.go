@@ -36,6 +36,9 @@ const (
 	// switchAgain is when a Claude still in front is told to quit once more: an open
 	// menu takes the first keys to close itself.
 	switchAgain = 1500 * time.Millisecond
+	// switchReopenFor is how long messages from other tabs stay out of a reopened
+	// Claude that has not reported in: it may be asking the owner about the account.
+	switchReopenFor = 5 * time.Minute
 	// switchPoll is how often a closing tab is looked at. A shell that marks no
 	// prompt gives no other sign.
 	switchPoll = 100 * time.Millisecond
@@ -43,7 +46,7 @@ const (
 
 // errSwitching holds a message from another tab back while Claude is closed and
 // reopened: its text must not land in the shell.
-var errSwitching = &ctl.Error{Code: ctl.CodeBusy, Message: "that tab is changing its Claude account; try again shortly"}
+var errSwitching = &ctl.Error{Code: ctl.CodeBusy, Message: "that tab is changing its Claude account, and its owner may have to answer Claude there first; try again later"}
 
 // tabFront is what is in front of a tab's pty.
 type tabFront int
@@ -93,6 +96,13 @@ type accountSwitch struct {
 	watched  bool // out and outAt are set
 }
 
+// reopening is a tab whose chat Kaze has just reopened, until that Claude reports in.
+type reopening struct {
+	target *controlSession
+	typed  time.Time
+	seq    uint64 // shellSeq then
+}
+
 // printed is when s last printed, as far as the switch saw.
 func (sw *accountSwitch) printed(s *term.Session, now time.Time) time.Time {
 	switch out := s.OutputSeq(); {
@@ -120,6 +130,8 @@ func (win *window) canSwitchHere(t *tabs.Tab) string {
 	}
 	a := win.agentOf(t.ID)
 	switch front := win.frontOf(t); {
+	case win.accts.reopening[t.ID] != nil:
+		return "Claude is still opening in this tab." + only
 	case front == frontShell:
 		return ""
 	case a.agentName() == "claude" && front != frontOther:
@@ -285,16 +297,76 @@ func (win *window) switchTick(now time.Time) (wake time.Time, ok bool) {
 			wake, ok = at, true
 		}
 	}
+	for id, r := range win.accts.reopening {
+		if at := win.reopenTick(id, r, now); !at.IsZero() && (!ok || at.Before(wake)) {
+			wake, ok = at, true
+		}
+	}
 	return wake, ok
 }
 
 func (win *window) dropSwitch(id tabs.TabID, sw *accountSwitch) {
-	if sw.target != nil {
-		sw.target.switching.Store(false)
-	}
-	win.mgr.Watch(id, false)
 	delete(win.accts.switches, id)
+	win.freeTab(id, sw.target)
+}
+
+// freeTab lets messages from other tabs into id again.
+func (win *window) freeTab(id tabs.TabID, target *controlSession) {
+	win.mgr.Watch(id, false)
+	if target != nil {
+		target.switching.Store(false)
+		win.publishControl() // delivers what waited
+	}
 	win.redraw()
+}
+
+// switchHolds says whether Kaze itself is closing or reopening the Claude in id:
+// the shell in front meanwhile does not mean that the owner left the chat.
+func (win *window) switchHolds(id tabs.TabID) bool {
+	sw := win.accts.switches[id]
+	return sw != nil && sw.closing || win.accts.reopening[id] != nil
+}
+
+// reopenTick ends the wait for the Claude that Kaze reopened in id when it did not
+// start or never reports in. It returns when to look again.
+func (win *window) reopenTick(id tabs.TabID, r *reopening, now time.Time) (again time.Time) {
+	t := win.mgr.Lookup(id)
+	if t == nil {
+		win.reopened(id, r.seq)
+		return again
+	}
+	exited, _ := t.Session.Exited()
+	front, prompt, open := win.frontOf(t), shellSeq(t) > r.seq, now.Sub(r.typed)
+	// Claude takes a moment to start, and a shell may mark one prompt twice.
+	back := prompt && (front == frontShell || front == frontUnknown) && open >= switchStill || front == frontShell && open >= switchQuitFor
+	if exited || back {
+		win.reopened(id, r.seq)
+		return again
+	}
+	if open >= switchReopenFor {
+		win.reopened(id, shellSeq(t))
+		return again
+	}
+	for _, d := range []time.Duration{switchStill, switchQuitFor, switchReopenFor} {
+		if open < d {
+			return r.typed.Add(d)
+		}
+	}
+	return again
+}
+
+// reopened ends that wait. A chat that no hook has named again stays restorable
+// until the shell has prompted since seq.
+func (win *window) reopened(id tabs.TabID, seq uint64) {
+	r := win.accts.reopening[id]
+	if r == nil {
+		return
+	}
+	delete(win.accts.reopening, id)
+	if win.restore != nil {
+		win.restore.Launched(int(id), seq)
+	}
+	win.freeTab(id, r.target)
 }
 
 // beginSwitch acts once Claude is idle and nothing is typed: it tells Claude to
@@ -341,7 +413,7 @@ func (win *window) beginSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time) (a
 	}
 	if shell {
 		sw.line = line
-		win.typeSwitch(t, sw, "New Claude chats in this tab use "+st.Name(sw.to)+".")
+		win.typeSwitch(t, sw, now, "New Claude chats in this tab use "+st.Name(sw.to)+".")
 		return again
 	}
 	sw.closing, sw.due, sw.again, sw.prompts = true, now.Add(switchQuitFor), now.Add(switchAgain), shellSeq(t)
@@ -376,7 +448,7 @@ func (win *window) finishSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time) (
 	back := front == frontShell && (prompt || now.Sub(sw.shellAt) >= switchSettle) || front == frontUnknown && prompt
 	switch {
 	case back:
-		win.typeSwitch(t, sw, "Reopening this chat on "+win.accts.store.Name(sw.to)+".")
+		win.typeSwitch(t, sw, now, "Reopening this chat on "+win.accts.store.Name(sw.to)+".")
 	case !now.Before(sw.due) && front == frontClaude:
 		win.stopSwitch(t, sw, "Claude did not close, so this tab stays on "+win.accts.store.Name(sw.from)+". Close it, then switch again.")
 	case !now.Before(sw.due):
@@ -392,17 +464,25 @@ func (win *window) finishSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time) (
 	return again
 }
 
-func (win *window) typeSwitch(t *tabs.Tab, sw *accountSwitch, done string) {
+// typeSwitch types the switch's line. Reopening a chat, it leaves the tab closed to
+// messages from other tabs until that Claude reports in.
+func (win *window) typeSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time, done string) {
 	win.readyAccount(sw.to)
-	if win.restore != nil && sw.closing {
-		win.restore.Launched(int(t.ID), shellSeq(t))
-	}
+	seq := shellSeq(t)
 	if t.Session.Submit([]byte(sw.line+"\r")) != term.Accepted {
 		win.stopSwitch(t, sw, "Could not type into this tab, so its account did not change.")
 		return
 	}
 	win.accts.setShell(t.ID, sw.to)
-	win.dropSwitch(t.ID, sw)
+	if sw.closing {
+		if win.accts.reopening == nil {
+			win.accts.reopening = map[tabs.TabID]*reopening{}
+		}
+		win.accts.reopening[t.ID] = &reopening{target: sw.target, typed: now, seq: seq}
+		delete(win.accts.switches, t.ID)
+	} else {
+		win.dropSwitch(t.ID, sw)
+	}
 	win.captureRestore()
 	win.publishControl()
 	win.note(done)
