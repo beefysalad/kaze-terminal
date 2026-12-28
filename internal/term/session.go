@@ -69,6 +69,7 @@ type Session struct {
 	inSeq, outSeq atomic.Uint64
 	resizeSeq     atomic.Uint64
 	outSig        chan struct{}
+	marks         promptMarks
 }
 
 // NewSession starts the reader, writer and notifier goroutines for p. onChange is called
@@ -199,7 +200,15 @@ func (s *Session) Submit(p []byte) SubmitResult {
 	if len(p) == 0 {
 		return Accepted
 	}
+	var marks uint64
+	enters := endsLine(p)
+	if enters {
+		marks = s.app.PromptSeq() // before the write: its answer may be a prompt
+	}
 	if s.enqueue(p) {
+		if enters {
+			s.marks.entered.Store(marks)
+		}
 		s.inSeq.Add(1)
 		return Accepted
 	}
@@ -301,12 +310,14 @@ func (s *Session) Close() {
 func (s *Session) readLoop(readDone chan struct{}) {
 	defer close(readDone)
 	buf := make([]byte, readBufSize)
+	var marks uint64
 	for {
 		n, err := s.pty.Read(buf)
 		if n > 0 {
 			s.mu.Lock()
 			s.parser.Feed(buf[:n])
 			s.mu.Unlock()
+			marks = s.sawOutput(marks)
 			s.outSeq.Add(1)
 			select {
 			case s.outSig <- struct{}{}:
