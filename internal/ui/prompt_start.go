@@ -80,16 +80,21 @@ func (win *window) startPrompt(prompt string, shift bool) {
 	win.dropSideEdit()
 	win.hideSettings()
 	win.selectSession(t.ID)
-	l := &wsMember{tab: t.ID, title: p, run: workspaces.TabRun{Line: "claude " + q, Started: win.wsNow()}}
+	win.launchLine(t, p, "claude "+q)
+	win.palette.recent.add(p)
+	win.note("Opened a new session for " + p + ".")
+	win.wantFocus = true
+}
+
+// launchLine types line into the new tab t once its shell is ready.
+func (win *window) launchLine(t *tabs.Tab, title, line string) {
+	l := &wsMember{tab: t.ID, title: title, run: workspaces.TabRun{Line: line, Started: win.wsNow()}}
 	l.run.Event(workspaces.StartedEvent{})
 	if win.launches == nil {
 		win.launches = map[tabs.TabID]*wsMember{}
 	}
 	win.launches[t.ID] = l
 	win.mgr.Watch(t.ID, true) // so its first prompt wakes the window
-	win.palette.recent.add(p)
-	win.note("Opened a new session for " + p + ".")
-	win.wantFocus = true
 }
 
 // typeInto writes text the way typed keys reach the shell; no Enter.

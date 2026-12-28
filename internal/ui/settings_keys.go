@@ -17,6 +17,13 @@ import (
 func (win *window) applyKeys(keys map[string]string) []string {
 	km, warns := buildKeymap(runtime.GOOS, keys)
 	binds, _ := resolveBindings(runtime.GOOS, keys)
+	if !win.accts.several() { // with one account its keys belong to the shell
+		for sc, a := range km {
+			if a == actSwitchAccount {
+				delete(km, sc)
+			}
+		}
+	}
 	win.km, win.binds = km, binds
 	win.opt.Config.Keys = keys
 	input.SetReserved(runtime.GOOS, km.shortcuts())

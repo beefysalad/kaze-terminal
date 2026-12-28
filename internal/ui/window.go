@@ -278,6 +278,7 @@ func Run(w *app.Window, opt Options) error {
 		startedAt: time.Now(),
 	}
 	win.initOrchestratorConfig()
+	win.initAccounts() // before the shortcuts, and before the saved sessions name one
 	win.opt.Warnings = append(win.opt.Warnings, win.applyKeys(opt.Config.Keys)...)
 	win.applyTheme(startTheme(opt.Config))
 	win.snapFocused.Store(true)
@@ -299,7 +300,6 @@ func Run(w *app.Window, opt Options) error {
 		}
 	}
 	win.prepareTour()
-	win.initAccounts() // before the saved sessions name one
 	win.initRestore()
 	if win.restoreFatal != nil {
 		return win.restoreFatal
@@ -1522,6 +1522,8 @@ func (win *window) runShortcut(gtx layout.Context, a action) {
 		win.openTour(true)
 	case actAgentsBoard:
 		win.toggleBoard()
+	case actSwitchAccount:
+		win.flipAccount()
 	case actFind:
 		win.openFind()
 	case actPaste:

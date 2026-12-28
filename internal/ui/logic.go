@@ -37,6 +37,7 @@ const (
 	actSidebarLeft
 	actSidebarRight
 	actTour
+	actSwitchAccount
 )
 
 // actionByName maps config [keys] names to actions; it must match config.KnownActions.
@@ -44,7 +45,7 @@ var actionByName = map[string]action{
 	"new_tab": actNewTab, "close_tab": actCloseTab, "next_tab": actNextTab,
 	"prev_tab": actPrevTab, "copy": actCopy, "paste": actPaste, "open_settings": actOpenSettings,
 	"toggle_sidebar": actToggleSidebar, "next_waiting": actNextWaiting, "palette": actPalette,
-	"agents_board": actAgentsBoard, "find": actFind,
+	"agents_board": actAgentsBoard, "find": actFind, "switch_account": actSwitchAccount,
 }
 
 // maxGrid matches term's per-dimension clamp, so a huge window never asks for more.
@@ -89,6 +90,7 @@ func defaultBindings(goos string) map[string]input.Shortcut {
 			"palette":        {Name: "K", Mods: key.ModCommand},
 			"agents_board":   {Name: "A", Mods: key.ModCommand | key.ModShift},
 			"find":           {Name: "F", Mods: key.ModCommand},
+			"switch_account": {Name: "U", Mods: key.ModCommand | key.ModShift},
 		}
 	}
 	return map[string]input.Shortcut{
@@ -101,6 +103,7 @@ func defaultBindings(goos string) map[string]input.Shortcut {
 		"palette":        {Name: "K", Mods: cs},
 		"agents_board":   {Name: "A", Mods: cs},
 		"find":           {Name: "F", Mods: cs},
+		"switch_account": {Name: "U", Mods: cs},
 	}
 }
 

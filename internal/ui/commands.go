@@ -24,6 +24,11 @@ func (c kazeCommand) paletteOnly() bool {
 	return !ok
 }
 
+// hasCommand hides what this Kaze has no use for: one account has nothing to switch to.
+func (win *window) hasCommand(c kazeCommand) bool {
+	return c.Act != actSwitchAccount || win.accts.several()
+}
+
 var kazeCommands = []kazeCommand{
 	{"new_tab", "New session", actNewTab},
 	{"close_tab", "Close session", actCloseTab},
@@ -38,6 +43,7 @@ var kazeCommands = []kazeCommand{
 	{"next_waiting", "Go to the next session that needs you", actNextWaiting},
 	{"find", "Find in the terminal", actFind},
 	{"agents_board", "Show agents", actAgentsBoard},
+	{"switch_account", "Switch Claude account", actSwitchAccount},
 	{"show_tour", "Show the tour", actTour},
 	{"palette", "Open the palette", actPalette},
 }

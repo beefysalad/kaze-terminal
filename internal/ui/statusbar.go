@@ -24,6 +24,7 @@ const (
 	grpBattery // last, so the groups above keep their numbers
 	grpModel
 	grpWorkers
+	grpAccount
 )
 
 // statusDims are the status bar's sizes in px.
@@ -45,6 +46,7 @@ type statusLayout struct {
 	}
 	FolderText, BranchText, NoticeText string
 	ModelText                          string
+	AccountText                        string
 	UsageKeys                          []string // the usage entries shown, in order
 	Tight                              bool     // padding reduced (step 7)
 }
@@ -75,6 +77,9 @@ func serversCount(ds []serverDot) string {
 	return strconv.Itoa(up) + "/" + strconv.Itoa(len(ds))
 }
 
+// accountShortRunes is how much of a long account name a narrow bar keeps.
+const accountShortRunes = 10
+
 // statusFit is one compaction state of the layout.
 type statusFit struct {
 	noBattery                                          bool // the first step
@@ -85,6 +90,7 @@ type statusFit struct {
 	noServers, noBranch, noUpdate, noAgents            bool
 	usageDrop                                          int  // usage entries dropped from the end (ctx, wk, 5h)
 	modelShort, noModel                                bool // the model is the first thing to give way
+	accountShort, noAccount                            bool
 }
 
 // layoutStatusBar fits the model into width px, taking the spec's steps in
@@ -96,6 +102,7 @@ func layoutStatusBar(m statusModel, width int, measure func(s string, mono bool)
 		func() { f.noModel = true },
 		func() { f.noBattery = true }, // the battery goes first (issue #111)
 		func() { f.noTabs = true },
+		func() { f.accountShort = true },
 		func() { f.resourceLabel = true },
 		func() { f.resourceMeter = true },
 		func() { f.serversLabel = true },
@@ -112,6 +119,7 @@ func layoutStatusBar(m statusModel, width int, measure func(s string, mono bool)
 		func() { f.usageDrop = 1 },
 		func() { f.usageDrop = 2 },
 		func() { f.usageDrop = 3 },
+		func() { f.noAccount = true },
 		func() { f.noUpdate = true },
 		func() { f.noAgents = true },
 	}
@@ -226,6 +234,13 @@ func statusPlace(m statusModel, width int, measure func(s string, mono bool) int
 			w += d.Meter + tie
 		}
 		right = append(right, item{grpMem, 2*ip + w})
+	}
+	if m.Account != "" && !f.noAccount {
+		p.AccountText = m.Account
+		if r := []rune(m.Account); f.accountShort && len(r) > accountShortRunes {
+			p.AccountText = strings.TrimSpace(string(r[:accountShortRunes])) + "…"
+		}
+		right = append(right, item{grpAccount, 2*ip + d.Icon + gap + measure(p.AccountText, false)})
 	}
 	if m.Model != "" && !f.noModel {
 		p.ModelText = m.Model

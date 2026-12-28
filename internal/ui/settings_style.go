@@ -215,6 +215,9 @@ func (c *chrome) icon(gtx layout.Context, name string, r image.Rectangle, col co
 		line(12, 7.6, 12, 8.4)
 	case "check":
 		line(5, 12, 10, 17, 19, 7)
+	case "user":
+		circle(12, 8, 4, 2*math.Pi, 0)
+		circle(12, 21, 8, math.Pi, math.Pi)
 	case "alert":
 		circle(12, 12, 9, 2*math.Pi, 0)
 		line(12, 8, 12, 12.5)

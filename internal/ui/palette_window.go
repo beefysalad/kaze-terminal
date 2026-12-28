@@ -179,7 +179,7 @@ func (win *window) palInput() palInput {
 // palActionIcons are the action tiles' icons (Ruling 9); others get none.
 var palActionIcons = map[string]string{
 	"new_tab": "plus", "open_settings": "cog",
-	"toggle_sidebar": "panel", "sidebar_left": "panel", "sidebar_right": "panelRight", "find": "search", "agents_board": "agents",
+	"toggle_sidebar": "panel", "sidebar_left": "panel", "sidebar_right": "panelRight", "find": "search", "agents_board": "agents", "switch_account": "user",
 }
 
 // palActions are the Kaze actions the palette can run, with their shortcuts
@@ -189,6 +189,9 @@ func (win *window) palActions() []palAction {
 	for _, c := range kazeCommands {
 		if c.Act == actPalette {
 			continue // it is open already
+		}
+		if !win.hasCommand(c) {
+			continue
 		}
 		a := palAction{Name: c.Label, Config: c.Config, Act: c.Act, Icon: palActionIcons[c.Config]}
 		if sc, ok := win.binds[c.Config]; ok {

@@ -27,6 +27,7 @@ type codexDialog struct {
 
 func (win *window) loadAgents() {
 	win.loadClaude()
+	win.loadAccounts()
 	win.loadCodex()
 	win.loadPeerDocs()
 	win.loadTemplates()
@@ -139,6 +140,9 @@ func (win *window) codexRows() []settingRow {
 	return rows
 }
 func agentsAct(win *window, id string, arg int) {
+	if win.accountsAct(id, arg) {
+		return
+	}
 	switch id {
 	case "claude_worker_docs_update", "claude_worker_docs_reset":
 		win.claudeDocs.workers.set(true)
@@ -190,6 +194,9 @@ func agentsAct(win *window, id string, arg int) {
 	claudeAct(win, id, arg)
 }
 func agentsDialogBox(win *window) *dialogBox {
+	if d := win.accountsDialog(); d != nil {
+		return d
+	}
 	if d := win.codex.dialog; d != nil {
 		return &dialogBox{title: d.title, lines: d.summary, code: d.diff, buttons: []ctrl{{kind: ctlButton, id: "dialog_cancel", text: "Cancel"}, {kind: ctlButton, id: "dialog_write", text: "Write", strong: true}}}
 	}
@@ -248,6 +255,7 @@ func agentsRows(win *window) []settingRow {
 	rows := sharedAgentRows(win)
 	rows = append(rows, settingRow{heading: "Workers"}, win.orchestratorSettingRow())
 	rows = append(rows, win.templateRows()...)
+	rows = append(rows, win.accountRows()...)
 	rows = append(rows, settingRow{heading: "Claude Code setup"})
 	rows = append(rows, win.claudeDocs.row("claude_peer_docs", tildeHome(win.claudeDocs.path, win.home)))
 	rows = append(rows, win.claudeDocs.workers.row("claude_worker_docs", tildeHome(win.claudeDocs.path, win.home)))
