@@ -15,15 +15,12 @@ import (
 // together from [keys] text, and drops cached key labels. Start-up and every
 // save go through it, so a save gives what a restart would. Returns the warnings.
 func (win *window) applyKeys(keys map[string]string) []string {
-	km, warns := buildKeymap(runtime.GOOS, keys)
-	binds, _ := resolveBindings(runtime.GOOS, keys)
-	if !win.accts.several() { // with one account its keys belong to the shell
-		for sc, a := range km {
-			if a == actSwitchAccount {
-				delete(km, sc)
-			}
-		}
+	var off []string
+	if !win.accts.several() { // with one account its keys belong to the shell or to another action
+		off = []string{switchAccountKey}
 	}
+	km, warns := buildKeymap(runtime.GOOS, keys, off...)
+	binds, _ := resolveBindings(runtime.GOOS, keys, off...)
 	win.km, win.binds = km, binds
 	win.opt.Config.Keys = keys
 	input.SetReserved(runtime.GOOS, km.shortcuts())

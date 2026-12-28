@@ -828,7 +828,9 @@ func TestResetAllRemovesOnlyKnownLines(t *testing.T) {
 	if got := fileText(t, path); got != want {
 		t.Fatalf("file %q, want %q", got, want)
 	}
-	if !maps.Equal(win.binds, defaultBindings(runtime.GOOS)) {
+	def := defaultBindings(runtime.GOOS)
+	delete(def, "switch_account") // this window has one account
+	if !maps.Equal(win.binds, def) {
 		t.Fatalf("binds %v", win.binds)
 	}
 	if win.dialogShown() {
