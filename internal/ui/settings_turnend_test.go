@@ -12,7 +12,7 @@ func TestTurnEndHooksAreOfferedNotMissing(t *testing.T) {
 	f := newClaudeFixture(t, "", false)
 	before := readFile(t, f.settings)
 	win := claudeWindow(t, f, 800, 900)
-	for _, want := range []string{"Interrupt and StopFailure hooks", "Claude Code 2.1.335", "Optional"} {
+	for _, want := range []string{"Interrupt, StopFailure", "Claude Code 2.1.335", "Optional"} {
 		if !strings.Contains(strings.Join(win.set.texts, " "), want) {
 			t.Errorf("no %q in %q", want, win.set.texts)
 		}

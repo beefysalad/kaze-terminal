@@ -120,7 +120,7 @@ func (win *window) setupRows() []settingRow {
 // turnEndRow is the two optional hooks in one row. Not having them is no fault:
 // Kaze then goes by the tab's output, and an older Claude warns about them.
 func (win *window) turnEndRow(r claudesetup.Report, fix bool) settingRow {
-	row := settingRow{icon: "check", label: "Stopped replies end at once", hint: "Interrupt and StopFailure hooks · for Claude Code 2.1.335 or later", monoHint: true}
+	row := settingRow{icon: "check", label: "Stopped replies end at once", hint: "Interrupt, StopFailure · needs Claude Code 2.1.335", monoHint: true}
 	row.pill, row.tone = "Optional", "off"
 	if r.TurnEnd() != claudesetup.Missing {
 		row.pill, row.tone = entryPill(claudesetup.Entry{State: r.TurnEnd()})
