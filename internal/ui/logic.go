@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -154,8 +155,9 @@ type keymap map[input.Shortcut]action
 // buildKeymap applies config [keys] over the defaults. A bad or clashing
 // shortcut keeps the default and comes back as a warning. Names are added in
 // sorted order, so a clash left over from a hand edit always gives the same keymap.
-func buildKeymap(goos string, overrides map[string]string) (keymap, []string) {
-	b, warns := resolveBindings(goos, overrides)
+// off is as in resolveBindings.
+func buildKeymap(goos string, overrides map[string]string, off ...string) (keymap, []string) {
+	b, warns := resolveBindings(goos, overrides, off...)
 	km := keymap{}
 	for _, name := range sortedNames(b) {
 		km[b[name]] = actionByName[name]
@@ -170,15 +172,21 @@ func isNone(text string) bool { return strings.EqualFold(strings.TrimSpace(text)
 // and Settings can show each action's key, overrides included. An unbound
 // action ("none") is absent from the map. Clashes are judged after every
 // override is applied, so two overrides that swap keys resolve cleanly; each
-// overridden action that still shares its keys goes back to its default.
-func resolveBindings(goos string, overrides map[string]string) (map[string]input.Shortcut, []string) {
+// overridden action that still shares its keys goes back to its default. off
+// names actions this Kaze has no use for: they get no keys, take none and are
+// never warned about, whatever [keys] says.
+func resolveBindings(goos string, overrides map[string]string, off ...string) (map[string]input.Shortcut, []string) {
 	def := defaultBindings(goos)
 	b := defaultBindings(goos)
+	delete(b, switchAccountKey) // placed last, by placeSwitch
+	for _, name := range off {
+		delete(b, name)
+	}
 	var warns []string
 	for _, name := range sortedNames(overrides) {
 		text := overrides[name]
-		if _, ok := def[name]; !ok {
-			continue // config already warned about unknown actions
+		if _, ok := b[name]; !ok {
+			continue // off, or unknown and config already warned about it
 		}
 		if isNone(text) {
 			if name == "open_settings" {
@@ -212,7 +220,55 @@ func resolveBindings(goos string, overrides map[string]string) (map[string]input
 		warns = append(warns, fmt.Sprintf("keys.%s: %q is already %s; using the default", name, overrides[name], other))
 		b[name] = def[name] // one pass: a default that still clashes is left as is
 	}
+	if !slices.Contains(off, switchAccountKey) {
+		if w := placeSwitch(b, def[switchAccountKey], overrides[switchAccountKey]); w != "" {
+			warns = append(warns, w)
+		}
+	}
 	return b, warns
+}
+
+const switchAccountKey = "switch_account"
+
+// placeSwitch adds the account switch to b, whose other actions have their final
+// keys. The switch appears while Kaze runs, with the second account, so it never
+// takes keys another action has: it gets text (its [keys] value, "" for none
+// set), else def, else no shortcut. Only a text that could not be used is worth
+// a warning; a default that is taken is not.
+func placeSwitch(b map[string]input.Shortcut, def input.Shortcut, text string) string {
+	usedBy := func(sc input.Shortcut) string {
+		for _, name := range sortedNames(b) {
+			if b[name] == sc {
+				return name
+			}
+		}
+		return ""
+	}
+	if isNone(text) {
+		return ""
+	}
+	problem := ""
+	if text != "" {
+		sc, ok := parseShortcut(text)
+		other := usedBy(sc)
+		if ok && other == "" {
+			b[switchAccountKey] = sc
+			return ""
+		}
+		problem = fmt.Sprintf("keys.%s: cannot read shortcut %q", switchAccountKey, text)
+		if ok {
+			problem = fmt.Sprintf("keys.%s: %q is already %s", switchAccountKey, text, other)
+		}
+	}
+	end := "; it has no shortcut"
+	if usedBy(def) == "" {
+		b[switchAccountKey] = def
+		end = "; using the default"
+	}
+	if problem == "" {
+		return ""
+	}
+	return problem + end
 }
 
 // sortedNames returns m's keys in sorted order.

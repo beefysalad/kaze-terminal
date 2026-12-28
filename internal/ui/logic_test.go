@@ -465,3 +465,66 @@ func TestShortcutTextRefusesUnnameable(t *testing.T) {
 		}
 	}
 }
+
+// The account switch comes and goes with the second account, so it never takes
+// keys another action has: its own setting, then its default, then no shortcut.
+func TestSwitchAccountYields(t *testing.T) {
+	for _, goos := range []string{"windows", "darwin"} {
+		def := defaultBindings(goos)
+		text := func(name string) string {
+			s, ok := shortcutText(def[name])
+			if !ok {
+				t.Fatalf("%s: %s has no text form", goos, name)
+			}
+			return s
+		}
+		u, f := text("switch_account"), text("find")
+		alt := input.Shortcut{Name: "S", Mods: key.ModCtrl | key.ModAlt}
+		none := input.Shortcut{}
+		for _, c := range []struct {
+			what       string
+			keys       map[string]string
+			find, swit input.Shortcut
+			warn       string
+		}{
+			{"nothing set", nil, def["find"], def["switch_account"], ""},
+			{"its default is taken", map[string]string{"find": u}, def["switch_account"], none, ""},
+			{"its own keys", map[string]string{"switch_account": "ctrl+alt+s"}, def["find"], alt, ""},
+			{"its default is taken but it has its own", map[string]string{"find": u, "switch_account": "ctrl+alt+s"}, def["switch_account"], alt, ""},
+			{"swapped", map[string]string{"find": u, "switch_account": f}, def["switch_account"], def["find"], ""},
+			{"none", map[string]string{"find": u, "switch_account": "none"}, def["switch_account"], none, ""},
+			{"both set to the same", map[string]string{"find": "ctrl+alt+s", "switch_account": "ctrl+alt+s"}, alt, def["switch_account"],
+				`keys.switch_account: "ctrl+alt+s" is already find; using the default`},
+			{"set to a default", map[string]string{"switch_account": f}, def["find"], def["switch_account"],
+				`keys.switch_account: "` + f + `" is already find; using the default`},
+			{"no keys left", map[string]string{"find": u, "switch_account": u}, def["switch_account"], none,
+				`keys.switch_account: "` + u + `" is already find; it has no shortcut`},
+			{"unreadable", map[string]string{"switch_account": "ctrl+nope+s"}, def["find"], def["switch_account"],
+				`keys.switch_account: cannot read shortcut "ctrl+nope+s"; using the default`},
+			{"unreadable and no keys left", map[string]string{"find": u, "switch_account": "ctrl+nope+s"}, def["switch_account"], none,
+				`keys.switch_account: cannot read shortcut "ctrl+nope+s"; it has no shortcut`},
+		} {
+			b, warns := resolveBindings(goos, c.keys)
+			if b["find"] != c.find || b["switch_account"] != c.swit {
+				t.Errorf("%s, %s: find %v switch %v, want %v %v", goos, c.what, b["find"], b["switch_account"], c.find, c.swit)
+			}
+			if got := strings.Join(warns, "|"); got != c.warn {
+				t.Errorf("%s, %s: warns %q, want %q", goos, c.what, got, c.warn)
+			}
+			// Without the feature: no switch, no word about it, and find as it was.
+			b, warns = resolveBindings(goos, c.keys, "switch_account")
+			if _, ok := b["switch_account"]; ok || b["find"] != c.find || len(warns) != 0 {
+				t.Errorf("%s, %s, off: %v %q", goos, c.what, b, warns)
+			}
+			km, warns := buildKeymap(goos, c.keys, "switch_account")
+			for sc, a := range km {
+				if a == actSwitchAccount {
+					t.Errorf("%s, %s, off: %v switches", goos, c.what, sc)
+				}
+			}
+			if km[c.find] != actFind || len(warns) != 0 {
+				t.Errorf("%s, %s, off: find's keys run %v, warns %q", goos, c.what, km[c.find], warns)
+			}
+		}
+	}
+}
