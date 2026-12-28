@@ -62,6 +62,13 @@ const (
 	maxBackoff   = time.Second
 )
 
+// SourceCompact is Msg.Source when Claude compacted its conversation. Its
+// SessionStart hook fires for that too, often in the middle of a reply.
+const SourceCompact = "compact"
+
+// Compaction says whether m only reports that: nothing started or ended.
+func (m Msg) Compaction() bool { return m.Kind == KindSession && m.Source == SourceCompact }
+
 // ConfigDefault is Msg.ConfigDir when CLAUDE_CONFIG_DIR is unset.
 const ConfigDefault = "default"
 
@@ -89,6 +96,8 @@ type Msg struct {
 	// ConfigDir is the folder that Claude uses: ConfigDefault, or an absolute path
 	// from CLAUDE_CONFIG_DIR. Empty for Codex and for a folder that is neither.
 	ConfigDir string `json:"config_dir,omitempty"`
+	// Source is why a session hook fired, only when that is SourceCompact.
+	Source string `json:"source,omitempty"`
 	// Subagent fields: AgentID also on needs, Report only on agent-stop,
 	// TaskPrompt only on an Agent call (a tool message with no AgentID) or a
 	// Codex helper's next turn (an agent start).
@@ -358,6 +367,9 @@ func (s *Server) handle(c net.Conn) {
 		cutBytes(CleanLine(m.Transcript, MaxPath), MaxPath), cutBytes(CleanLine(m.Cwd, MaxPath), MaxPath)
 	if m.ConfigDir = CleanConfigDir(m.ConfigDir); m.Agent == "codex" {
 		m.ConfigDir = ""
+	}
+	if !m.Compaction() {
+		m.Source = ""
 	}
 	m.AgentID, m.AgentType = CleanLine(m.AgentID, MaxAgentField), CleanLine(m.AgentType, MaxAgentField)
 	m.Tool, m.Summary = CleanLine(m.Tool, MaxAgentField), CleanLine(m.Summary, maxArgsRunes)

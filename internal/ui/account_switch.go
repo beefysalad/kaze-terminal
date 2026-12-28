@@ -25,6 +25,14 @@ const (
 	// interrupted or that a usage limit ended, and a working Claude keeps its
 	// timer moving.
 	switchQuiet = 20 * time.Second
+	// switchStill is how long an idle Claude must also have printed nothing. It can
+	// go on without a new prompt: after compacting, or when a Stop hook, a goal or a
+	// finished background command sends it on. Working, it prints all the time; idle
+	// at its prompt, nothing.
+	switchStill = 2 * time.Second
+	// switchNoise is how long to wait for that. A status line with a clock never
+	// stops.
+	switchNoise = 2 * time.Minute
 	// switchPoll is how often a closing tab is looked at. A shell that marks no
 	// prompt gives no other sign.
 	switchPoll = 100 * time.Millisecond
@@ -74,16 +82,22 @@ type accountSwitch struct {
 	shellAt  time.Time // when the shell was first seen in front again
 	line     string    // typed once the shell is back
 	target   *controlSession
-	out      uint64 // the tab's output count, and when it last moved
+	since    time.Time // when the owner asked for it
+	noisy    time.Time // since when only the tab's output holds it back
+	out      uint64    // the tab's output count, and when it last moved
 	outAt    time.Time
+	watched  bool // out and outAt are set
 }
 
-// quietAt is when t will have printed nothing for switchQuiet.
-func (sw *accountSwitch) quietAt(out uint64, now time.Time) time.Time {
-	if sw.outAt.IsZero() || out != sw.out {
+// printed is when s last printed, as far as the switch saw.
+func (sw *accountSwitch) printed(s *term.Session, now time.Time) time.Time {
+	switch out := s.OutputSeq(); {
+	case !sw.watched:
+		sw.watched, sw.out, sw.outAt = true, out, s.LastOutputTime()
+	case out != sw.out:
 		sw.out, sw.outAt = out, now
 	}
-	return sw.outAt.Add(switchQuiet)
+	return sw.outAt
 }
 
 // canSwitchHere is why the tab in front is not one that changes account, or "".
@@ -164,7 +178,7 @@ func (win *window) pickAccount(id string) {
 		if win.accts.switches == nil {
 			win.accts.switches = map[tabs.TabID]*accountSwitch{}
 		}
-		win.accts.switches[t.ID] = &accountSwitch{from: from, to: id}
+		win.accts.switches[t.ID] = &accountSwitch{from: from, to: id, since: win.wsNow()}
 		win.mgr.Watch(t.ID, true) // it may finish in the background
 		win.switchTick(win.wsNow())
 		if s := win.accts.switches[t.ID]; s != nil && !s.closing {
@@ -212,12 +226,20 @@ func (win *window) draftIn(t *tabs.Tab) bool {
 // get a message. at is when to look again if only time has to pass.
 func (win *window) claudeBusy(t *tabs.Tab, sw *accountSwitch, target *controlSession, now time.Time) (busy bool, at time.Time) {
 	a := win.agentOf(t.ID)
-	quiet := sw.quietAt(t.Session.OutputSeq(), now)
+	printed := sw.printed(t.Session, now)
+	noisy := sw.noisy
+	sw.noisy = time.Time{}
 	if win.alerts.markOf(t.ID) == markNeeds || target.owner.busy() || target.owner.asks() {
 		return true, at
 	}
-	if (a.running || win.subs.Active(int(t.ID)) > 0) && now.Before(quiet) {
-		return true, quiet
+	if a.running || win.subs.Active(int(t.ID)) > 0 {
+		quiet := printed
+		if quiet.Before(sw.since) {
+			quiet = sw.since
+		}
+		if quiet = quiet.Add(switchQuiet); now.Before(quiet) {
+			return true, quiet
+		}
 	}
 	if due := a.idled.Add(switchSettle); now.Before(due) {
 		return true, due
@@ -226,6 +248,12 @@ func (win *window) claudeBusy(t *tabs.Tab, sw *accountSwitch, target *controlSes
 		if due := time.Unix(0, p).Add(controlPendingGrace); now.Before(due) {
 			return true, due
 		}
+	}
+	if still := printed.Add(switchStill); now.Before(still) {
+		if sw.noisy = noisy; noisy.IsZero() {
+			sw.noisy = now
+		}
+		return true, still
 	}
 	return false, at
 }
@@ -278,7 +306,13 @@ func (win *window) beginSwitch(t *tabs.Tab, sw *accountSwitch, now time.Time) (a
 	}
 	shell := win.frontOf(t) == frontShell
 	if !shell {
-		if busy, at := win.claudeBusy(t, sw, target, now); busy {
+		busy, at := win.claudeBusy(t, sw, target, now)
+		if busy && !sw.noisy.IsZero() && now.Sub(sw.noisy) >= switchNoise {
+			win.dropSwitch(t.ID, sw)
+			win.note("This tab stays on " + st.Name(sw.from) + ". It keeps printing, so Kaze can't tell if Claude is done. Close Claude, then switch again.")
+			return again
+		}
+		if busy {
 			return at
 		}
 	}

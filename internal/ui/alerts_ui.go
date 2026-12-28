@@ -229,7 +229,9 @@ func (win *window) deliver(q queued, now time.Time) {
 	var ran time.Duration
 	if t := win.mgr.Lookup(tabs.TabID(m.Tab)); t != nil {
 		win.noteAgent(m, t.ID, q.shell)
-		ran = win.noteTurn(t.ID, m.Kind, cmp.Or(q.at, now))
+		if !m.Compaction() { // the turn, if one runs, goes on
+			ran = win.noteTurn(t.ID, m.Kind, cmp.Or(q.at, now))
+		}
 		win.wantCount(t)
 		win.staleBranch(t) // a background row has no other reason to re-read its branch
 	}

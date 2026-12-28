@@ -139,6 +139,9 @@ func (s *systemNotifications) note(m notify.Msg, t *tabs.Tab) {
 			}
 		}
 	case notify.KindSession:
+		if m.Compaction() {
+			break // the command it runs goes on
+		}
 		meta.command = ""
 		if !meta.named {
 			meta.title = m.Agent
