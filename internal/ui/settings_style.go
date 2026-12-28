@@ -127,7 +127,7 @@ var iconNames = map[string]bool{
 	"doc": true, "appearance": true, "workspaces": true, "claude": true, "shortcuts": true, "updates": true,
 	"about": true, "check": true, "alert": true, "prompt": true, "chart": true, "download": true,
 	"panel": true, "panelRight": true, "search": true, "terminal": true, "cog": true, "agents": true, "plus": true, "folder": true, "branch": true, "chip": true, "tabs": true, "up": true,
-	"chevup": true, "chevright": true, "minus": true, "pause": true, "down": true, "close": true, "reset": true,
+	"chevup": true, "chevright": true, "minus": true, "pause": true, "down": true, "close": true, "reset": true, "user": true,
 }
 
 // toolIcon draws one of the sidebar and title bar buttons' icons (panel,

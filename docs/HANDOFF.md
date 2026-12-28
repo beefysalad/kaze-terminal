@@ -1,6 +1,22 @@
 # kaze handoff
 
-Last updated: 2026-12-24, the night fixes (PR #244): agent messages wait for unsent text, and six visual fixes; they ship in 0.53.1.
+Last updated: 2026-12-28, switching between Claude accounts (KT-9).
+
+## Claude accounts (KT-9, not released yet)
+
+One tab can move to another Claude account and keep its chat. Spec
+`docs/superpowers/specs/2026-12-26-claude-accounts-design.md`, plan
+`docs/superpowers/plans/2026-12-28-claude-accounts.md`, spike results `spike/claude-accounts/README.md`.
+
+- **How it works:** each added account has its own `CLAUDE_CONFIG_DIR` folder; the first account leaves it unset.
+  Chats and settings are links to the first account's files. `internal/accounts` owns the folders.
+- **Kaze never touches a login.** It does not read, copy or store one. `claude auth status` gives the email that
+  Settings shows, and that is not saved.
+- **No hook reports an interrupted reply or a usage limit stop**, so a tab silent for 20 seconds counts as idle
+  for a switch.
+- **Ctrl+C twice closes Claude.** If the shell prompt is not back in 10 seconds, Kaze gives up and says so.
+- **Off on Windows** (`accountsSupported`): links there need extra rights and it is untested.
+- **Not seen yet:** a real switch in a built Kaze, and Claude's own question when a chat opens on another account.
 
 ## The Cut logo (ships in 0.53)
 

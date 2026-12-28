@@ -141,11 +141,14 @@ func (win *window) accountRow(i int, a accounts.Account) settingRow {
 		if l.Email != "" {
 			r.hint = cleanText(l.Email)
 		}
-		if a.ID != accounts.Main && l.Same(p.logins[accounts.Main].Login) {
-			r.pill, r.tone = "Same login", "warn"
-			r.hint = "This is the same Claude account as " + win.accts.store.Name(accounts.Main) + ". Sign in again and choose the other one."
-			signIn.text = "Sign in again"
-			r.ctrls = append(r.ctrls, signIn)
+		for _, o := range win.accts.store.List()[:i] {
+			if l.Same(p.logins[o.ID].Login) {
+				r.pill, r.tone = "Same login", "warn"
+				r.hint = "This is the same Claude account as " + cleanText(o.Name) + ". Sign in again and choose the other one."
+				signIn.text = "Sign in again"
+				r.ctrls = append(r.ctrls, signIn)
+				break
+			}
 		}
 	}
 	if a.ID != accounts.Main && p.busy != a.ID {

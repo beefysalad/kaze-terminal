@@ -73,6 +73,14 @@ func TestAccountRowsShowTheLogins(t *testing.T) {
 		f.posted(func() bool { return len(f.accts.page.logins) == 2 })
 	}
 	load()
+	for _, r := range f.accountRows() {
+		if r.icon != "" && !iconNames[r.icon] {
+			t.Errorf("icon %q is never drawn", r.icon)
+		}
+	}
+	if !iconNames[palActionIcons["switch_account"]] {
+		t.Error("the palette's icon is never drawn")
+	}
 	if r := f.rowOf("Personal"); r.pill != "Signed in" || r.hint != "me@x" || hasCtrl(r, "account_remove") {
 		t.Errorf("%+v", r)
 	}
@@ -191,6 +199,7 @@ func TestStatusBarNamesTheAccount(t *testing.T) {
 	}
 	m := busyModel()
 	m.Account = "A rather long account name"
+	m.AccountShort = shortName(m.Account)
 	if l := statusAt(m, 1700); l.AccountText != m.Account {
 		t.Fatal(l.AccountText)
 	}

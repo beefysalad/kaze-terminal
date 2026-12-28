@@ -34,20 +34,31 @@ const (
 	accountPopRowDp = 46
 )
 
-// accountLabel is the status bar's word on t's account, "" with only one.
-func (win *window) accountLabel(t *tabs.Tab) string {
+// accountLabel is the status bar's word on t's account, and a shorter one for a
+// narrow bar; "" with only one account.
+func (win *window) accountLabel(t *tabs.Tab) (label, short string) {
 	if !win.accts.several() {
-		return ""
+		return "", ""
 	}
 	st := win.accts.store
 	if t != nil {
 		if sw := win.accts.switches[t.ID]; sw != nil && sw.closing {
-			return "Changing to " + st.Name(sw.to)
+			return "Changing to " + st.Name(sw.to), "to " + shortName(st.Name(sw.to))
 		} else if sw != nil {
-			return st.Name(sw.from) + ", then " + st.Name(sw.to)
+			return st.Name(sw.from) + ", then " + st.Name(sw.to), "then " + shortName(st.Name(sw.to))
 		}
 	}
-	return st.Name(win.shownAccount(t))
+	label = st.Name(win.shownAccount(t))
+	return label, shortName(label)
+}
+
+// shortName keeps enough of a long account name to tell it apart.
+func shortName(s string) string {
+	const n = 10 // runes
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n])) + "…"
+	}
+	return s
 }
 
 // accountUsageText is account id's plan limits in one line, for information only.

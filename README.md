@@ -161,6 +161,7 @@ and flags, and colour emoji on Linux.
 | Jump to the newest alert card, or the next session that needs you | Ctrl+Shift+J | Cmd+J |
 | Open the palette | Ctrl+Shift+K | Cmd+K |
 | Show or hide the agents board | Ctrl+Shift+A | Cmd+Shift+A |
+| Switch Claude account (with two or more accounts) | not available yet | Cmd+Shift+U |
 | Copy the selection | Ctrl+C (with a selection) or Ctrl+Shift+C | Cmd+C |
 | Paste | Ctrl+V or Ctrl+Shift+V | Cmd+V |
 | Find in the terminal or the docked tab with the keyboard | Ctrl+Shift+F | Cmd+F |
@@ -1116,7 +1117,7 @@ error makes kaze use all defaults.
 | `[colors]` | `fg`, `bg`, `cursor`, `selection`, `color0` to `color15`, as `"#rrggbb"` | the built-in Midnight palette |
 | `sidebar_side` | Which edge the sidebar sits on: `left` or `right` | `left` |
 | `sidebar_mode` | `full`, `rail` or `hidden` (the toggle saves it here); without it, an older `sidebar = true\|false` still decides | `full` |
-| `[keys]` | `new_tab`, `close_tab`, `next_tab`, `prev_tab`, `copy`, `paste`, `find`, `toggle_sidebar`, `next_waiting`, `palette`, `agents_board`, `open_settings` (old `scratch_shell` and `new_branch_session` lines are ignored with a warning) | the shortcuts above; `none` removes one |
+| `[keys]` | `new_tab`, `close_tab`, `next_tab`, `prev_tab`, `copy`, `paste`, `find`, `toggle_sidebar`, `next_waiting`, `palette`, `agents_board`, `switch_account`, `open_settings` (old `scratch_shell` and `new_branch_session` lines are ignored with a warning) | the shortcuts above; `none` removes one |
 | `font_family` | **Not supported yet.** Setting it only adds a warning; kaze always uses its bundled font. | |
 
 Shortcuts are written like `"ctrl+shift+t"`. Modifiers: `ctrl`, `shift`, `alt` (or `option`),
@@ -1345,6 +1346,37 @@ replaces any you have.
   back to the shell prompt (this needs the folder snippet above).
 - Plan usage appears only for Claude Pro and Max subscriptions, after the first reply in a session.
 - It always exits 0 and finishes within about 300ms.
+
+## Claude accounts
+
+Not on Windows yet. If you have more than one Claude account, Kaze can keep a login for each and move a
+tab from one to the other, with the same chat, when a limit runs out.
+
+**Set up:** Settings, Agents, Claude accounts. Your usual login is the first account. Type a name, press
+**Add**, then **Sign in**: Claude's own sign-in opens in a tab. Choose the other account in the browser.
+If both end up as the same Claude account, the row says so.
+
+**Switch:** click the account in the status bar and pick one, or press Cmd+Shift+U to go to the next.
+The list shows the last usage Kaze saw for each account.
+
+- **Claude is idle in this tab:** Kaze closes Claude and reopens the same chat on the other account.
+- **Claude is working:** the switch waits until it is done. Pick the tab's own account to cancel.
+- **There is an unsent message:** Kaze leaves the tab alone and tells you.
+- **A plain shell:** the next `claude` you run there uses the picked account.
+
+New tabs use the account you picked last. Other open tabs stay on theirs, so two accounts can run side by
+side. Claude may ask you to confirm the first time a chat opens on another account. Kaze never answers
+that for you.
+
+**What is shared:** chats, settings, skills, plugins and `CLAUDE.md` are the same files for every
+account. MCP servers and folder trust are copied from the first account. An MCP server that needs a
+sign-in needs one per account.
+
+**What is separate:** the login. Kaze never reads, copies or saves a login; Claude keeps each one itself.
+Added accounts live in `claude-accounts` beside `config.toml`, one folder each. **Remove** signs the
+account out and deletes its folder, not your chats. Close or switch the tabs using it first.
+
+A reopened chat starts with plain `claude --resume`, so extra flags you launched it with are not kept.
 
 ## Version
 

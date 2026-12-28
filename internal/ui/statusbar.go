@@ -77,9 +77,6 @@ func serversCount(ds []serverDot) string {
 	return strconv.Itoa(up) + "/" + strconv.Itoa(len(ds))
 }
 
-// accountShortRunes is how much of a long account name a narrow bar keeps.
-const accountShortRunes = 10
-
 // statusFit is one compaction state of the layout.
 type statusFit struct {
 	noBattery                                          bool // the first step
@@ -237,8 +234,8 @@ func statusPlace(m statusModel, width int, measure func(s string, mono bool) int
 	}
 	if m.Account != "" && !f.noAccount {
 		p.AccountText = m.Account
-		if r := []rune(m.Account); f.accountShort && len(r) > accountShortRunes {
-			p.AccountText = strings.TrimSpace(string(r[:accountShortRunes])) + "…"
+		if f.accountShort {
+			p.AccountText = m.AccountShort
 		}
 		right = append(right, item{grpAccount, 2*ip + d.Icon + gap + measure(p.AccountText, false)})
 	}
