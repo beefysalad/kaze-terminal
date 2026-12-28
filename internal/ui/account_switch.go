@@ -166,7 +166,9 @@ func (win *window) pickAccount(id string) {
 		win.note("New tabs use " + name + ".")
 		return
 	}
-	delete(win.accts.switches, t.ID)
+	if sw != nil {
+		win.dropSwitch(t.ID, sw)
+	}
 	switch {
 	case from == id && sw != nil:
 		win.note("Switch cancelled. This tab stays on " + name + ".")

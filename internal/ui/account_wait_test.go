@@ -98,3 +98,32 @@ func TestSwitchGivesUpOnATabThatNeverStopsPrinting(t *testing.T) {
 	f.wantNotice("keeps printing")
 	f.wantAccount(tb, accounts.Main)
 }
+
+// Cancelling must also stop the frames a busy background tab asks for.
+func TestCancelledSwitchStopsWatchingTheTab(t *testing.T) {
+	f := accountsWindow(t)
+	tb, p := f.claude()
+	f.hook(tb, notify.KindPrompt, accounts.DefaultDir)
+	f.pickAccount(f.work)
+	f.open() // tb is in the background now
+	drew := func() bool {
+		was := f.frames.Load()
+		f.print(tb, p, ".")
+		for end := time.Now().Add(200 * time.Millisecond); time.Now().Before(end); time.Sleep(time.Millisecond) {
+			if f.frames.Load() != was {
+				return true
+			}
+		}
+		return false
+	}
+	if !drew() {
+		t.Fatal("a waiting switch does not watch its tab")
+	}
+	f.mgr.SetActive(tb.ID)
+	f.pickAccount(accounts.Main)
+	f.wantNotice("cancelled")
+	f.open()
+	if drew() {
+		t.Fatal("still watched after the switch was cancelled")
+	}
+}
