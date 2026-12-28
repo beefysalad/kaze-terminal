@@ -11,8 +11,10 @@ import (
 // marks its prompts, and none came since the last Enter: this is not one.
 func TestSwitchTypesNothingIntoAWaitingScript(t *testing.T) {
 	for name, enter := range map[string]func(f *acctFixture){
-		"owner":       func(f *acctFixture) { f.writeInput(f.mgr.Active(), []byte("\r")) },
-		"another tab": func(f *acctFixture) { ctl.Handle(&f.control, ctl.Request{Op: "keys", Tab: "t1", Args: []string{"enter"}}) },
+		"owner": func(f *acctFixture) { f.writeInput(f.mgr.Active(), []byte("\r")) },
+		"another tab": func(f *acctFixture) {
+			ctl.Handle(&f.control, ctl.Request{Op: "keys", Tab: "t1", Args: []string{"enter"}})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := accountsWindow(t)
