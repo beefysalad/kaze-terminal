@@ -123,8 +123,13 @@ func (win *window) accountRow(i int, a accounts.Account) settingRow {
 		if strings.TrimSpace(s) == "" {
 			return // the old name stays until there is a new one
 		}
-		if err := win.accts.store.Rename(a.ID, s); err != nil {
-			win.note("Name not saved: " + err.Error())
+		failed := func(err error) { win.note("Name not saved: " + err.Error()) }
+		if err := win.accts.store.RenameSoon(a.ID, s, func(err error) {
+			if err != nil {
+				win.post(func(*window) { failed(err) })
+			}
+		}); err != nil {
+			failed(err)
 		}
 	}}}
 	l, known := p.logins[a.ID]

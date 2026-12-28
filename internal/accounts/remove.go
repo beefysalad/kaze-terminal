@@ -66,8 +66,7 @@ func (s *Store) contents(id string) (keep, drop []string, err error) {
 // is the caller's. Links are removed, never followed. What is not shared moves to a
 // folder in Kept first; kept is that folder, "" when there was nothing to move.
 func (s *Store) Delete(id string) (kept string, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	i := s.f.index(id)
 	if !ValidID(id) || i < 0 {
 		return "", errors.New("that account no longer exists")

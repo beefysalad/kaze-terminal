@@ -67,15 +67,20 @@ type Store struct {
 	Root string // holds one folder per added account
 	Home string
 
+	saving sync.Mutex // held over every write of the file; taken before mu
 	mu     sync.RWMutex
 	f      file
 	bad    error // the file could not be read, so it is not written over
 	synced map[string][2]stamp
+
+	pause time.Duration // how long after the last letter of a name it is saved
+	waits bool          // f has a name that is not saved yet
+	timer *time.Timer   // saves it
 }
 
 // New keeps its files in dir, Kaze's settings folder.
 func New(dir, home string) *Store {
-	return &Store{Path: filepath.Join(dir, "accounts.json"), Root: filepath.Join(dir, "claude-accounts"), Home: home, synced: map[string][2]stamp{}}
+	return &Store{Path: filepath.Join(dir, "accounts.json"), Root: filepath.Join(dir, "claude-accounts"), Home: home, synced: map[string][2]stamp{}, pause: 500 * time.Millisecond}
 }
 
 // ValidID says whether id can name an added account's folder.
@@ -146,7 +151,14 @@ func readBounded(path string, limit int64) ([]byte, error) {
 	return b, err
 }
 
-// change edits a copy, saves it and only then keeps it. The caller holds mu.
+// lock is for a change that saves at once. It returns the unlock.
+func (s *Store) lock() func() {
+	s.saving.Lock()
+	s.mu.Lock()
+	return func() { s.mu.Unlock(); s.saving.Unlock() }
+}
+
+// change edits a copy, saves it and only then keeps it. The caller holds lock.
 func (s *Store) change(edit func(*file)) error {
 	if s.bad != nil {
 		return fmt.Errorf("accounts.json can't be read: %w", s.bad)
@@ -154,16 +166,59 @@ func (s *Store) change(edit func(*file)) error {
 	f := s.f
 	f.Added = slices.Clone(f.Added)
 	edit(&f)
+	if err := s.write(f); err != nil {
+		return err
+	}
+	s.f = f
+	s.unwait()
+	return nil
+}
+
+func (s *Store) write(f file) error {
 	f.Version = 1
 	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := writeAtomic(s.Path, append(b, '\n')); err != nil {
-		return err
+	return writeAtomic(s.Path, append(b, '\n'))
+}
+
+// unwait is for when f is being saved.
+func (s *Store) unwait() {
+	s.waits = false
+	if s.timer != nil {
+		s.timer.Stop()
 	}
-	s.f = f
-	return nil
+}
+
+// Flush saves a name that still waits. Kaze calls it when it closes.
+func (s *Store) Flush() error {
+	if s == nil {
+		return nil
+	}
+	_, err := s.flush()
+	return err
+}
+
+// flush writes without holding mu, so that the UI can go on reading meanwhile.
+func (s *Store) flush() (wrote bool, err error) {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+	s.mu.Lock()
+	if !s.waits {
+		s.mu.Unlock()
+		return false, nil
+	}
+	s.unwait()
+	f := s.f
+	f.Added = slices.Clone(f.Added)
+	s.mu.Unlock()
+	if err = s.write(f); err != nil {
+		s.mu.Lock()
+		s.waits = true // for the next change, or for Flush
+		s.mu.Unlock()
+	}
+	return true, err
 }
 
 func writeAtomic(path string, b []byte) error {
@@ -248,32 +303,64 @@ func (s *Store) Picked() string {
 
 // Pick makes id the account new tabs use.
 func (s *Store) Pick(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	if id != Main && s.f.index(id) < 0 {
 		return errors.New("that account no longer exists")
 	}
 	return s.change(func(f *file) { f.Picked = id })
 }
 
-// Rename gives id a new name.
-func (s *Store) Rename(id, name string) error {
+// rename makes the edit for a new name.
+func (s *Store) rename(id, name string) (func(*file), error) {
 	if name = cleanName(name); name == "" {
-		return errors.New("an account needs a name")
+		return nil, errors.New("an account needs a name")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	i := s.f.index(id)
 	if id != Main && i < 0 {
-		return errors.New("that account no longer exists")
+		return nil, errors.New("that account no longer exists")
 	}
-	return s.change(func(f *file) {
+	return func(f *file) {
 		if id == Main {
 			f.Main = name
 		} else {
 			f.Added[i].Name = name
 		}
+	}, nil
+}
+
+// Rename gives id a new name.
+func (s *Store) Rename(id, name string) error {
+	defer s.lock()()
+	edit, err := s.rename(id, name)
+	if err != nil {
+		return err
+	}
+	return s.change(edit)
+}
+
+// RenameSoon is Rename for a name that is being typed: it holds at once and is saved
+// after a pause, off the caller's goroutine, or by Flush. saved gets the result of the
+// save after the pause, on another goroutine.
+func (s *Store) RenameSoon(id, name string, saved func(error)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	edit, err := s.rename(id, name)
+	if err != nil {
+		return err
+	}
+	if s.bad != nil {
+		return fmt.Errorf("accounts.json can't be read: %w", s.bad)
+	}
+	s.f.Added = slices.Clone(s.f.Added)
+	edit(&s.f)
+	s.unwait()
+	s.waits = true
+	s.timer = time.AfterFunc(s.pause, func() {
+		if wrote, err := s.flush(); wrote && saved != nil {
+			saved(err)
+		}
 	})
+	return nil
 }
 
 // Dir is an added account's folder.
@@ -287,8 +374,7 @@ func (s *Store) Add(name string) (Account, error) {
 	if name = cleanName(name); name == "" {
 		return Account{}, errors.New("an account needs a name")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	if len(s.f.Added) >= maxAdded {
 		return Account{}, fmt.Errorf("Kaze keeps at most %d extra accounts", maxAdded)
 	}

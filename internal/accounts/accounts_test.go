@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/beefysalad/kaze-terminal/internal/orderedjson"
 )
@@ -437,6 +438,87 @@ func TestPickAndRenamePersist(t *testing.T) {
 	}
 	if again.Rename(a.ID, strings.Repeat("x", 100)); len([]rune(again.Name(a.ID))) != MaxName {
 		t.Fatal(again.Name(a.ID))
+	}
+}
+
+// Typing a name must not write the file for each letter, nor lose the name.
+func TestRenameSoonSavesOnceAfterAPause(t *testing.T) {
+	s := store(t)
+	a := add(t, s, "Work")
+	s.pause = 50 * time.Millisecond
+	was := read(t, s.Path)
+	saved := make(chan error, 10)
+	for _, n := range []string{"C", "Cl", "Client"} {
+		if err := s.RenameSoon(a.ID, n, func(err error) { saved <- err }); err != nil {
+			t.Fatal(err)
+		}
+		if s.Name(a.ID) != n || read(t, s.Path) != was {
+			t.Fatal("not at once, or already written")
+		}
+	}
+	select {
+	case err := <-saved:
+		if err != nil || !strings.Contains(read(t, s.Path), `"Client"`) {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("never saved")
+	}
+	time.Sleep(3 * s.pause)
+	if len(saved) != 0 {
+		t.Fatal("saved more than once")
+	}
+	if s.RenameSoon(a.ID, "  ", nil) == nil || s.RenameSoon("gone", "x", nil) == nil {
+		t.Fatal("accepted nonsense")
+	}
+}
+
+func TestFlushSavesAWaitingName(t *testing.T) {
+	s := store(t)
+	a := add(t, s, "Work")
+	s.pause = time.Hour
+	s.RenameSoon(Main, "Personal", nil)
+	s.RenameSoon(a.ID, "Client", nil)
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	again := New(filepath.Dir(s.Path), s.Home)
+	if again.Load(); again.Name(Main) != "Personal" || again.Name(a.ID) != "Client" {
+		t.Fatalf("%+v", again.List())
+	}
+	// Any other save takes a waiting name along.
+	s.RenameSoon(Main, "Mine", nil)
+	s.Pick(a.ID)
+	if again.Load(); again.Name(Main) != "Mine" || again.Picked() != a.ID {
+		t.Fatalf("%+v", again.List())
+	}
+	var none *Store
+	if none.Flush() != nil {
+		t.Fatal("the feature is off")
+	}
+}
+
+// A name that could not be saved is tried again when Kaze closes.
+func TestAFailedSaveIsReportedAndKept(t *testing.T) {
+	s := store(t)
+	add(t, s, "Work")
+	s.pause = time.Millisecond
+	path := s.Path
+	write(t, filepath.Join(filepath.Dir(path), "blocked"), "")
+	s.Path = filepath.Join(filepath.Dir(path), "blocked", "accounts.json")
+	saved := make(chan error, 1)
+	s.RenameSoon(Main, "Personal", func(err error) { saved <- err })
+	select {
+	case err := <-saved:
+		if err == nil {
+			t.Fatal("no error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no answer")
+	}
+	s.Path = path
+	if err := s.Flush(); err != nil || !strings.Contains(read(t, path), "Personal") {
+		t.Fatal(err)
 	}
 }
 

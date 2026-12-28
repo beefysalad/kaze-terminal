@@ -150,6 +150,37 @@ func TestRemovingAnAccountSignsOutFirst(t *testing.T) {
 	}
 }
 
+// Typing a name shows at once, is not written for each letter on the UI goroutine,
+// and is not lost when Kaze closes right after.
+func TestRenamingAnAccountIsSavedByTheTimeKazeCloses(t *testing.T) {
+	f := accountsWindow(t)
+	f.accts.page.ask = &fakeAsker{}
+	f.loadAccounts()
+	was, err := os.ReadFile(f.accts.store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"C", "Cl", "Client"} {
+		for _, r := range f.accountRows() {
+			for _, c := range r.ctrls {
+				if c.id == "account_name_"+f.work {
+					c.set(name)
+				}
+			}
+		}
+	}
+	if f.accts.store.Name(f.work) != "Client" {
+		t.Fatal("the name does not show")
+	}
+	if now, _ := os.ReadFile(f.accts.store.Path); string(now) != string(was) {
+		t.Fatal("written while typing")
+	}
+	f.shutdown()
+	if now, _ := os.ReadFile(f.accts.store.Path); !strings.Contains(string(now), `"Client"`) {
+		t.Fatal("the name is lost")
+	}
+}
+
 // The question must be true: what is not shared is named, kept, and its place said.
 func TestRemovingSaysWhatIsKeptAndWhere(t *testing.T) {
 	f := accountsWindow(t)
