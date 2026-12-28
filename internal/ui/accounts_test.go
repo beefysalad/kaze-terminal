@@ -512,7 +512,7 @@ func TestSavedChatPathDoesNotNameTheAccount(t *testing.T) {
 func TestOneAccountChangesNothing(t *testing.T) {
 	t.Setenv(accounts.EnvVar, "/my/own")
 	f := accountsWindow(t)
-	if err := f.accts.store.Delete(f.work); err != nil {
+	if _, err := f.accts.store.Delete(f.work); err != nil {
 		t.Fatal(err)
 	}
 	tb, p := f.claude()

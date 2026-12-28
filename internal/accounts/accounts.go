@@ -314,7 +314,7 @@ func (s *Store) Add(name string) (Account, error) {
 		err = s.change(func(f *file) { f.Added = append(f.Added, a) })
 	}
 	if err != nil {
-		_ = s.removeDir(a.ID)
+		_, _ = s.removeDir(a)
 		return Account{}, err
 	}
 	return a, nil
@@ -329,47 +329,6 @@ func (s *Store) Check(id string) []string {
 		return nil
 	}
 	return s.link(id)
-}
-
-// Delete removes id's folder and forgets the account. Signing out comes first and
-// is the caller's. Links are removed, never followed.
-func (s *Store) Delete(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !ValidID(id) || s.f.index(id) < 0 {
-		return errors.New("that account no longer exists")
-	}
-	if s.bad != nil {
-		return s.bad
-	}
-	if err := s.removeDir(id); err != nil {
-		return err
-	}
-	delete(s.synced, id)
-	return s.change(func(f *file) {
-		f.Added = slices.Delete(f.Added, f.index(id), f.index(id)+1)
-		if f.Picked == id {
-			f.Picked = ""
-		}
-	})
-}
-
-// removeDir unlinks the shared items before the rest. os.RemoveAll does not follow
-// links either; this keeps ~/.claude safe even from a mistake there.
-func (s *Store) removeDir(id string) error {
-	dir := s.Dir(id)
-	if st, err := os.Lstat(dir); err == nil && !st.IsDir() {
-		return os.Remove(dir)
-	}
-	for _, it := range shared {
-		at := filepath.Join(dir, it.name)
-		if st, err := os.Lstat(at); err == nil && st.Mode()&os.ModeSymlink != 0 {
-			if err := os.Remove(at); err != nil {
-				return err
-			}
-		}
-	}
-	return os.RemoveAll(dir)
 }
 
 // ByDir is the account whose folder a hook reported.

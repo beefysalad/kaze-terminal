@@ -329,8 +329,8 @@ func TestDeleteNeverFollowsALink(t *testing.T) {
 	write(t, filepath.Join(dir, "cache", "x"), "x")
 	os.Symlink(filepath.Join(s.Home, ".claude"), filepath.Join(dir, "cache", "deep"))
 	s.Pick(a.ID)
-	if err := s.Delete(a.ID); err != nil {
-		t.Fatal(err)
+	if kept, err := s.Delete(a.ID); err != nil || kept != "" {
+		t.Fatal(kept, err)
 	}
 	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
 		t.Fatal("still there", err)
@@ -343,9 +343,63 @@ func TestDeleteNeverFollowsALink(t *testing.T) {
 		t.Fatalf("%+v %q", s.List(), s.Picked())
 	}
 	for _, bad := range []string{Main, "..", "nope", "0123456789abcdef"} {
-		if s.Delete(bad) == nil {
+		if _, err := s.Delete(bad); err == nil {
 			t.Errorf("deleted %q", bad)
 		}
+	}
+}
+
+// Only what is a link is safe in ~/.claude; the rest exists nowhere else.
+func TestDeleteKeepsWhatIsOnlyThere(t *testing.T) {
+	s := store(t)
+	a := add(t, s, "Work / Büro")
+	dir := s.Dir(a.ID)
+	os.Remove(filepath.Join(dir, "projects")) // something replaced the links
+	write(t, filepath.Join(dir, "projects", "p", "mine.jsonl"), "only here")
+	os.Remove(filepath.Join(dir, "settings.json"))
+	write(t, filepath.Join(dir, "settings.json"), "mine")
+	write(t, filepath.Join(dir, "statusline.sh"), "script") // not on any list
+	os.Mkdir(filepath.Join(dir, "empty"), 0o700)
+	os.Symlink(s.Home, filepath.Join(dir, "elsewhere"))
+	for _, n := range []string{".credentials.json", ".claude.json", "history.jsonl", "backups/.claude.json.backup.1", "ide/1.lock", "cache/x"} {
+		write(t, filepath.Join(dir, n), "state")
+	}
+	want := []string{"projects", "settings.json", "statusline.sh"}
+	if got := s.Unshared(a.ID); !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+	kept, err := s.Delete(a.ID)
+	if err != nil || filepath.Dir(kept) != s.Kept() {
+		t.Fatal(kept, err)
+	}
+	if read(t, filepath.Join(kept, "projects", "p", "mine.jsonl")) != "only here" || read(t, filepath.Join(kept, "settings.json")) != "mine" {
+		t.Fatal("changed on the way")
+	}
+	if st, err := os.Stat(kept); err != nil || st.Mode().Perm() != 0o700 {
+		t.Fatal(st, err)
+	}
+	list, _ := os.ReadDir(kept)
+	if len(list) != len(want) {
+		t.Fatal("kept more than it should", list)
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Fatal("still there", err)
+	}
+	read(t, filepath.Join(s.Home, ".claude", "projects", "p", "chat.jsonl"))
+}
+
+func TestDeleteStopsWhenItCannotKeep(t *testing.T) {
+	s := store(t)
+	a := add(t, s, "Work")
+	mine := filepath.Join(s.Dir(a.ID), "notes.md")
+	write(t, mine, "only here")
+	write(t, s.Kept(), "a file where the folder should go")
+	if _, err := s.Delete(a.ID); err == nil || read(t, mine) != "only here" || !s.Has(a.ID) {
+		t.Fatal("deleted without keeping", err)
+	}
+	os.Remove(s.Kept())
+	if kept, err := s.Delete(a.ID); err != nil || read(t, filepath.Join(kept, "notes.md")) != "only here" {
+		t.Fatal(kept, err)
 	}
 }
 
@@ -355,8 +409,11 @@ func TestDeleteOfALinkedFolderRemovesTheLink(t *testing.T) {
 	a := add(t, s, "Work")
 	os.RemoveAll(s.Dir(a.ID))
 	os.Symlink(filepath.Join(s.Home, ".claude"), s.Dir(a.ID))
-	if err := s.Delete(a.ID); err != nil {
-		t.Fatal(err)
+	if got := s.Unshared(a.ID); len(got) != 0 {
+		t.Fatal(got)
+	}
+	if kept, err := s.Delete(a.ID); err != nil || kept != "" {
+		t.Fatal(kept, err)
 	}
 	read(t, filepath.Join(s.Home, ".claude", "settings.json"))
 }

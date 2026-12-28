@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -146,6 +147,40 @@ func TestRemovingAnAccountSignsOutFirst(t *testing.T) {
 		if a == actSwitchAccount {
 			t.Fatal("the shortcut stayed with one account")
 		}
+	}
+}
+
+// The question must be true: what is not shared is named, kept, and its place said.
+func TestRemovingSaysWhatIsKeptAndWhere(t *testing.T) {
+	f := accountsWindow(t)
+	f.accts.page.ask = &fakeAsker{}
+	f.accountsAct("account_remove", 1)
+	if text := strings.Join(f.accountsDialog().lines, " "); !strings.Contains(text, "prompt history") || strings.Contains(text, "Not shared") {
+		t.Fatal(text)
+	}
+	f.accountsAct("dialog_cancel", 0)
+
+	link := filepath.Join(f.accts.store.Dir(f.work), "projects")
+	os.Remove(link)
+	os.MkdirAll(filepath.Join(link, "p"), 0o700)
+	if err := os.WriteFile(filepath.Join(link, "p", "x.jsonl"), []byte("only here"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.loadAccounts()
+	if r := f.rowOf("Work"); !strings.Contains(r.hint, "Not shared: projects") {
+		t.Fatal(r.hint)
+	}
+	f.accountsAct("account_remove", 1)
+	text := strings.Join(f.accountsDialog().lines, " ")
+	if !strings.Contains(text, "Not shared, so moved") || !strings.Contains(text, "projects") || !strings.Contains(text, "claude-accounts-kept") {
+		t.Fatal(text)
+	}
+	f.accountsAct("account_remove_yes", 0)
+	f.posted(func() bool { return f.accts.page.busy == "" })
+	f.wantNotice("claude-accounts-kept")
+	got, _ := filepath.Glob(filepath.Join(f.accts.store.Kept(), "Work-*", "projects", "p", "x.jsonl"))
+	if len(got) != 1 {
+		t.Fatal("the chat is gone")
 	}
 }
 
