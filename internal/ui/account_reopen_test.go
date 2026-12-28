@@ -53,7 +53,8 @@ func TestMessagesWaitUntilTheReopenedClaudeReports(t *testing.T) {
 	if !f.refused() || f.control.snapshot.Load().sessions["t1"].owner.count.Load() != 0 {
 		t.Fatal("a message was queued")
 	}
-	was = p.sent()
+	was += "\x1b[B"
+	waitSent(t, p, was)
 	f.compacts(int(tb.ID), notify.SourceCompact) // not a start
 	if !f.refused() {
 		t.Fatal("a compaction ended the wait")
