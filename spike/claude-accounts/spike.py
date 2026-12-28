@@ -96,14 +96,18 @@ def both_signed_in(when):
 def ask(config_dir, cwd, prompt, session=None):
     args = ["-p", prompt, "--output-format", "json", "--allowedTools", "Read"]
     if session:
-        args += ["--resume", session]
+        # In a terminal Claude asks before another account continues a chat;
+        # with -p it refuses unless told so with this flag.
+        args += ["--resume", session, "--allow-account-switch"]
     p = claude(config_dir, *args, cwd=cwd)
     try:
         out = json.loads(p.stdout)
     except ValueError:
-        return "", session, (p.stderr or p.stdout).strip()[:400]
+        said = (p.stderr or p.stdout).strip()[:400]
+        return "", None, said or "exit %d with no output" % p.returncode
     text = out.get("result") or ""
-    return text, out.get("session_id"), text[:400] if out.get("is_error") else ""
+    bad = p.returncode != 0 or out.get("is_error")
+    return text, out.get("session_id"), (text or p.stderr.strip() or "exit %d" % p.returncode)[:400] if bad else ""
 
 
 def setup():
@@ -172,10 +176,11 @@ def test():
         write(words[1])
         text, sid2, err = ask(ADDED, cwd, "What was the code word before? Answer it first. Then read note.txt "
                               "again, it has a new code word, and remember that too.", sid)
-        report(words[0] in text and not err, "second account continues it" + (": " + err if err else ""))
+        if not report(words[0] in text and not err, "second account continues it" + (": " + (err or text[:200]) if err or words[0] not in text else "")):
+            return
         report(sid2 == sid, "the chat keeps its id")
         os.remove(note)
-        text, _, err = ask(None, cwd, "List both code words. Do not read any file.", sid2 or sid)
+        text, _, err = ask(None, cwd, "List both code words. Do not read any file.", sid)
         report(all(w in text for w in words) and not err,
                "main continues it again" + (": " + err if err else ""))
 
