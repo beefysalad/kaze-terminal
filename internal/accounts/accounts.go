@@ -43,16 +43,6 @@ const (
 	configName = ".claude.json"
 )
 
-// shared are the items every account has in common. A folder that ~/.claude lacks
-// is made there, so there is something to link to.
-var shared = []struct {
-	name string
-	dir  bool
-}{
-	{"projects", true}, {"settings.json", false}, {"CLAUDE.md", false},
-	{"skills", true}, {"agents", true}, {"commands", true}, {"plugins", true},
-}
-
 // Account is one Claude login by the owner's name for it.
 type Account struct {
 	ID   string `json:"id"`
@@ -313,8 +303,8 @@ func (s *Store) Add(name string) (Account, error) {
 	if err := os.Mkdir(s.Dir(a.ID), 0o700); err != nil {
 		return Account{}, err
 	}
-	bad, err := s.link(a.ID)
-	if err == nil && len(bad) > 0 {
+	var err error
+	if bad := s.link(a.ID); len(bad) > 0 {
 		err = errors.New("could not link " + strings.Join(bad, ", "))
 	}
 	if err == nil {
@@ -330,43 +320,15 @@ func (s *Store) Add(name string) (Account, error) {
 	return a, nil
 }
 
-// Check links shared items that are new in ~/.claude and names those in id's
-// folder that are something else than Kaze's link. It never replaces one.
+// Check links shared items that are new in ~/.claude, or new in Kaze, and names those
+// that id does not share. What the owner put in the way stays as it is.
 func (s *Store) Check(id string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.f.index(id) < 0 {
 		return nil
 	}
-	bad, err := s.link(id)
-	if err != nil {
-		return []string{err.Error()}
-	}
-	return bad
-}
-
-func (s *Store) link(id string) (bad []string, err error) {
-	for _, it := range shared {
-		from, at := filepath.Join(s.mainDir(), it.name), filepath.Join(s.Dir(id), it.name)
-		if _, err := os.Lstat(at); err == nil {
-			if to, err := os.Readlink(at); err != nil || to != from {
-				bad = append(bad, it.name)
-			}
-			continue
-		}
-		if _, err := os.Stat(from); os.IsNotExist(err) {
-			if !it.dir {
-				continue // linked once it exists: Claude may replace a link to nothing
-			}
-			if err := os.MkdirAll(from, 0o700); err != nil {
-				return bad, err
-			}
-		}
-		if err := os.Symlink(from, at); err != nil {
-			return bad, err
-		}
-	}
-	return bad, nil
+	return s.link(id)
 }
 
 // Delete removes id's folder and forgets the account. Signing out comes first and

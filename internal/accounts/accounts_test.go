@@ -79,7 +79,7 @@ func TestAddLinksTheSharedItems(t *testing.T) {
 	if got := read(t, filepath.Join(dir, "projects", "p", "chat.jsonl")); got != "chat" {
 		t.Fatal(got)
 	}
-	for _, n := range []string{"projects", "settings.json", "CLAUDE.md", "skills", "agents", "commands", "plugins"} {
+	for _, n := range sharedDirs {
 		if to, err := os.Readlink(filepath.Join(dir, n)); err != nil || to != filepath.Join(s.Home, ".claude", n) {
 			t.Fatalf("%s: %q %v", n, to, err)
 		}
@@ -108,6 +108,122 @@ func TestAMissingSharedFileIsLinkedLater(t *testing.T) {
 	}
 }
 
+// sharedDirs are spelled out here, so a new entry is a decision and not an accident:
+// nothing that holds, or could hold, a login may be on it.
+var sharedDirs = []string{
+	"projects", "skills", "agents", "commands", "plugins", "rules", "output-styles", "themes",
+	"workflows", "agent-memory", "file-history", "plans", "tasks",
+}
+
+func TestOnlyTheNamedItemsAreShared(t *testing.T) {
+	s := store(t)
+	main := filepath.Join(s.Home, ".claude")
+	files := []string{"settings.json", "CLAUDE.md", "keybindings.json", "loop.md"}
+	for _, n := range files {
+		write(t, filepath.Join(main, n), n)
+	}
+	for _, n := range []string{".credentials.json", ".claude.json", "history.jsonl", "ide/1.lock", "channels/x/.env", "backups/x", "stats-cache.json"} {
+		write(t, filepath.Join(main, n), "private")
+	}
+	a := add(t, s, "Work")
+	got, err := os.ReadDir(s.Dir(a.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range got {
+		names = append(names, e.Name())
+	}
+	want := append(slices.Clone(sharedDirs), files...)
+	slices.Sort(want)
+	if !slices.Equal(names, want) {
+		t.Fatalf("got  %v\nwant %v", names, want)
+	}
+}
+
+// before makes a's folder look as it did when only the first seven were shared.
+func before(t *testing.T, s *Store, a Account) (dir string) {
+	t.Helper()
+	dir = s.Dir(a.ID)
+	for _, n := range sharedDirs[5:] {
+		if err := os.Remove(filepath.Join(dir, n)); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestAnOlderAccountPicksUpNewItems(t *testing.T) {
+	s := store(t)
+	a := add(t, s, "Work")
+	dir := before(t, s, a)
+	main := filepath.Join(s.Home, ".claude")
+	write(t, filepath.Join(main, "rules", "go.md"), "tabs")
+	write(t, filepath.Join(main, "keybindings.json"), "{}")
+	os.Mkdir(filepath.Join(dir, "themes"), 0o700)            // Claude made it and never used it
+	write(t, filepath.Join(dir, "workflows", "w.js"), "own") // the owner's, only here
+	if p := s.Check(a.ID); !slices.Equal(p, []string{"workflows"}) {
+		t.Fatal(p)
+	}
+	if read(t, filepath.Join(dir, "rules", "go.md")) != "tabs" || read(t, filepath.Join(dir, "keybindings.json")) != "{}" {
+		t.Fatal("not linked")
+	}
+	if _, err := os.Readlink(filepath.Join(dir, "themes")); err != nil {
+		t.Fatal("an empty folder kept the link away", err)
+	}
+	if read(t, filepath.Join(dir, "workflows", "w.js")) != "own" {
+		t.Fatal("changed the owner's file")
+	}
+	if _, err := os.Stat(filepath.Join(main, "workflows", "w.js")); err == nil {
+		t.Fatal("spread the owner's file to every account")
+	}
+}
+
+// What Claude wrote for a chat follows the chat, which is shared already.
+func TestAnOlderAccountsChatDataMovesIn(t *testing.T) {
+	s := store(t)
+	a := add(t, s, "Work")
+	dir, main := before(t, s, a), filepath.Join(s.Home, ".claude")
+	write(t, filepath.Join(main, "file-history", "both", "a@v1"), "main a")
+	write(t, filepath.Join(dir, "file-history", "both", "b@v1"), "work b")
+	write(t, filepath.Join(dir, "file-history", "new", "c@v1"), "work c")
+	write(t, filepath.Join(main, "tasks", "both", "1.json"), "main")
+	write(t, filepath.Join(dir, "tasks", "both", "1.json"), "work")
+	write(t, filepath.Join(dir, "tasks", "new", "1.json"), "new")
+	if p := s.Check(a.ID); !slices.Equal(p, []string{"tasks"}) {
+		t.Fatal(p)
+	}
+	for path, want := range map[string]string{
+		filepath.Join(main, "file-history", "both", "a@v1"): "main a",
+		filepath.Join(main, "file-history", "both", "b@v1"): "work b",
+		filepath.Join(dir, "file-history", "new", "c@v1"):   "work c",
+		filepath.Join(main, "tasks", "both", "1.json"):      "main",
+		filepath.Join(dir, "tasks", "both", "1.json"):       "work",
+		filepath.Join(main, "tasks", "new", "1.json"):       "new",
+	} {
+		if got := read(t, path); got != want {
+			t.Errorf("%s = %q, want %q", path, got, want)
+		}
+	}
+	if _, err := os.Readlink(filepath.Join(dir, "file-history")); err != nil {
+		t.Fatal("not linked after the move", err)
+	}
+}
+
+func TestOneBadItemDoesNotStopTheRest(t *testing.T) {
+	s := store(t)
+	a := add(t, s, "Work")
+	dir, main := before(t, s, a), filepath.Join(s.Home, ".claude")
+	os.Remove(filepath.Join(main, "rules"))
+	os.Symlink(filepath.Join(s.Home, "gone"), filepath.Join(main, "rules")) // a broken dotfiles link
+	if p := s.Check(a.ID); !slices.Equal(p, []string{"rules"}) {
+		t.Fatal(p)
+	}
+	if _, err := os.Readlink(filepath.Join(dir, "tasks")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCheckReportsAReplacedLinkAndKeepsIt(t *testing.T) {
 	s := store(t)
 	a := add(t, s, "Work")
@@ -124,6 +240,23 @@ func TestCheckReportsAReplacedLinkAndKeepsIt(t *testing.T) {
 	os.Symlink(filepath.Join(s.Home, "elsewhere"), f)
 	if p := s.Check(a.ID); !slices.Equal(p, []string{"settings.json"}) {
 		t.Fatal("a link to another place is not ours", p)
+	}
+}
+
+func TestCheckOfALostFolder(t *testing.T) {
+	s := store(t)
+	a := add(t, s, "Work")
+	os.RemoveAll(s.Dir(a.ID))
+	if p := s.Check(a.ID); len(p) != 0 || read(t, filepath.Join(s.Dir(a.ID), "CLAUDE.md")) != "rules" {
+		t.Fatal(p)
+	}
+	os.RemoveAll(s.Dir(a.ID))
+	os.Symlink(filepath.Join(s.Home, ".claude"), s.Dir(a.ID))
+	if p := s.Check(a.ID); len(p) != 1 {
+		t.Fatal("a folder that leads into ~/.claude must be reported and left", p)
+	}
+	if _, err := os.Stat(filepath.Join(s.Home, ".claude", "plans")); err != nil {
+		t.Fatal(err)
 	}
 }
 
