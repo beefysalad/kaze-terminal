@@ -366,8 +366,11 @@ func (win *window) workerHook(id tabs.TabID, kind notify.Kind) {
 		win.workerNote(id, w, "blocked")
 	case notify.KindDone, notify.KindInterrupt:
 		w.needs = false
-		if w.worked {
-			win.workerNote(id, w, "done")
+		if event := "done"; w.worked {
+			if kind == notify.KindInterrupt {
+				event = "stopped"
+			}
+			win.workerNote(id, w, event)
 		}
 	}
 	if w.firstMessage != "pending" {
