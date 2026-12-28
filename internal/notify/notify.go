@@ -28,7 +28,8 @@ const (
 	KindUsage Kind = "usage"
 	// KindPrompt reports a submitted prompt and the slash command it starts with; not an alert.
 	KindPrompt Kind = "prompt"
-	// KindInterrupt ends running without raising an alert.
+	// KindInterrupt ends running without raising an alert: the owner stopped the
+	// reply, or in Claude a usage limit or an error ended it.
 	KindInterrupt Kind = "interrupt"
 	// KindSession says an agent session started (or restarted after /clear) in the
 	// tab: it names the agent before the first prompt. Never an alert.
@@ -355,9 +356,6 @@ func (s *Server) handle(c net.Conn) {
 		return
 	}
 	if m.Agent != "" && m.Agent != "claude" && m.Agent != "codex" {
-		return
-	}
-	if m.Kind == KindInterrupt && m.Agent != "codex" {
 		return
 	}
 	if m.Kind == KindUsage && m.Agent == "codex" {

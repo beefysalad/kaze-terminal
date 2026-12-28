@@ -58,7 +58,7 @@ func TestCodexStopOutputOutsideKazeAndOnFailure(t *testing.T) {
 
 func TestNotifyInvalidAgentArgumentsAreQuiet(t *testing.T) {
 	srv, got := startServer(t)
-	for _, args := range [][]string{{"done", "--agent", "other"}, {"needs", "--agent"}, {"interrupt"}, {"done", "--agent", "codex", "extra"}} {
+	for _, args := range [][]string{{"done", "--agent", "other"}, {"needs", "--agent"}, {"done", "--agent", "codex", "extra"}} {
 		var out bytes.Buffer
 		runNotifyOutput(args, strings.NewReader(`{}`), envOf(srv, "1"), &out)
 		if out.Len() != 0 {

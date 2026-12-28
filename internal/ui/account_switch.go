@@ -21,9 +21,9 @@ const (
 	// may go on by itself with a queued message.
 	switchSettle = 700 * time.Millisecond
 	// switchQuiet is how long a tab must print nothing before a Claude that never
-	// said it was done counts as idle. No hook reports a reply that the owner
-	// interrupted or that a usage limit ended, and a working Claude keeps its
-	// timer moving.
+	// said it was done counts as idle. Without the optional Interrupt and StopFailure
+	// hooks nothing reports a reply that the owner interrupted or that a usage limit
+	// ended, and a working Claude keeps its timer moving.
 	switchQuiet = 20 * time.Second
 	// switchStill is how long an idle Claude must also have printed nothing. It can
 	// go on without a new prompt: after compacting, or when a Stop hook, a goal or a

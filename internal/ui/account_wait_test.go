@@ -127,3 +127,19 @@ func TestCancelledSwitchStopsWatchingTheTab(t *testing.T) {
 		t.Fatal("still watched after the switch was cancelled")
 	}
 }
+
+// With the Interrupt and StopFailure hooks there is no 20 second guess.
+func TestSwitchGoesOnRightAfterAReportedInterrupt(t *testing.T) {
+	f := accountsWindow(t)
+	tb, p := f.claude()
+	f.hook(tb, notify.KindPrompt, accounts.DefaultDir)
+	f.print(tb, p, ".")
+	f.pickAccount(f.work)
+	f.notice = ""
+	f.hook(tb, notify.KindInterrupt, accounts.DefaultDir)
+	if f.agentOf(tb.ID).running || len(f.alerts.toasts) != 0 {
+		t.Fatalf("%+v, %d toasts", f.agentOf(tb.ID), len(f.alerts.toasts))
+	}
+	f.tick(switchStill)
+	waitSent(t, p, "\x03\x03")
+}

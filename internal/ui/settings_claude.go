@@ -110,10 +110,29 @@ func (win *window) setupRows() []settingRow {
 		}
 		rows = append(rows, row)
 	}
+	rows = append(rows, win.turnEndRow(r, !fixed))
 	if win.exePath != "" {
 		rows = append(rows, settingRow{label: "This kaze", hint: truncateLeft(win.exePath, 80), monoHint: true})
 	}
 	return rows
+}
+
+// turnEndRow is the two optional hooks in one row. Not having them is no fault:
+// Kaze then goes by the tab's output, and an older Claude warns about them.
+func (win *window) turnEndRow(r claudesetup.Report, fix bool) settingRow {
+	row := settingRow{icon: "check", label: "Stopped replies end at once", hint: "Interrupt and StopFailure hooks · for Claude Code 2.1.335 or later", monoHint: true}
+	row.pill, row.tone = "Optional", "off"
+	if r.TurnEnd() != claudesetup.Missing {
+		row.pill, row.tone = entryPill(claudesetup.Entry{State: r.TurnEnd()})
+	}
+	switch {
+	case win.exePath == "":
+	case r.TurnEnd() == claudesetup.Missing:
+		row.ctrls = []ctrl{{kind: ctlButton, id: "claude_turnend", text: "Add"}}
+	case r.TurnEnd() == claudesetup.Broken && fix:
+		row.ctrls = []ctrl{{kind: ctlButton, id: "claude_fix", text: "Fix", strong: true}}
+	}
+	return row
 }
 
 // entryPill is an entry's state as a pill and its kind.
@@ -248,6 +267,14 @@ func claudeAct(win *window, id string, arg int) {
 		win.saveSetting(id, on)
 	case "claude_fix":
 		win.openFix()
+	case "claude_turnend":
+		win.propose("Add two Claude Code hooks", func(data []byte, r claudesetup.Report, exe string) ([]byte, []string, error) {
+			out, summary, err := claudesetup.AddTurnEnd(data, r, exe)
+			if len(summary) > 0 {
+				summary = append(summary, "Update Claude Code first: before 2.1.335 it shows a warning at every start")
+			}
+			return out, summary, err
+		})
 	case "claude_replace":
 		win.openReplace()
 	case "dialog_cancel":
@@ -287,12 +314,15 @@ func (win *window) fresh() ([]byte, claudesetup.Report, bool) {
 	return data, r, true
 }
 
-func (win *window) openFix() {
+func (win *window) openFix() { win.propose("Fix the Claude Code setup", claudesetup.Fix) }
+
+// propose shows what change would write, for the owner to confirm.
+func (win *window) propose(title string, change func([]byte, claudesetup.Report, string) ([]byte, []string, error)) {
 	data, r, ok := win.fresh()
 	if !ok {
 		return
 	}
-	out, summary, err := claudesetup.Fix(data, r, win.exePath)
+	out, summary, err := change(data, r, win.exePath)
 	if err != nil {
 		win.note("Claude settings: " + err.Error())
 		win.loadClaude()
@@ -303,7 +333,7 @@ func (win *window) openFix() {
 		return
 	}
 	win.claude.dialog = &claudeDialog{
-		title: "Fix the Claude Code setup", summary: withRelayout(summary, data),
+		title: title, summary: withRelayout(summary, data),
 		diff: claudesetup.Diff(data, out, maxDiffLines), from: data, out: out,
 	}
 }

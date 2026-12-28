@@ -40,3 +40,15 @@ func TestSourceNamesOnlyACompaction(t *testing.T) {
 		}
 	}
 }
+
+func TestClaudeReportsAnInterrupt(t *testing.T) {
+	s, ch := start(t)
+	for _, agent := range []string{"", "claude", "codex"} {
+		if err := Send(s.Addr(), s.Token(), Msg{Tab: 1, Kind: KindInterrupt, Agent: agent, Reason: "stop"}, time.Second); err != nil {
+			t.Fatal(err)
+		}
+		if m := recv(t, ch); m.Kind != KindInterrupt || m.Agent != agent {
+			t.Errorf("%+v", m)
+		}
+	}
+}

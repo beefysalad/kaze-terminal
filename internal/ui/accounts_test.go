@@ -219,7 +219,8 @@ func TestSwitchWaitsForTheReply(t *testing.T) {
 	waitSent(t, p, "\x03\x03")
 }
 
-// No hook says that the owner interrupted a reply, or that a limit ended it.
+// Without the Interrupt and StopFailure hooks nothing says that the owner
+// interrupted a reply, or that a limit ended it.
 func TestSwitchAfterAnInterruptedReply(t *testing.T) {
 	f := accountsWindow(t)
 	tb, p := f.claude()

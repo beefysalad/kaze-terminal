@@ -52,10 +52,8 @@ func notifyArgs(args []string) (notify.Kind, string, bool) {
 	}
 	kind := notify.Kind(args[0])
 	switch kind {
-	case notify.KindDone, notify.KindNeeds, notify.KindPrompt, notify.KindSession:
+	case notify.KindDone, notify.KindNeeds, notify.KindPrompt, notify.KindSession, notify.KindInterrupt:
 		return kind, agent, true
-	case notify.KindInterrupt:
-		return kind, agent, agent == "codex"
 	case notify.KindAgentStart, notify.KindAgentStop, notify.KindTool:
 		return kind, agent, true
 	}
@@ -114,6 +112,9 @@ func runNotifyOutput(args []string, stdin io.Reader, env func(string) string, st
 				return 0 // a subagent compacted; the session goes on
 			}
 			msg.Source = notify.SourceCompact
+		}
+		if parsed && kind == notify.KindInterrupt && agent != "codex" && hook.AgentID != "" {
+			return 0 // only a subagent's turn ended
 		}
 		var docs []string
 		if parsed && kind == notify.KindTool {
