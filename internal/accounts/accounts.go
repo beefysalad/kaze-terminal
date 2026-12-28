@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/beefysalad/kaze-terminal/internal/notify"
 )
 
 // Account ids that are not an added account's.
@@ -31,7 +33,7 @@ const (
 const EnvVar = "CLAUDE_CONFIG_DIR"
 
 // DefaultDir is what a hook reports when EnvVar is unset.
-const DefaultDir = "default"
+const DefaultDir = notify.ConfigDefault
 
 const (
 	MaxName    = 32 // runes

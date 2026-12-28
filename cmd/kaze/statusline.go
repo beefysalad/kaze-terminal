@@ -72,7 +72,7 @@ func runStatusline(stdin io.Reader, stdout io.Writer, env func(string) string, n
 		return 0
 	}
 	if left := statuslineTotal - time.Since(start); left > 0 {
-		_ = notify.Send(addr, token, notify.Msg{Tab: tab, Kind: notify.KindUsage, Usage: &u}, left)
+		_ = notify.Send(addr, token, notify.Msg{Tab: tab, Kind: notify.KindUsage, Usage: &u, ConfigDir: claudeDir(env)}, left)
 	}
 	return 0
 }

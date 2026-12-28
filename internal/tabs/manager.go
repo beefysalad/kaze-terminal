@@ -56,6 +56,7 @@ type StartOpts struct {
 	Env               []string            // extra environment entries for this tab only
 	Parent            TabID
 	Role              string
+	Account           string // the Claude account to start on; empty leaves it to the SetEnv hook
 }
 
 // entry holds what the session's notifier goroutine needs without taking the manager lock.
@@ -82,6 +83,7 @@ type Manager struct {
 	onChange      func()
 	stateObserver atomic.Pointer[func()]
 	baseEnv       []string
+	envHook       atomic.Pointer[func(TabID, StartOpts, []string) []string]
 	callerSecret  [32]byte // immutable per window, separate from the notify token
 
 	closing sync.WaitGroup // shells Close is still releasing in the background
@@ -161,6 +163,12 @@ func (m *Manager) SetNotify(addr, token string) {
 	m.mu.Unlock()
 }
 
+// SetEnv gives f a say in the environment of every tab opened from now on. It gets
+// a copy, before Kaze's own variables are added, and may run on any goroutine.
+func (m *Manager) SetEnv(f func(id TabID, o StartOpts, env []string) []string) {
+	m.envHook.Store(&f)
+}
+
 // New starts a shell in a new tab at the end and makes it active.
 func (m *Manager) New() (*Tab, error) { return m.NewWith(nil) }
 
@@ -186,6 +194,9 @@ func (m *Manager) newTab(o StartOpts, prefeed func(*term.Session)) (*Tab, error)
 		if !strings.EqualFold(name, "KAZE_TAB_KEY") {
 			env = append(env, e)
 		}
+	}
+	if f := m.envHook.Load(); f != nil {
+		env = (*f)(id, o, env)
 	}
 	if o.Parent == 0 && o.Role == "" {
 		env = append(env, "KAZE_TAB_KEY="+m.deriveOwnerKey(id))

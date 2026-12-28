@@ -62,6 +62,17 @@ const (
 	maxBackoff   = time.Second
 )
 
+// ConfigDefault is Msg.ConfigDir when CLAUDE_CONFIG_DIR is unset.
+const ConfigDefault = "default"
+
+// CleanConfigDir is dir if it is a usable Msg.ConfigDir, else "".
+func CleanConfigDir(dir string) string {
+	if dir == ConfigDefault || filepath.IsAbs(dir) && len(dir) <= MaxPath && CleanLine(dir, MaxPath) == dir {
+		return dir
+	}
+	return ""
+}
+
 type Msg struct {
 	Agent  string `json:"agent,omitempty"` // empty means Claude for old hook commands
 	Tab    int    `json:"tab"`
@@ -75,6 +86,9 @@ type Msg struct {
 	Session    string `json:"session,omitempty"`
 	Transcript string `json:"transcript,omitempty"`
 	Cwd        string `json:"cwd,omitempty"`
+	// ConfigDir is the folder that Claude uses: ConfigDefault, or an absolute path
+	// from CLAUDE_CONFIG_DIR. Empty for Codex and for a folder that is neither.
+	ConfigDir string `json:"config_dir,omitempty"`
 	// Subagent fields: AgentID also on needs, Report only on agent-stop,
 	// TaskPrompt only on an Agent call (a tool message with no AgentID) or a
 	// Codex helper's next turn (an agent start).
@@ -342,6 +356,9 @@ func (s *Server) handle(c net.Conn) {
 	}
 	m.Session, m.Transcript, m.Cwd = cutBytes(CleanLine(m.Session, MaxSession), MaxSession),
 		cutBytes(CleanLine(m.Transcript, MaxPath), MaxPath), cutBytes(CleanLine(m.Cwd, MaxPath), MaxPath)
+	if m.ConfigDir = CleanConfigDir(m.ConfigDir); m.Agent == "codex" {
+		m.ConfigDir = ""
+	}
 	m.AgentID, m.AgentType = CleanLine(m.AgentID, MaxAgentField), CleanLine(m.AgentType, MaxAgentField)
 	m.Tool, m.Summary = CleanLine(m.Tool, MaxAgentField), CleanLine(m.Summary, maxArgsRunes)
 	m.Description = CleanLine(m.Description, maxArgsRunes)

@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/beefysalad/kaze-terminal/internal/accounts"
 	"github.com/beefysalad/kaze-terminal/internal/notify"
 )
 
@@ -82,6 +83,9 @@ func runNotifyOutput(args []string, stdin io.Reader, env func(string) string, st
 		return 0 // not run from a kaze tab
 	}
 	msg := notify.Msg{Tab: tab, Kind: kind, Agent: agent}
+	if agent != "codex" {
+		msg.ConfigDir = claudeDir(env)
+	}
 	if stdin != nil {
 		var hook struct {
 			Message    string          `json:"message"`
@@ -168,6 +172,16 @@ func kazeTab(env func(string) string) (addr, token string, tab int, ok bool) {
 	addr, token = env("KAZE_NOTIFY"), env("KAZE_NOTIFY_TOKEN")
 	tab, err := strconv.Atoi(env("KAZE_TAB_ID"))
 	return addr, token, tab, addr != "" && token != "" && err == nil && tab > 0
+}
+
+// claudeDir is the folder of the Claude that ran this command. Its hooks and
+// status line get its environment, so this holds however Claude was started.
+func claudeDir(env func(string) string) string {
+	dir := env(accounts.EnvVar)
+	if dir == "" {
+		return notify.ConfigDefault
+	}
+	return notify.CleanConfigDir(dir)
 }
 
 // readStdinLimited returns what arrived within wait, at most stdinCap bytes. The
