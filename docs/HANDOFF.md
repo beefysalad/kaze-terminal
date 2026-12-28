@@ -15,10 +15,15 @@ One tab can move to another Claude account and keep its chat. Spec
 - **Interrupted replies and limit stops** are reported by the optional Interrupt and StopFailure hooks (Claude Code
   2.1.335 or later). Without them, a tab silent for 20 seconds counts as idle for a switch.
 - **A tab that looks idle must also be quiet for 2 seconds**, because Claude can carry on without a new prompt.
+  After 3 minutes in which only the output holds a switch back, Kaze says so once and keeps waiting.
+- **Is the shell at its prompt?** `term.Session.Running` goes by OSC 133;A marks, and only once one came while the
+  shell itself was in front (ssh and nested shells send marks too). For other shells, being in front for 0.7
+  seconds counts, so Kaze cannot see that a sourced script there waits for an answer.
 - **Ctrl+C twice closes Claude**, with one more pair after 1.5 seconds for an open menu. If the shell prompt is not
   back in 10 seconds, Kaze gives up and says so.
 - **The switch shortcut never takes keys another action has**; it then has no shortcut.
-- **Remove** moves anything that is not a link or Claude's own state to `claude-accounts-kept` first.
+- **Remove** moves anything that is not a link or Claude's own state to `claude-accounts-kept` first, hidden files
+  too. `internal/accounts/remove.go` names Claude's own; login files and their copies are never kept.
 - **Off on Windows** (`accountsSupported`): links there need extra rights and it is untested.
 - **Not seen yet:** a real switch in a built Kaze, and Claude's own question when a chat opens on another account.
 

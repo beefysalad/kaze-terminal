@@ -1356,16 +1356,21 @@ replaces any you have.
 Not on Windows yet. If you have more than one Claude account, Kaze can keep a login for each and move a
 tab from one to the other, with the same chat, when a limit runs out.
 
-**Set up:** Settings, Agents, Claude accounts. Your usual login is the first account. Type a name, press
-**Add**, then **Sign in**: Claude's own sign-in opens in a tab. Choose the other account in the browser.
-If both end up as the same Claude account, the row says so.
+**Set up:** Settings, Agents, Claude accounts. Your usual login is the first account. Type a name and
+press **Add**: Claude's own sign-in opens in a tab. Choose the other account in the browser. If you stop
+halfway, **Sign in** on the account's row opens it again. If both end up as the same Claude account, the row
+says so.
 
-**Switch:** click the account in the status bar and pick one, or press Cmd+Shift+U to go to the next.
-If you already use those keys for something else, yours stay; pick others in Settings, Shortcuts.
-The list shows the last usage Kaze saw for each account.
+**Switch:** click the account in the status bar and pick one, or press Cmd+Shift+U. With two accounts the
+shortcut goes to the other one; with three or more it opens the list. If you already use those keys for
+something else, yours stay; pick others in Settings, Shortcuts. The list shows the last usage Kaze saw for
+each account.
 
 - **Claude is idle in this tab:** Kaze closes Claude and reopens the same chat on the other account.
 - **Claude is working:** the switch waits until it is done and quiet. Pick the tab's own account to cancel.
+  A tab that never stops printing, for example because your status line has a clock, can look busy for good:
+  after 3 minutes Kaze says so once and keeps waiting. If Claude is done, close it: the tab then changes
+  account, and `claude --resume` opens the chat again.
 - **There is an unsent message:** Kaze leaves the tab alone and tells you.
 - **A plain shell:** the next `claude` you run there uses the picked account.
 
@@ -1393,8 +1398,8 @@ copies or saves a login; Claude keeps each one itself. Added accounts live in `c
 says so and leaves it alone. Move it out of that account's folder, and Kaze shares it again the next time
 you open Settings, Agents or a new tab on that account.
 
-**Remove** signs the account out and deletes its folder, with its prompt history and any MCP servers you
-added only there. Everything shared stays in `~/.claude`. Files that are not shared are first moved to
+**Remove** signs the account out and deletes its folder, with its login, prompt history and any MCP servers you
+added only there. Everything shared stays in `~/.claude`. Other files, hidden ones too, are first moved to
 `claude-accounts-kept`, beside `claude-accounts`; Kaze lists them before you confirm and never deletes that
 folder. Close or switch the tabs using the account first.
 
