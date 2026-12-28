@@ -157,7 +157,7 @@ func (win *window) readyAccount(id string) {
 		return
 	}
 	if bad := st.Check(id); len(bad) > 0 {
-		win.accountWarn(st.Name(id) + " no longer shares " + strings.Join(bad, ", ") + " with " + st.Name(accounts.Main) + ". Kaze left it as it is.")
+		win.accountWarn(st.Name(id) + " does not share " + strings.Join(bad, ", ") + " with " + st.Name(accounts.Main) + ". Kaze left it as it is.")
 	}
 	if win.claudeOn(id) {
 		return // that Claude rewrites the same file

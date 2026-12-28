@@ -19,7 +19,7 @@ func keysAccounts(t *testing.T, body string) (*acctFixture, []string) {
 		input.SetReserved(runtime.GOOS, km.shortcuts())
 	})
 	f := accountsWindow(t)
-	if err := f.accts.store.Delete(f.work); err != nil {
+	if _, err := f.accts.store.Delete(f.work); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Dir(f.cfgPath), 0o700); err != nil {
@@ -65,7 +65,7 @@ func TestSwitchKeysComeAndGoWithTheSecondAccount(t *testing.T) {
 	id := f.add("Work")
 	f.accountsChanged()
 	f.wantKeys("two accounts", def, actSwitchAccount, formatShortcut(runtime.GOOS, def))
-	if err := f.accts.store.Delete(id); err != nil {
+	if _, err := f.accts.store.Delete(id); err != nil {
 		t.Fatal(err)
 	}
 	f.accountsChanged()
@@ -97,7 +97,7 @@ func TestASecondAccountLeavesTheOwnersKeysAlone(t *testing.T) {
 		t.Fatalf("no question: %+v", m)
 	}
 	f.set.keyMsg = keyMessage{}
-	if err := f.accts.store.Delete(id); err != nil {
+	if _, err := f.accts.store.Delete(id); err != nil {
 		t.Fatal(err)
 	}
 	f.accountsChanged()

@@ -537,7 +537,11 @@ The Agents section reads `~/.claude/settings.json` and shows the state of the en
 needs: the Stop hook (`notify done`), the Notification hook (`notify needs`), the prompt hook
 (`notify prompt`, shown as "Command each session runs"), the status line (`statusline`), the
 three subagent hooks (`notify agent-start`, `notify agent-stop` and `notify tool`, see Subagents)
-and the SessionStart hook (`notify session`, which names the agent in the sidebar as soon as it opens):
+and the SessionStart hook (`notify session`, which names the agent in the sidebar as soon as it opens).
+Two more are optional: Interrupt and StopFailure (both `notify interrupt`) tell kaze when you stop a reply
+or a usage limit does, so the row stops saying running at once. They need Claude Code 2.1.335 or later, so
+update it first; an older one warns about hooks it does not know. **Fix** never adds them; their own row has
+an **Add** button. The states of the needed entries:
 
 | State | Meaning |
 |---|---|
@@ -586,8 +590,8 @@ reminder stays until dismissed or Kaze restarts. Kaze never changes Codex's
 
 Session rows and the palette show `claude` or `codex` before the submitted command.
 Codex commands can start with `/` or `$` (for skills). Codex's Interrupt hook clears
-`running` without a done notification; Claude's existing interrupt limitation
-still applies. The shared usage switch shows **Claude** usage only. The palette's
+`running` without a done notification; Claude does the same once its optional
+Interrupt and StopFailure hooks are added. The shared usage switch shows **Claude** usage only. The palette's
 skill catalog and skill launcher remain for Claude Code.
 
 Codex Stop and SubagentStop print `{}` and always exit successfully, including outside Kaze.
@@ -1357,16 +1361,18 @@ tab from one to the other, with the same chat, when a limit runs out.
 If both end up as the same Claude account, the row says so.
 
 **Switch:** click the account in the status bar and pick one, or press Cmd+Shift+U to go to the next.
+If you already use those keys for something else, yours stay; pick others in Settings, Shortcuts.
 The list shows the last usage Kaze saw for each account.
 
 - **Claude is idle in this tab:** Kaze closes Claude and reopens the same chat on the other account.
-- **Claude is working:** the switch waits until it is done. Pick the tab's own account to cancel.
+- **Claude is working:** the switch waits until it is done and quiet. Pick the tab's own account to cancel.
 - **There is an unsent message:** Kaze leaves the tab alone and tells you.
 - **A plain shell:** the next `claude` you run there uses the picked account.
 
 New tabs use the account you picked last. Other open tabs stay on theirs, so two accounts can run side by
 side. Claude may ask you to confirm the first time a chat opens on another account. Kaze never answers
-that for you.
+that for you, and messages from other tabs are refused until the reopened Claude reports in (5 minutes at
+most).
 
 **What is shared:** these are the same files in `~/.claude` for every account, so a change on one shows on
 all of them:

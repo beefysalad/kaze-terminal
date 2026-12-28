@@ -12,9 +12,13 @@ One tab can move to another Claude account and keep its chat. Spec
   Chats and settings are links to the first account's files. `internal/accounts` owns the folders.
 - **Kaze never touches a login.** It does not read, copy or store one. `claude auth status` gives the email that
   Settings shows, and that is not saved.
-- **No hook reports an interrupted reply or a usage limit stop**, so a tab silent for 20 seconds counts as idle
-  for a switch.
-- **Ctrl+C twice closes Claude.** If the shell prompt is not back in 10 seconds, Kaze gives up and says so.
+- **Interrupted replies and limit stops** are reported by the optional Interrupt and StopFailure hooks (Claude Code
+  2.1.335 or later). Without them, a tab silent for 20 seconds counts as idle for a switch.
+- **A tab that looks idle must also be quiet for 2 seconds**, because Claude can carry on without a new prompt.
+- **Ctrl+C twice closes Claude**, with one more pair after 1.5 seconds for an open menu. If the shell prompt is not
+  back in 10 seconds, Kaze gives up and says so.
+- **The switch shortcut never takes keys another action has**; it then has no shortcut.
+- **Remove** moves anything that is not a link or Claude's own state to `claude-accounts-kept` first.
 - **Off on Windows** (`accountsSupported`): links there need extra rights and it is untested.
 - **Not seen yet:** a real switch in a built Kaze, and Claude's own question when a chat opens on another account.
 

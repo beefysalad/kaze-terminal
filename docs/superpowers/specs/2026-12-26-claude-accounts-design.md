@@ -36,13 +36,13 @@ The owner has two Claude accounts and switches between them often. Today that me
 ## How it works
 
 - **Main account:** `~/.claude`, always with `CLAUDE_CONFIG_DIR` unset, since Claude ties the login to that setting. An added account gets its own folder in Kaze's data directory.
-- **Shared by link:** `projects` (chats and memory), `settings.json`, `CLAUDE.md`, `skills`, `agents`, `commands`, `plugins`.
+- **Shared by link:** `projects` (chats and memory), `settings.json`, `CLAUDE.md`, `skills`, `agents`, `commands`, `plugins`, and since the review of PR 246 the other personal and per-chat entries listed in `internal/accounts/shared.go`.
 - **Copied one way, main to added:** MCP servers and trusted folders from `~/.claude.json`, and only while no Claude runs on the added account. Account details in that file are never copied.
 - **Everything else stays separate.** If a shared item is no longer a link, Kaze reports it and does not overwrite it.
 - **Launching:** new tabs get the setting in their environment. In an open tab, Kaze types the change and `claude --resume <id>` at the shell prompt, quoted for that shell (zsh, bash, sh, PowerShell).
 - **Closing safely:** Kaze types the resume line only after it sees that Claude has quit and the shell is back at its prompt. If that does not happen in time, it stops and says so. The chat stays saved.
 - **Knowing the account:** `kaze notify` and `kaze statusline` report the folder Claude is really using, so the label is right even if the owner starts Claude by hand.
-- **Removing an account** signs it out and removes its folder and links. It never follows a link into `~/.claude`.
+- **Removing an account** signs it out and removes its folder and links. Files of yours that are not links are moved to `claude-accounts-kept` first. It never follows a link into `~/.claude`.
 
 ## Risks to test first
 
