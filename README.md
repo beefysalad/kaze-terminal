@@ -1368,13 +1368,29 @@ New tabs use the account you picked last. Other open tabs stay on theirs, so two
 side. Claude may ask you to confirm the first time a chat opens on another account. Kaze never answers
 that for you.
 
-**What is shared:** chats, settings, skills, plugins and `CLAUDE.md` are the same files for every
-account. MCP servers and folder trust are copied from the first account. An MCP server that needs a
-sign-in needs one per account.
+**What is shared:** these are the same files in `~/.claude` for every account, so a change on one shows on
+all of them:
 
-**What is separate:** the login. Kaze never reads, copies or saves a login; Claude keeps each one itself.
-Added accounts live in `claude-accounts` beside `config.toml`, one folder each. **Remove** signs the
-account out and deletes its folder, not your chats. Close or switch the tabs using it first.
+- **Yours:** settings, `CLAUDE.md`, `rules`, skills, agents, commands, plugins, output styles, themes,
+  workflows, `keybindings.json`, `loop.md` and what your subagents remember (`agent-memory`).
+- **Each chat's:** the chat and its memory, the copies Claude rewinds edits from, plans and task lists.
+
+Kaze makes the shared folders that `~/.claude` does not have yet. MCP servers and folder trust are copied
+from the first account. An MCP server that needs a sign-in needs one per account.
+
+**What is separate:** the login, prompt history (the up arrow), usage totals, scheduled tasks from the
+Claude desktop app, channel setups, background sessions, and Claude's caches and logs. Kaze never reads,
+copies or saves a login; Claude keeps each one itself. Added accounts live in `claude-accounts` beside
+`config.toml`, one folder each.
+
+**If something is not shared:** when an account has a real file or folder where the shared one belongs, Kaze
+says so and leaves it alone. Move it out of that account's folder, and Kaze shares it again the next time
+you open Settings, Agents or a new tab on that account.
+
+**Remove** signs the account out and deletes its folder, with its prompt history and any MCP servers you
+added only there. Everything shared stays in `~/.claude`. Files that are not shared are first moved to
+`claude-accounts-kept`, beside `claude-accounts`; Kaze lists them before you confirm and never deletes that
+folder. Close or switch the tabs using the account first.
 
 A reopened chat starts with plain `claude --resume`, so extra flags you launched it with are not kept.
 

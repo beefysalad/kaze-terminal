@@ -514,6 +514,7 @@ func (win *window) shutdown() {
 		win.freezeRestore()
 		win.restore.Flush()
 	}
+	_ = win.accts.store.Flush() // an account name typed just before
 	win.cancelRuns()
 	var done chan struct{}
 	if win.srv != nil {

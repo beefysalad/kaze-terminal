@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -146,6 +147,71 @@ func TestRemovingAnAccountSignsOutFirst(t *testing.T) {
 		if a == actSwitchAccount {
 			t.Fatal("the shortcut stayed with one account")
 		}
+	}
+}
+
+// Typing a name shows at once, is not written for each letter on the UI goroutine,
+// and is not lost when Kaze closes right after.
+func TestRenamingAnAccountIsSavedByTheTimeKazeCloses(t *testing.T) {
+	f := accountsWindow(t)
+	f.accts.page.ask = &fakeAsker{}
+	f.loadAccounts()
+	was, err := os.ReadFile(f.accts.store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"C", "Cl", "Client"} {
+		for _, r := range f.accountRows() {
+			for _, c := range r.ctrls {
+				if c.id == "account_name_"+f.work {
+					c.set(name)
+				}
+			}
+		}
+	}
+	if f.accts.store.Name(f.work) != "Client" {
+		t.Fatal("the name does not show")
+	}
+	if now, _ := os.ReadFile(f.accts.store.Path); string(now) != string(was) {
+		t.Fatal("written while typing")
+	}
+	f.shutdown()
+	if now, _ := os.ReadFile(f.accts.store.Path); !strings.Contains(string(now), `"Client"`) {
+		t.Fatal("the name is lost")
+	}
+}
+
+// The question must be true: what is not shared is named, kept, and its place said.
+func TestRemovingSaysWhatIsKeptAndWhere(t *testing.T) {
+	f := accountsWindow(t)
+	f.accts.page.ask = &fakeAsker{}
+	f.accountsAct("account_remove", 1)
+	if text := strings.Join(f.accountsDialog().lines, " "); !strings.Contains(text, "prompt history") || strings.Contains(text, "Not shared") {
+		t.Fatal(text)
+	}
+	f.accountsAct("dialog_cancel", 0)
+
+	link := filepath.Join(f.accts.store.Dir(f.work), "projects")
+	os.Remove(link)
+	os.MkdirAll(filepath.Join(link, "p"), 0o700)
+	if err := os.WriteFile(filepath.Join(link, "p", "x.jsonl"), []byte("only here"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.loadAccounts()
+	if r := f.rowOf("Work"); !strings.Contains(r.hint, "Not shared: projects") {
+		t.Fatal(r.hint)
+	}
+	f.accountsAct("account_remove", 1)
+	text := strings.Join(f.accountsDialog().lines, " ")
+	if !strings.Contains(text, "Not shared, so moved") || !strings.Contains(text, "projects") || !strings.Contains(text, "claude-accounts-kept") {
+		t.Fatal(text)
+	}
+	f.accountsAct("account_remove_yes", 0)
+	f.posted(func() bool { return f.accts.page.busy == "" })
+	f.wantNotice("claude-accounts-kept")
+	got, _ := filepath.Glob(filepath.Join(f.accts.store.Kept(), "Work-*", "projects", "p", "x.jsonl"))
+	if len(got) != 1 {
+		t.Fatal("the chat is gone")
 	}
 }
 

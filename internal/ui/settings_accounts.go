@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,10 +21,11 @@ const accountAskFor = 20 * time.Second
 type accountsPage struct {
 	names  map[string]string       // the name fields as typed
 	logins map[string]accountLogin // the last answers, by account
-	bad    map[string][]string     // shared items that are no longer links
+	bad    map[string][]string     // shared items that are not links
 	asked  int                     // which round of questions is current
 	add    string                  // the new account's name as typed
 	remove string                  // the account the open dialog would remove
+	keeps  []string                // what the dialog's account has that is not shared
 	busy   string                  // the account being removed
 	ask    accountAsker            // tests replace it
 }
@@ -121,8 +123,13 @@ func (win *window) accountRow(i int, a accounts.Account) settingRow {
 		if strings.TrimSpace(s) == "" {
 			return // the old name stays until there is a new one
 		}
-		if err := win.accts.store.Rename(a.ID, s); err != nil {
-			win.note("Name not saved: " + err.Error())
+		failed := func(err error) { win.note("Name not saved: " + err.Error()) }
+		if err := win.accts.store.RenameSoon(a.ID, s, func(err error) {
+			if err != nil {
+				win.post(func(*window) { failed(err) })
+			}
+		}); err != nil {
+			failed(err)
 		}
 	}}}
 	l, known := p.logins[a.ID]
@@ -153,7 +160,7 @@ func (win *window) accountRow(i int, a accounts.Account) settingRow {
 	}
 	if a.ID != accounts.Main && p.busy != a.ID {
 		if bad := p.bad[a.ID]; len(bad) > 0 {
-			r.hint = "No longer shared: " + strings.Join(bad, ", ") + ". Kaze left it as it is."
+			r.hint = "Not shared: " + strings.Join(bad, ", ") + ". This account has its own, and Kaze left it as it is."
 		}
 		r.ctrls = append(r.ctrls, ctrl{kind: ctlButton, id: "account_remove", arg: i, text: "Remove", danger: true})
 	}
@@ -189,7 +196,7 @@ func (win *window) accountsAct(id string, arg int) bool {
 			win.note(list[arg].Name + " is in use in " + n + ". Close that tab or switch it first.")
 			return true
 		}
-		p.remove = list[arg].ID
+		p.remove, p.keeps = list[arg].ID, st.Unshared(list[arg].ID)
 	case "dialog_cancel":
 		if p.remove == "" {
 			return false
@@ -231,10 +238,19 @@ func (win *window) accountsDialog() *dialogBox {
 		return nil
 	}
 	name := win.accts.store.Name(id)
-	return &dialogBox{title: "Remove " + name + "?", lines: []string{
-		"Claude signs out of " + name + ", and its folder in Kaze is deleted.",
-		"Your chats, settings, skills and plugins stay: they are in ~/.claude.",
-	}, buttons: []ctrl{
+	lines := []string{
+		"Claude signs out of " + name + ", and its folder in Kaze is deleted. Its prompt history and any MCP servers you added only there go with it.",
+		"What it shares stays in ~/.claude: chats, settings, skills, plugins and your other personal files.",
+	}
+	if keeps := win.accts.page.keeps; len(keeps) > 0 {
+		const most = 8
+		text := strings.Join(keeps[:min(len(keeps), most)], ", ")
+		if n := len(keeps) - most; n > 0 {
+			text += fmt.Sprintf(" and %d more", n)
+		}
+		lines = append(lines, "Not shared, so moved to "+tildeHome(win.accts.store.Kept(), win.home)+" first: "+cleanText(text)+".")
+	}
+	return &dialogBox{title: "Remove " + name + "?", lines: lines, buttons: []ctrl{
 		{kind: ctlButton, id: "dialog_cancel", text: "Cancel"},
 		{kind: ctlButton, id: "account_remove_yes", text: "Remove", danger: true},
 	}}
@@ -261,8 +277,9 @@ func (win *window) removeAccount() {
 				win.note(name + " is signed out but still used by a tab, so its folder stays.")
 				return
 			}
+			kept := ""
 			if err == nil {
-				err = st.Delete(id)
+				kept, err = st.Delete(id)
 			}
 			if err != nil {
 				win.note(name + " was not removed: " + err.Error())
@@ -270,6 +287,10 @@ func (win *window) removeAccount() {
 			}
 			delete(win.accts.usage, id)
 			win.accountsChanged()
+			if kept != "" {
+				win.note(name + " is removed. What it did not share is in " + tildeHome(kept, win.home) + ".")
+				return
+			}
 			win.note(name + " is removed.")
 		})
 	}()

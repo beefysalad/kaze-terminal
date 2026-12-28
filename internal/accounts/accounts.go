@@ -43,16 +43,6 @@ const (
 	configName = ".claude.json"
 )
 
-// shared are the items every account has in common. A folder that ~/.claude lacks
-// is made there, so there is something to link to.
-var shared = []struct {
-	name string
-	dir  bool
-}{
-	{"projects", true}, {"settings.json", false}, {"CLAUDE.md", false},
-	{"skills", true}, {"agents", true}, {"commands", true}, {"plugins", true},
-}
-
 // Account is one Claude login by the owner's name for it.
 type Account struct {
 	ID   string `json:"id"`
@@ -77,15 +67,20 @@ type Store struct {
 	Root string // holds one folder per added account
 	Home string
 
+	saving sync.Mutex // held over every write of the file; taken before mu
 	mu     sync.RWMutex
 	f      file
 	bad    error // the file could not be read, so it is not written over
 	synced map[string][2]stamp
+
+	pause time.Duration // how long after the last letter of a name it is saved
+	waits bool          // f has a name that is not saved yet
+	timer *time.Timer   // saves it
 }
 
 // New keeps its files in dir, Kaze's settings folder.
 func New(dir, home string) *Store {
-	return &Store{Path: filepath.Join(dir, "accounts.json"), Root: filepath.Join(dir, "claude-accounts"), Home: home, synced: map[string][2]stamp{}}
+	return &Store{Path: filepath.Join(dir, "accounts.json"), Root: filepath.Join(dir, "claude-accounts"), Home: home, synced: map[string][2]stamp{}, pause: 500 * time.Millisecond}
 }
 
 // ValidID says whether id can name an added account's folder.
@@ -156,7 +151,14 @@ func readBounded(path string, limit int64) ([]byte, error) {
 	return b, err
 }
 
-// change edits a copy, saves it and only then keeps it. The caller holds mu.
+// lock is for a change that saves at once. It returns the unlock.
+func (s *Store) lock() func() {
+	s.saving.Lock()
+	s.mu.Lock()
+	return func() { s.mu.Unlock(); s.saving.Unlock() }
+}
+
+// change edits a copy, saves it and only then keeps it. The caller holds lock.
 func (s *Store) change(edit func(*file)) error {
 	if s.bad != nil {
 		return fmt.Errorf("accounts.json can't be read: %w", s.bad)
@@ -164,16 +166,59 @@ func (s *Store) change(edit func(*file)) error {
 	f := s.f
 	f.Added = slices.Clone(f.Added)
 	edit(&f)
+	if err := s.write(f); err != nil {
+		return err
+	}
+	s.f = f
+	s.unwait()
+	return nil
+}
+
+func (s *Store) write(f file) error {
 	f.Version = 1
 	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := writeAtomic(s.Path, append(b, '\n')); err != nil {
-		return err
+	return writeAtomic(s.Path, append(b, '\n'))
+}
+
+// unwait is for when f is being saved.
+func (s *Store) unwait() {
+	s.waits = false
+	if s.timer != nil {
+		s.timer.Stop()
 	}
-	s.f = f
-	return nil
+}
+
+// Flush saves a name that still waits. Kaze calls it when it closes.
+func (s *Store) Flush() error {
+	if s == nil {
+		return nil
+	}
+	_, err := s.flush()
+	return err
+}
+
+// flush writes without holding mu, so that the UI can go on reading meanwhile.
+func (s *Store) flush() (wrote bool, err error) {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+	s.mu.Lock()
+	if !s.waits {
+		s.mu.Unlock()
+		return false, nil
+	}
+	s.unwait()
+	f := s.f
+	f.Added = slices.Clone(f.Added)
+	s.mu.Unlock()
+	if err = s.write(f); err != nil {
+		s.mu.Lock()
+		s.waits = true // for the next change, or for Flush
+		s.mu.Unlock()
+	}
+	return true, err
 }
 
 func writeAtomic(path string, b []byte) error {
@@ -258,32 +303,64 @@ func (s *Store) Picked() string {
 
 // Pick makes id the account new tabs use.
 func (s *Store) Pick(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	if id != Main && s.f.index(id) < 0 {
 		return errors.New("that account no longer exists")
 	}
 	return s.change(func(f *file) { f.Picked = id })
 }
 
-// Rename gives id a new name.
-func (s *Store) Rename(id, name string) error {
+// rename makes the edit for a new name.
+func (s *Store) rename(id, name string) (func(*file), error) {
 	if name = cleanName(name); name == "" {
-		return errors.New("an account needs a name")
+		return nil, errors.New("an account needs a name")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	i := s.f.index(id)
 	if id != Main && i < 0 {
-		return errors.New("that account no longer exists")
+		return nil, errors.New("that account no longer exists")
 	}
-	return s.change(func(f *file) {
+	return func(f *file) {
 		if id == Main {
 			f.Main = name
 		} else {
 			f.Added[i].Name = name
 		}
+	}, nil
+}
+
+// Rename gives id a new name.
+func (s *Store) Rename(id, name string) error {
+	defer s.lock()()
+	edit, err := s.rename(id, name)
+	if err != nil {
+		return err
+	}
+	return s.change(edit)
+}
+
+// RenameSoon is Rename for a name that is being typed: it holds at once and is saved
+// after a pause, off the caller's goroutine, or by Flush. saved gets the result of the
+// save after the pause, on another goroutine.
+func (s *Store) RenameSoon(id, name string, saved func(error)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	edit, err := s.rename(id, name)
+	if err != nil {
+		return err
+	}
+	if s.bad != nil {
+		return fmt.Errorf("accounts.json can't be read: %w", s.bad)
+	}
+	s.f.Added = slices.Clone(s.f.Added)
+	edit(&s.f)
+	s.unwait()
+	s.waits = true
+	s.timer = time.AfterFunc(s.pause, func() {
+		if wrote, err := s.flush(); wrote && saved != nil {
+			saved(err)
+		}
 	})
+	return nil
 }
 
 // Dir is an added account's folder.
@@ -297,8 +374,7 @@ func (s *Store) Add(name string) (Account, error) {
 	if name = cleanName(name); name == "" {
 		return Account{}, errors.New("an account needs a name")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	if len(s.f.Added) >= maxAdded {
 		return Account{}, fmt.Errorf("Kaze keeps at most %d extra accounts", maxAdded)
 	}
@@ -313,8 +389,8 @@ func (s *Store) Add(name string) (Account, error) {
 	if err := os.Mkdir(s.Dir(a.ID), 0o700); err != nil {
 		return Account{}, err
 	}
-	bad, err := s.link(a.ID)
-	if err == nil && len(bad) > 0 {
+	var err error
+	if bad := s.link(a.ID); len(bad) > 0 {
 		err = errors.New("could not link " + strings.Join(bad, ", "))
 	}
 	if err == nil {
@@ -324,90 +400,21 @@ func (s *Store) Add(name string) (Account, error) {
 		err = s.change(func(f *file) { f.Added = append(f.Added, a) })
 	}
 	if err != nil {
-		_ = s.removeDir(a.ID)
+		_, _ = s.removeDir(a)
 		return Account{}, err
 	}
 	return a, nil
 }
 
-// Check links shared items that are new in ~/.claude and names those in id's
-// folder that are something else than Kaze's link. It never replaces one.
+// Check links shared items that are new in ~/.claude, or new in Kaze, and names those
+// that id does not share. What the owner put in the way stays as it is.
 func (s *Store) Check(id string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.f.index(id) < 0 {
 		return nil
 	}
-	bad, err := s.link(id)
-	if err != nil {
-		return []string{err.Error()}
-	}
-	return bad
-}
-
-func (s *Store) link(id string) (bad []string, err error) {
-	for _, it := range shared {
-		from, at := filepath.Join(s.mainDir(), it.name), filepath.Join(s.Dir(id), it.name)
-		if _, err := os.Lstat(at); err == nil {
-			if to, err := os.Readlink(at); err != nil || to != from {
-				bad = append(bad, it.name)
-			}
-			continue
-		}
-		if _, err := os.Stat(from); os.IsNotExist(err) {
-			if !it.dir {
-				continue // linked once it exists: Claude may replace a link to nothing
-			}
-			if err := os.MkdirAll(from, 0o700); err != nil {
-				return bad, err
-			}
-		}
-		if err := os.Symlink(from, at); err != nil {
-			return bad, err
-		}
-	}
-	return bad, nil
-}
-
-// Delete removes id's folder and forgets the account. Signing out comes first and
-// is the caller's. Links are removed, never followed.
-func (s *Store) Delete(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !ValidID(id) || s.f.index(id) < 0 {
-		return errors.New("that account no longer exists")
-	}
-	if s.bad != nil {
-		return s.bad
-	}
-	if err := s.removeDir(id); err != nil {
-		return err
-	}
-	delete(s.synced, id)
-	return s.change(func(f *file) {
-		f.Added = slices.Delete(f.Added, f.index(id), f.index(id)+1)
-		if f.Picked == id {
-			f.Picked = ""
-		}
-	})
-}
-
-// removeDir unlinks the shared items before the rest. os.RemoveAll does not follow
-// links either; this keeps ~/.claude safe even from a mistake there.
-func (s *Store) removeDir(id string) error {
-	dir := s.Dir(id)
-	if st, err := os.Lstat(dir); err == nil && !st.IsDir() {
-		return os.Remove(dir)
-	}
-	for _, it := range shared {
-		at := filepath.Join(dir, it.name)
-		if st, err := os.Lstat(at); err == nil && st.Mode()&os.ModeSymlink != 0 {
-			if err := os.Remove(at); err != nil {
-				return err
-			}
-		}
-	}
-	return os.RemoveAll(dir)
+	return s.link(id)
 }
 
 // ByDir is the account whose folder a hook reported.
