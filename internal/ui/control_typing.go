@@ -58,6 +58,10 @@ type ownerInput struct {
 	unsure bool   // the last Enter may have sent the draft or only edited it
 	asking bool   // an approval prompt is up: the next answer is not a draft
 
+	// opening is set while a Claude that Kaze reopened has not reported in: it may ask
+	// about the account, and a number key answers that without Enter.
+	opening bool
+
 	// blocked holds messages back from an approval prompt until a hook says it is
 	// over, or Escape or Ctrl+C ends it: an answer can bring up a second question.
 	blocked bool
@@ -154,6 +158,10 @@ func (o *ownerInput) noteLocked(p []byte) {
 		return
 	}
 	if quietReport(p) {
+		return
+	}
+	if o.opening && len(p) == 1 && p[0] >= '0' && p[0] <= '9' && len(o.text) == 0 && !o.loose {
+		o.recall = false
 		return
 	}
 	if o.typedLocked() && string(p) != "\x1b" && p[0] != '\r' && p[0] != 0x03 {
@@ -455,6 +463,9 @@ func (h *controlHost) ownerHook(id tabs.TabID, kind notify.Kind) {
 	o := &target.owner
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if kind == notify.KindSession || kind == notify.KindPrompt {
+		o.opening = false
+	}
 	switch kind {
 	case notify.KindNeeds:
 		o.asking, o.blocked = true, true
@@ -469,6 +480,13 @@ func (h *controlHost) ownerHook(id tabs.TabID, kind notify.Kind) {
 	case notify.KindDone, notify.KindInterrupt, notify.KindSession:
 		o.asking, o.blocked = false, false
 	}
+}
+
+// setOpening says whether a Claude that Kaze reopened may be asking about the account.
+func (o *ownerInput) setOpening(v bool) {
+	o.mu.Lock()
+	o.opening = v
+	o.mu.Unlock()
 }
 
 // ownerAgentLeft ends the approval prompt of an agent that quit.

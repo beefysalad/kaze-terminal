@@ -92,3 +92,14 @@ func TestNameRejectsLeadingHyphen(t *testing.T) {
 		}
 	}
 }
+
+// Why a tab takes no message now reaches the sender, who may try again.
+func TestABusyTabSaysWhy(t *testing.T) {
+	busy := &Error{Code: CodeBusy, Message: "that tab is changing"}
+	h := &fakeHost{tabs: []TabInfo{{ID: "t1"}}, err: busy}
+	for _, r := range []Request{{Op: "send", Tab: "t1", Text: "x"}, {Op: "keys", Tab: "t1", Args: []string{"enter"}}} {
+		if got := Handle(h, r); got.Error == nil || *got.Error != *busy {
+			t.Errorf("%s: %+v", r.Op, got.Error)
+		}
+	}
+}

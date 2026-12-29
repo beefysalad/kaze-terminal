@@ -380,7 +380,7 @@ func WorkerInputGuard(tab TabInfo) *Error {
 
 func inputError(err error) Reply {
 	var refusal *Error
-	if errors.As(err, &refusal) && refusal.Code == CodeNotAllowed {
+	if errors.As(err, &refusal) && (refusal.Code == CodeNotAllowed || refusal.Code == CodeBusy) {
 		return Reply{Error: refusal}
 	}
 	return Reply{Error: &Error{CodeHostError, "could not submit to tab"}}

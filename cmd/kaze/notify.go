@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/beefysalad/kaze-terminal/internal/accounts"
 	"github.com/beefysalad/kaze-terminal/internal/notify"
 )
 
@@ -51,10 +52,8 @@ func notifyArgs(args []string) (notify.Kind, string, bool) {
 	}
 	kind := notify.Kind(args[0])
 	switch kind {
-	case notify.KindDone, notify.KindNeeds, notify.KindPrompt, notify.KindSession:
+	case notify.KindDone, notify.KindNeeds, notify.KindPrompt, notify.KindSession, notify.KindInterrupt:
 		return kind, agent, true
-	case notify.KindInterrupt:
-		return kind, agent, agent == "codex"
 	case notify.KindAgentStart, notify.KindAgentStop, notify.KindTool:
 		return kind, agent, true
 	}
@@ -82,6 +81,9 @@ func runNotifyOutput(args []string, stdin io.Reader, env func(string) string, st
 		return 0 // not run from a kaze tab
 	}
 	msg := notify.Msg{Tab: tab, Kind: kind, Agent: agent}
+	if agent != "codex" {
+		msg.ConfigDir = claudeDir(env)
+	}
 	if stdin != nil {
 		var hook struct {
 			Message    string          `json:"message"`
@@ -95,6 +97,7 @@ func runNotifyOutput(args []string, stdin io.Reader, env func(string) string, st
 			ToolName   string          `json:"tool_name"`
 			ToolInput  json.RawMessage `json:"tool_input"`
 			Last       string          `json:"last_assistant_message"`
+			Source     string          `json:"source"`
 		}
 		parsed := json.Unmarshal(readStdinLimited(stdin, stdinWait), &hook) == nil
 		if parsed && kind == notify.KindPrompt && agent == "codex" && hook.AgentID != "" {
@@ -103,6 +106,15 @@ func runNotifyOutput(args []string, stdin io.Reader, env func(string) string, st
 			kind = notify.KindAgentStart
 			msg.Kind = kind
 			msg.TaskPrompt = notify.FitReport(strings.TrimSpace(hook.Prompt), notify.MaxPrompt)
+		}
+		if parsed && kind == notify.KindSession && agent != "codex" && hook.Source == notify.SourceCompact {
+			if hook.AgentID != "" {
+				return 0 // a subagent compacted; the session goes on
+			}
+			msg.Source = notify.SourceCompact
+		}
+		if parsed && kind == notify.KindInterrupt && agent != "codex" && hook.AgentID != "" {
+			return 0 // only a subagent's turn ended
 		}
 		var docs []string
 		if parsed && kind == notify.KindTool {
@@ -168,6 +180,16 @@ func kazeTab(env func(string) string) (addr, token string, tab int, ok bool) {
 	addr, token = env("KAZE_NOTIFY"), env("KAZE_NOTIFY_TOKEN")
 	tab, err := strconv.Atoi(env("KAZE_TAB_ID"))
 	return addr, token, tab, addr != "" && token != "" && err == nil && tab > 0
+}
+
+// claudeDir is the folder of the Claude that ran this command. Its hooks and
+// status line get its environment, so this holds however Claude was started.
+func claudeDir(env func(string) string) string {
+	dir := env(accounts.EnvVar)
+	if dir == "" {
+		return notify.ConfigDefault
+	}
+	return notify.CleanConfigDir(dir)
 }
 
 // readStdinLimited returns what arrived within wait, at most stdinCap bytes. The

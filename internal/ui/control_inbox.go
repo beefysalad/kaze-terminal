@@ -140,6 +140,8 @@ func (win *window) workerNote(id tabs.TabID, w *worker, event string) {
 		body = label + " is waiting for an approval prompt. The owner has to answer it in that tab."
 	case "done":
 		body = label + " finished working and is idle."
+	case "stopped":
+		body = label + " stopped before it finished: its reply was interrupted, or a usage limit or an error ended it. Check its work before you use it."
 	case "exited":
 		body = label + " exited. Its screen remains available while the tab is open."
 	case "not_started":
@@ -281,7 +283,7 @@ func (h *controlHost) submitNote(id string, text []byte) error {
 	if !idle {
 		return errNoteDeferred
 	}
-	if target.owner.begin(m.agent) != nil {
+	if target.switching.Load() || target.owner.begin(m.agent) != nil {
 		return errNoteDeferred
 	}
 	err = h.submitClaimed(id, m, target, false)

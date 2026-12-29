@@ -31,7 +31,8 @@ jobs:
         run: sh tools/test-session-keys.sh
       - name: Race checks
         if: runner.os == 'macOS'
-        run: go test -race -timeout=10m ./internal/control ./internal/input ./internal/sessionstate ./internal/tabs ./internal/term ./internal/subagents ./internal/screen ./internal/render ./internal/gitinfo ./internal/resources ./internal/ui
+        # internal/ui alone takes about 10 minutes here under the race detector.
+        run: go test -race -timeout=20m ./internal/accounts ./internal/control ./internal/input ./internal/sessionstate ./internal/tabs ./internal/term ./internal/subagents ./internal/screen ./internal/render ./internal/gitinfo ./internal/resources ./internal/ui
       - name: Native Windows resource sampling cost
         if: runner.os == 'Windows'
         shell: pwsh

@@ -23,6 +23,7 @@ type usageBox struct {
 
 type usageReport struct {
 	tab    tabs.TabID
+	acct   string // the Claude account it is about
 	u      notify.Usage
 	cwdSeq uint64 // the tab's folder-report count when the report arrived
 	shell  uint64 // shellSeq when the report arrived
@@ -30,19 +31,19 @@ type usageReport struct {
 }
 
 // put keeps the tab's newest report, but limits from an earlier, undrained
-// report survive one that has none.
-func (b *usageBox) put(tab tabs.TabID, u notify.Usage, cwdSeq, shell uint64) {
+// report on the same account survive one that has none.
+func (b *usageBox) put(tab tabs.TabID, acct string, u notify.Usage, cwdSeq, shell uint64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.seq++
 	if b.byTab == nil {
 		b.byTab = map[tabs.TabID]usageReport{}
 	}
-	if old, ok := b.byTab[tab]; ok {
+	if old, ok := b.byTab[tab]; ok && old.acct == acct {
 		u.FiveHour = usage.Merge(old.u.FiveHour, u.FiveHour)
 		u.Week = usage.Merge(old.u.Week, u.Week)
 	}
-	b.byTab[tab] = usageReport{tab, u, cwdSeq, shell, b.seq}
+	b.byTab[tab] = usageReport{tab, acct, u, cwdSeq, shell, b.seq}
 }
 
 // take empties the box, oldest report first.
@@ -67,11 +68,13 @@ type ctxEntry struct {
 }
 
 // drainUsage applies queued reports; UI goroutine only. Plan limits are
-// account-wide, so any tab's report counts, merged by usage.Merge.
+// account-wide, so any tab's report counts for its account, merged by usage.Merge.
 func (win *window) drainUsage() {
 	for _, r := range win.usageIn.take() {
-		win.acct.FiveHour = usage.Merge(win.acct.FiveHour, r.u.FiveHour)
-		win.acct.Week = usage.Merge(win.acct.Week, r.u.Week)
+		if u := win.usageFor(r.acct); u != nil {
+			u.FiveHour = usage.Merge(u.FiveHour, r.u.FiveHour)
+			u.Week = usage.Merge(u.Week, r.u.Week)
+		}
 		if !win.mgr.Has(r.tab) || win.agentOf(r.tab).agentName() == "codex" {
 			continue
 		}
@@ -95,7 +98,7 @@ func (win *window) drainUsage() {
 
 // usageSegments is the account limits plus the active tab's context while Claude still runs there.
 func (win *window) usageSegments(active *tabs.Tab, now time.Time) []usage.Segment {
-	u := win.acct
+	u := win.accountUsage(win.shownAccount(active))
 	if active != nil {
 		if e, ok := win.ctx[active.ID]; ok && e.cwdSeq == cwdSeq(active) {
 			u.Ctx = &e.pct

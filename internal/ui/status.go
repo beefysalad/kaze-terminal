@@ -193,6 +193,8 @@ type statusModel struct {
 	Usage           []usage.Detail
 	Model           string
 	Workers         int
+	Account         string // the tab's Claude account, "" with only one
+	AccountShort    string
 	Tabs            int
 	Resources       resources.Snapshot
 	Notice          string
@@ -223,8 +225,9 @@ func (win *window) statusModel(now time.Time) statusModel {
 		}
 	}
 	t := win.mgr.Active()
+	m.Account, m.AccountShort = win.accountLabel(t)
 	if win.opt.Config.ShowUsage {
-		u := win.acct
+		u := win.accountUsage(win.shownAccount(t))
 		if t != nil {
 			if e, ok := win.ctx[t.ID]; ok && e.cwdSeq == cwdSeq(t) {
 				u.Ctx = &e.pct

@@ -127,7 +127,7 @@ var iconNames = map[string]bool{
 	"doc": true, "appearance": true, "workspaces": true, "claude": true, "shortcuts": true, "updates": true,
 	"about": true, "check": true, "alert": true, "prompt": true, "chart": true, "download": true,
 	"panel": true, "panelRight": true, "search": true, "terminal": true, "cog": true, "agents": true, "plus": true, "folder": true, "branch": true, "chip": true, "tabs": true, "up": true,
-	"chevup": true, "chevright": true, "minus": true, "pause": true, "down": true, "close": true, "reset": true,
+	"chevup": true, "chevright": true, "minus": true, "pause": true, "down": true, "close": true, "reset": true, "user": true,
 }
 
 // toolIcon draws one of the sidebar and title bar buttons' icons (panel,
@@ -215,6 +215,9 @@ func (c *chrome) icon(gtx layout.Context, name string, r image.Rectangle, col co
 		line(12, 7.6, 12, 8.4)
 	case "check":
 		line(5, 12, 10, 17, 19, 7)
+	case "user":
+		circle(12, 8, 4, 2*math.Pi, 0)
+		circle(12, 21, 8, math.Pi, math.Pi)
 	case "alert":
 		circle(12, 12, 9, 2*math.Pi, 0)
 		line(12, 8, 12, 12.5)

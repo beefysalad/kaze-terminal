@@ -1,6 +1,31 @@
 # kaze handoff
 
-Last updated: 2026-12-24, the night fixes (PR #244): agent messages wait for unsent text, and six visual fixes; they ship in 0.53.1.
+Last updated: 2026-12-28, switching between Claude accounts (KT-9).
+
+## Claude accounts (KT-9, not released yet)
+
+One tab can move to another Claude account and keep its chat. Spec
+`docs/superpowers/specs/2026-12-26-claude-accounts-design.md`, plan
+`docs/superpowers/plans/2026-12-28-claude-accounts.md`, spike results `spike/claude-accounts/README.md`.
+
+- **How it works:** each added account has its own `CLAUDE_CONFIG_DIR` folder; the first account leaves it unset.
+  Chats and settings are links to the first account's files. `internal/accounts` owns the folders.
+- **Kaze never touches a login.** It does not read, copy or store one. `claude auth status` gives the email that
+  Settings shows, and that is not saved.
+- **Interrupted replies and limit stops** are reported by the optional Interrupt and StopFailure hooks (Claude Code
+  2.1.335 or later). Without them, a tab silent for 20 seconds counts as idle for a switch.
+- **A tab that looks idle must also be quiet for 2 seconds**, because Claude can carry on without a new prompt.
+  After 3 minutes in which only the output holds a switch back, Kaze says so once and keeps waiting.
+- **Is the shell at its prompt?** `term.Session.Running` goes by OSC 133;A marks, and only once one came while the
+  shell itself was in front (ssh and nested shells send marks too). For other shells, being in front for 0.7
+  seconds counts, so Kaze cannot see that a sourced script there waits for an answer.
+- **Ctrl+C twice closes Claude**, with one more pair after 1.5 seconds for an open menu. If the shell prompt is not
+  back in 10 seconds, Kaze gives up and says so.
+- **The switch shortcut never takes keys another action has**; it then has no shortcut.
+- **Remove** moves anything that is not a link or Claude's own state to `claude-accounts-kept` first, hidden files
+  too. `internal/accounts/remove.go` names Claude's own; login files and their copies are never kept.
+- **Off on Windows** (`accountsSupported`): links there need extra rights and it is untested.
+- **Not seen yet:** a real switch in a built Kaze, and Claude's own question when a chat opens on another account.
 
 ## The Cut logo (ships in 0.53)
 

@@ -30,6 +30,7 @@ type controlSession struct {
 	lastKey     atomic.Int64 // last owner key press, retained across publications
 	noteSending atomic.Bool
 	pending     atomic.Int64 // unix nanos of the last send still awaiting its prompt hook; 0 when none
+	switching   atomic.Bool  // Kaze closes Claude here and reopens it on another account, until that one reports in
 	owner       ownerInput   // the owner's unsent text, and sends waiting for it
 }
 type controlSnapshot struct {
@@ -247,6 +248,9 @@ func (h *controlHost) refusal(id string) error {
 				if err := ctl.WorkerInputGuard(tab); err != nil {
 					return err
 				}
+				if s.sessions[id].switching.Load() {
+					return errSwitching
+				}
 				return nil
 			}
 		}
@@ -441,6 +445,9 @@ func (h *controlHost) submitChecked(id string, target *controlSession, data []by
 		if tab.ID == id {
 			if err := ctl.WorkerInputGuard(tab); err != nil {
 				return err
+			}
+			if target.switching.Load() {
+				return errSwitching
 			}
 			if err := check(); err != nil {
 				return err

@@ -36,6 +36,7 @@ type Entry struct {
 	WorkspaceName string `json:"workspace_name,omitempty"`
 	Run           uint64 `json:"run,omitempty"`
 	Member        int    `json:"member,omitempty"`
+	Account       string `json:"account,omitempty"` // the Claude account it ran on; empty for the main one
 }
 type Snapshot struct {
 	Version int     `json:"version"`
@@ -71,7 +72,7 @@ func (s Snapshot) Validate() error {
 		return errors.New("invalid active session")
 	}
 	for _, e := range s.Entries {
-		for _, v := range []string{e.Cwd, e.Title, e.FixedTitle, e.Color, e.Agent, e.Session, e.Transcript, e.Workspace, e.WorkspaceName} {
+		for _, v := range []string{e.Cwd, e.Title, e.FixedTitle, e.Color, e.Agent, e.Session, e.Transcript, e.Workspace, e.WorkspaceName, e.Account} {
 			if len(v) > 4096 || strings.IndexFunc(v, unicode.IsControl) >= 0 {
 				return errors.New("invalid or oversized session field")
 			}
@@ -156,6 +157,7 @@ type Live struct {
 	Member                                           int
 	Seq                                              uint64
 	Exited                                           bool
+	Account                                          string
 }
 type identity struct {
 	agent, id, transcript, cwd string
@@ -403,6 +405,9 @@ func (s *Store) snapshot() Snapshot {
 		// One bad field costs only itself, never the whole save.
 		e := Entry{Cwd: t.Cwd, Title: cleanText(s.names[t.ID]), FixedTitle: cleanText(t.FixedTitle), Color: cleanText(t.Color),
 			Workspace: t.Workspace, WorkspaceName: cleanText(t.WorkspaceName), Run: t.Run, Member: max(t.Member, 0)}
+		if validField(t.Account) {
+			e.Account = t.Account
+		}
 		if a.agent != "" && a.cwd != "" {
 			e.Cwd = a.cwd // the agent's folder: the shell may not report its own
 		}

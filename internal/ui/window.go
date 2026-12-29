@@ -196,7 +196,8 @@ type window struct {
 
 	// Claude usage from `kaze statusline`.
 	usageIn  usageBox                  // notify goroutines -> UI goroutine
-	acct     notify.Usage              // plan limits (no Ctx); UI goroutine only
+	acct     notify.Usage              // the main account's plan limits (no Ctx); UI goroutine only
+	accts    accountState              // Claude accounts: which tab uses which
 	ctx      map[tabs.TabID]ctxEntry   // per-tab context use; UI goroutine only
 	agents   map[tabs.TabID]agentState // per-tab Claude state; UI goroutine only
 	seen     docSeen                   // per-tab docs the agent touched; any goroutine
@@ -277,6 +278,7 @@ func Run(w *app.Window, opt Options) error {
 		startedAt: time.Now(),
 	}
 	win.initOrchestratorConfig()
+	win.initAccounts() // before the shortcuts, and before the saved sessions name one
 	win.opt.Warnings = append(win.opt.Warnings, win.applyKeys(opt.Config.Keys)...)
 	win.applyTheme(startTheme(opt.Config))
 	win.snapFocused.Store(true)
@@ -512,6 +514,7 @@ func (win *window) shutdown() {
 		win.freezeRestore()
 		win.restore.Flush()
 	}
+	_ = win.accts.store.Flush() // an account name typed just before
 	win.cancelRuns()
 	var done chan struct{}
 	if win.srv != nil {
@@ -787,6 +790,7 @@ func (win *window) frame(gtx layout.Context) error {
 		win.mgr = tabs.NewManagerWithArgv(win.startArgv, cols, rows, notify)
 		win.liveMgr.Store(win.mgr)
 		win.mgr.SetScrollback(win.opt.Config.ScrollbackLines)
+		win.mgr.SetEnv(win.accountEnv)
 		if win.srv != nil {
 			win.mgr.SetNotify(win.srv.Addr(), win.srv.Token()) // before any tab, so every shell gets it
 		}
@@ -858,6 +862,7 @@ func (win *window) frame(gtx layout.Context) error {
 	win.pruneLocs(list)
 	win.drainLocations()
 	win.pruneAgents(list)
+	win.accts.prune(list)
 	win.pruneCounts(list)
 	win.checkCounts(list)
 	win.drainCounts()
@@ -900,6 +905,9 @@ func (win *window) frame(gtx layout.Context) error {
 		}
 		if at, ok := win.launchTick(win.wsNow()); ok {
 			gtx.Execute(op.InvalidateCmd{At: at}) // one wake to ask about a new session's prompt
+		}
+		if at, ok := win.switchTick(win.wsNow()); ok {
+			gtx.Execute(op.InvalidateCmd{At: at}) // only while a tab waits to change account
 		}
 	}
 	var sel render.Selection
@@ -1047,7 +1055,7 @@ func (win *window) usageWake(now time.Time) (time.Time, bool) {
 	if !win.opt.Config.ShowUsage {
 		return time.Time{}, false // nothing shown, nothing to clear at a reset
 	}
-	at := usage.NextReset(win.acct, now)
+	at := usage.NextReset(win.accountUsage(win.shownAccount(win.mgr.Active())), now)
 	return at, !at.IsZero()
 }
 
@@ -1515,6 +1523,8 @@ func (win *window) runShortcut(gtx layout.Context, a action) {
 		win.openTour(true)
 	case actAgentsBoard:
 		win.toggleBoard()
+	case actSwitchAccount:
+		win.flipAccount()
 	case actFind:
 		win.openFind()
 	case actPaste:

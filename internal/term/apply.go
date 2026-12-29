@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"io"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/beefysalad/kaze-terminal/internal/screen"
@@ -20,7 +21,7 @@ type Applier struct {
 	title     string
 	cwd       string
 	cwdSeq    uint64
-	promptSeq uint64
+	promptSeq atomic.Uint64
 	goos      string           // replaceable so tests can check both path styles
 	now       func() time.Time // replaceable so tests can drive the sync timeout
 }
@@ -178,7 +179,7 @@ func (a *Applier) OSC(data []byte) {
 		return
 	}
 	if ok && string(cmd) == "133" && isPromptStart(text) {
-		a.promptSeq++
+		a.promptSeq.Add(1)
 	}
 }
 

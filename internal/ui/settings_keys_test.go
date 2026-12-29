@@ -828,7 +828,9 @@ func TestResetAllRemovesOnlyKnownLines(t *testing.T) {
 	if got := fileText(t, path); got != want {
 		t.Fatalf("file %q, want %q", got, want)
 	}
-	if !maps.Equal(win.binds, defaultBindings(runtime.GOOS)) {
+	def := defaultBindings(runtime.GOOS)
+	delete(def, "switch_account") // this window has one account
+	if !maps.Equal(win.binds, def) {
 		t.Fatalf("binds %v", win.binds)
 	}
 	if win.dialogShown() {
@@ -887,8 +889,9 @@ func TestShortcutsContrast(t *testing.T) {
 func TestRowLayout(t *testing.T) {
 	win, _, _, _ := shortcutsWindow(t, "[keys]\nfind = \"ctrl+alt+f\"\n")
 	rows := win.set.keyRows
-	if len(rows) != len(editableActions(runtime.GOOS))+len(mouseLines) {
-		t.Fatalf("%d rows laid out, want %d", len(rows), len(editableActions(runtime.GOOS))+len(mouseLines))
+	// Switching accounts has no row while there is only one account.
+	if want := len(editableActions(runtime.GOOS)) - 1 + len(mouseLines); len(rows) != want {
+		t.Fatalf("%d rows laid out, want %d", len(rows), want)
 	}
 	for _, g := range rows {
 		if g.action == "" {

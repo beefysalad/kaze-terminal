@@ -161,6 +161,7 @@ and flags, and colour emoji on Linux.
 | Jump to the newest alert card, or the next session that needs you | Ctrl+Shift+J | Cmd+J |
 | Open the palette | Ctrl+Shift+K | Cmd+K |
 | Show or hide the agents board | Ctrl+Shift+A | Cmd+Shift+A |
+| Switch Claude account (with two or more accounts) | not available yet | Cmd+Shift+U |
 | Copy the selection | Ctrl+C (with a selection) or Ctrl+Shift+C | Cmd+C |
 | Paste | Ctrl+V or Ctrl+Shift+V | Cmd+V |
 | Find in the terminal or the docked tab with the keyboard | Ctrl+Shift+F | Cmd+F |
@@ -536,7 +537,11 @@ The Agents section reads `~/.claude/settings.json` and shows the state of the en
 needs: the Stop hook (`notify done`), the Notification hook (`notify needs`), the prompt hook
 (`notify prompt`, shown as "Command each session runs"), the status line (`statusline`), the
 three subagent hooks (`notify agent-start`, `notify agent-stop` and `notify tool`, see Subagents)
-and the SessionStart hook (`notify session`, which names the agent in the sidebar as soon as it opens):
+and the SessionStart hook (`notify session`, which names the agent in the sidebar as soon as it opens).
+Two more are optional: Interrupt and StopFailure (both `notify interrupt`) tell kaze when you stop a reply
+or a usage limit does, so the row stops saying running at once. They need Claude Code 2.1.335 or later, so
+update it first; an older one warns about hooks it does not know. **Fix** never adds them; their own row has
+an **Add** button. The states of the needed entries:
 
 | State | Meaning |
 |---|---|
@@ -585,8 +590,8 @@ reminder stays until dismissed or Kaze restarts. Kaze never changes Codex's
 
 Session rows and the palette show `claude` or `codex` before the submitted command.
 Codex commands can start with `/` or `$` (for skills). Codex's Interrupt hook clears
-`running` without a done notification; Claude's existing interrupt limitation
-still applies. The shared usage switch shows **Claude** usage only. The palette's
+`running` without a done notification; Claude does the same once its optional
+Interrupt and StopFailure hooks are added. The shared usage switch shows **Claude** usage only. The palette's
 skill catalog and skill launcher remain for Claude Code.
 
 Codex Stop and SubagentStop print `{}` and always exit successfully, including outside Kaze.
@@ -1116,7 +1121,7 @@ error makes kaze use all defaults.
 | `[colors]` | `fg`, `bg`, `cursor`, `selection`, `color0` to `color15`, as `"#rrggbb"` | the built-in Midnight palette |
 | `sidebar_side` | Which edge the sidebar sits on: `left` or `right` | `left` |
 | `sidebar_mode` | `full`, `rail` or `hidden` (the toggle saves it here); without it, an older `sidebar = true\|false` still decides | `full` |
-| `[keys]` | `new_tab`, `close_tab`, `next_tab`, `prev_tab`, `copy`, `paste`, `find`, `toggle_sidebar`, `next_waiting`, `palette`, `agents_board`, `open_settings` (old `scratch_shell` and `new_branch_session` lines are ignored with a warning) | the shortcuts above; `none` removes one |
+| `[keys]` | `new_tab`, `close_tab`, `next_tab`, `prev_tab`, `copy`, `paste`, `find`, `toggle_sidebar`, `next_waiting`, `palette`, `agents_board`, `switch_account`, `open_settings` (old `scratch_shell` and `new_branch_session` lines are ignored with a warning) | the shortcuts above; `none` removes one |
 | `font_family` | **Not supported yet.** Setting it only adds a warning; kaze always uses its bundled font. | |
 
 Shortcuts are written like `"ctrl+shift+t"`. Modifiers: `ctrl`, `shift`, `alt` (or `option`),
@@ -1345,6 +1350,60 @@ replaces any you have.
   back to the shell prompt (this needs the folder snippet above).
 - Plan usage appears only for Claude Pro and Max subscriptions, after the first reply in a session.
 - It always exits 0 and finishes within about 300ms.
+
+## Claude accounts
+
+Not on Windows yet. If you have more than one Claude account, Kaze can keep a login for each and move a
+tab from one to the other, with the same chat, when a limit runs out.
+
+**Set up:** Settings, Agents, Claude accounts. Your usual login is the first account. Type a name and
+press **Add**: Claude's own sign-in opens in a tab. Choose the other account in the browser. If you stop
+halfway, **Sign in** on the account's row opens it again. If both end up as the same Claude account, the row
+says so.
+
+**Switch:** click the account in the status bar and pick one, or press Cmd+Shift+U. With two accounts the
+shortcut goes to the other one; with three or more it opens the list. If you already use those keys for
+something else, yours stay; pick others in Settings, Shortcuts. The list shows the last usage Kaze saw for
+each account.
+
+- **Claude is idle in this tab:** Kaze closes Claude and reopens the same chat on the other account.
+- **Claude is working:** the switch waits until it is done and quiet. Pick the tab's own account to cancel.
+  A tab that never stops printing, for example because your status line has a clock, can look busy for good:
+  after 3 minutes Kaze says so once and keeps waiting. If Claude is done, close it: the tab then changes
+  account, and `claude --resume` opens the chat again.
+- **There is an unsent message:** Kaze leaves the tab alone and tells you.
+- **A plain shell:** the next `claude` you run there uses the picked account.
+
+New tabs use the account you picked last. Other open tabs stay on theirs, so two accounts can run side by
+side. Claude may ask you to confirm the first time a chat opens on another account. Kaze never answers
+that for you, and messages from other tabs are refused until the reopened Claude reports in (5 minutes at
+most).
+
+**What is shared:** these are the same files in `~/.claude` for every account, so a change on one shows on
+all of them:
+
+- **Yours:** settings, `CLAUDE.md`, `rules`, skills, agents, commands, plugins, output styles, themes,
+  workflows, `keybindings.json`, `loop.md` and what your subagents remember (`agent-memory`).
+- **Each chat's:** the chat and its memory, the copies Claude rewinds edits from, plans and task lists.
+
+Kaze makes the shared folders that `~/.claude` does not have yet. MCP servers and folder trust are copied
+from the first account. An MCP server that needs a sign-in needs one per account.
+
+**What is separate:** the login, prompt history (the up arrow), usage totals, scheduled tasks from the
+Claude desktop app, channel setups, background sessions, and Claude's caches and logs. Kaze never reads,
+copies or saves a login; Claude keeps each one itself. Added accounts live in `claude-accounts` beside
+`config.toml`, one folder each.
+
+**If something is not shared:** when an account has a real file or folder where the shared one belongs, Kaze
+says so and leaves it alone. Move it out of that account's folder, and Kaze shares it again the next time
+you open Settings, Agents or a new tab on that account.
+
+**Remove** signs the account out and deletes its folder, with its login, prompt history and any MCP servers you
+added only there. Everything shared stays in `~/.claude`. Other files, hidden ones too, are first moved to
+`claude-accounts-kept`, beside `claude-accounts`; Kaze lists them before you confirm and never deletes that
+folder. Close or switch the tabs using the account first.
+
+A reopened chat starts with plain `claude --resume`, so extra flags you launched it with are not kept.
 
 ## Version
 

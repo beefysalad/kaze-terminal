@@ -161,7 +161,7 @@ func TestShellRejectsEmptyProgram(t *testing.T) {
 }
 
 func TestKnownActionsAreTheRealOnes(t *testing.T) {
-	want := []string{"agents_board", "close_tab", "copy", "find", "new_tab", "next_tab", "next_waiting", "open_settings", "palette", "paste", "prev_tab", "toggle_sidebar"}
+	want := []string{"agents_board", "close_tab", "copy", "find", "new_tab", "next_tab", "next_waiting", "open_settings", "palette", "paste", "prev_tab", "switch_account", "toggle_sidebar"}
 	var got []string
 	for k := range KnownActions {
 		got = append(got, k)

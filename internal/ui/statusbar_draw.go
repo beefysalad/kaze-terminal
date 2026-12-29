@@ -50,7 +50,7 @@ func statusDimsFor(gtx layout.Context) statusDims {
 
 // clickable reports whether a status group does something when clicked (spec 6.2).
 func clickable(g statusGroup) bool {
-	return g == grpWorkers || g == grpUpdate || g == grpAgents || g == grpServers || g == grpUsage
+	return g == grpAccount || g == grpWorkers || g == grpUpdate || g == grpAgents || g == grpServers || g == grpUsage
 }
 
 // statusRect is a group's rectangle in window px, empty when not shown.
@@ -189,6 +189,8 @@ func (win *window) drawStatus(gtx layout.Context, y int, now time.Time) {
 				x = text(x-d.Dot*2/3+gap, serversCount(m.Servers), true, k.value)
 				c.statusLabel(gtx, x+gap, mid, "UP")
 			}
+		case grpAccount:
+			text(icon(x, "user", k.muted)+gap, l.AccountText, false, k.value)
 		case grpModel:
 			text(x, l.ModelText, true, k.value)
 		case grpUsage:
@@ -317,6 +319,7 @@ func usageByKey(ds []usage.Detail, k string) usage.Detail {
 // statusEvents handles hover and clicks on the status bar (spec 6.2).
 func (win *window) statusEvents(gtx layout.Context) {
 	win.workerPopoverEvents(gtx)
+	win.accountPopoverEvents(gtx)
 	win.resourceCardEvents(gtx)
 	if win.stat.tag == nil {
 		win.stat.tag = new(int) // before the first draw, so its filter is up when the first click comes
@@ -362,6 +365,8 @@ func (win *window) statusPointer(e pointer.Event) {
 
 func (win *window) statusClick(g statusGroup) {
 	switch g {
+	case grpAccount:
+		win.toggleAccountPopover()
 	case grpWorkers:
 		win.stat.workers.open = !win.stat.workers.open
 		if win.w != nil {
@@ -374,18 +379,14 @@ func (win *window) statusClick(g statusGroup) {
 	case grpServers:
 		win.showServer()
 	case grpUsage:
-		win.openSettings()
-		for i, s := range win.sections() {
-			if s.title == "Agents" {
-				win.selectSection(i)
-			}
-		}
+		win.openAgentSettings()
 	}
 }
 
 // drawUsageCard is the card above the usage group while it is hovered (spec 6.2).
 func (win *window) drawUsageCard(gtx layout.Context) {
 	win.drawWorkerPopover(gtx)
+	win.drawAccountPopover(gtx)
 	shown := win.stat.hover == grpUsage && len(win.stat.m.Usage) > 0
 	if f := &win.stat.usageFade; shown {
 		win.recordUsageCard(f.record(gtx))
@@ -409,7 +410,11 @@ func (win *window) recordUsageCard(gtx layout.Context) {
 	k := &c.bars
 	c.popSurface(gtx, box)
 	y := box.Min.Y + pad
-	call, sz := c.labelW(gtx, "Claude usage", 12.5, k.popFG, font.SemiBold)
+	title := "Claude usage"
+	if t := win.mgr.Active(); win.accts.several() {
+		title += " on " + win.accts.store.Name(win.shownAccount(t))
+	}
+	call, sz := c.labelW(gtx, title, 12.5, k.popFG, font.SemiBold)
 	place(ops, call, image.Pt(box.Min.X+pad, y))
 	y += sz.Y + gtx.Dp(8)
 	for _, u := range win.stat.m.Usage {

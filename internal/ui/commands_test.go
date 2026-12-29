@@ -174,7 +174,8 @@ func TestEveryReaderWithNoBindings(t *testing.T) {
 			n++
 		}
 	}
-	if want := len(defaultBindings(runtime.GOOS)); n != want {
+	// Switching accounts has no row while there is only one account.
+	if want := len(defaultBindings(runtime.GOOS)) - 1; n != want {
 		t.Fatalf("%d None rows, want %d: %q", n, want, win.set.texts)
 	}
 }

@@ -36,7 +36,7 @@ func TestCommandsListsEveryShortcut(t *testing.T) {
 	win, _ := alertWindow(t, 1)
 	text := commandsPage(t, win)
 	for _, c := range kazeCommands {
-		if c.paletteOnly() {
+		if c.paletteOnly() || !win.hasCommand(c) {
 			continue // no key runs it; TestCommandsLeavesOutPaletteOnly keeps it off
 		}
 		_, bound := defaultBindings(runtime.GOOS)[c.Config] // only editable rows show the config name
