@@ -1,8 +1,8 @@
 # kaze handoff
 
-Last updated: 2026-12-28, switching between Claude accounts (KT-9).
+Last updated: 2026-12-28, switching between Claude accounts (KT-9, PR #246); it ships in 0.54.
 
-## Claude accounts (KT-9, not released yet)
+## Claude accounts (KT-9, ships in 0.54)
 
 One tab can move to another Claude account and keep its chat. Spec
 `docs/superpowers/specs/2026-12-26-claude-accounts-design.md`, plan
