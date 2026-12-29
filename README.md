@@ -1436,6 +1436,7 @@ scrolling, idle CPU, memory), including the goals it missed:
 
 Done:
 
+- 0.54: switch a tab between Claude accounts and keep the chat (macOS), and optional hooks that tell Kaze when a reply was stopped.
 - 0.53.1: messages from other agents wait while you have unsent text and never answer an approval prompt, plus six small visual fixes.
 - 0.53: a new logo. Cut, a folded K in three shades of lilac, replaces the bird across the app, icons, website and README, and the title bar shows only the name.
 - 0.52: drag tabs and spaces into the order you want, and a quieter Idle group: one line per agent, newest first, foldable.

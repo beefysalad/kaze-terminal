@@ -1,9 +1,10 @@
 ## What's changed
 
-- Messages from other agents no longer mix with what you are typing. They wait until you send or clear your text, and the sender is told they are waiting.
-- A message never answers an agent's approval prompt, and never runs in the shell when the agent has quit.
-- On macOS, making the terminal taller again brings back your latest lines instead of leaving a gap under the text.
-- Tidier details: the worker request banner, scrolling in the workers list, long commands in Settings, Workspaces, line counts on edits, and folder names on the agents board.
+- On macOS, move a tab to your other Claude account and carry on with the same chat. Pick the account in the status bar or press Cmd+Shift+U. Add accounts in Settings, Agents.
+- If Claude is working, the switch waits until it is done. If you have unsent text, Kaze leaves the tab alone. Other tabs stay on their own account.
+- Chats, settings, skills and plugins are shared between accounts. Only the login is separate, and Kaze never reads or copies it.
+- Two new optional Claude Code hooks tell Kaze when a reply is stopped, by you or by a usage limit, so the tab no longer looks busy. Add them in Settings, Agents. They need Claude Code 2.1.335 or later.
+- When a helper agent is stopped before it finishes, the agent that started it is told so, instead of hearing that it finished.
 
 ## Download
 
