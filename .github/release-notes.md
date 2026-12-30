@@ -1,8 +1,8 @@
 ## What's changed
 
-- Switch between Claude and Codex tabs to see the active agent’s five-hour and weekly usage, plus how full the current session’s context is.
-- Hover the meters for reset times. Hover the other agent’s icon to check its limits without leaving your tab.
-- Codex usage comes from local session files. Enable the Codex hooks in Settings, Agents. No extra login is needed.
+- Choose Used or Remaining under Settings, Agents, Status bar, Usage meters. The choice applies to both agents and stays in place after a restart.
+- Codex context percentages now match the calculation in /status. Kaze accounts for space reserved for prompts and tools.
+- Warnings still turn amber at 80% used and red at 95% used, whichever display you choose.
 
 ## Download
 
