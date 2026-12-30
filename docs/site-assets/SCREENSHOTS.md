@@ -1,5 +1,7 @@
 # Product captures
 
+Release 0.57 adds Profiles to the Settings menu. Retake Settings captures including Workspaces and About. Single-profile sidebar captures remain accurate. Use a native two-profile capture to show the switcher when available.
+
 Release 0.56 adds a Used or Remaining choice under Settings, Agents, Status bar. Retake any capture showing that section. Existing meter captures still represent the default Used display.
 
 Release 0.55 adds agent icons and Codex usage to the status bar. Retake native captures showing the old usage meters in an agent tab, including any open usage card. Keep the existing images until replacements are available.

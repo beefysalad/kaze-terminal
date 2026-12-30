@@ -1,8 +1,8 @@
 # kaze handoff
 
-Last updated 2026-12-30. Kaze Profiles is a local build on `feat/kaze-profiles`, unreleased.
+Last updated 2026-12-31. Kaze Profiles (PR #252) is planned for 0.57.
 
-## Profiles (local build)
+## Profiles (0.57)
 
 [Spec](superpowers/specs/2026-12-30-kaze-profiles-design.md) and
 [plan](superpowers/plans/2026-12-30-kaze-profiles.md). The owner approved building after the mockup.
