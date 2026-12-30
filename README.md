@@ -1448,6 +1448,7 @@ scrolling, idle CPU, memory), including the goals it missed:
 
 Done:
 
+- 0.56: choose Used or Remaining for both agents. Context percentages follow Codex’s `/status` calculation.
 - 0.55: Claude and Codex usage meters follow the active tab. Hover the other agent’s icon to see its limits.
 - 0.54: switch a tab between Claude accounts and keep the chat (macOS), and optional hooks that tell Kaze when a reply was stopped.
 - 0.53.1: messages from other agents wait while you have unsent text and never answer an approval prompt, plus six small visual fixes.
