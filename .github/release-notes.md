@@ -1,10 +1,10 @@
 ## What's changed
 
-- Keep your existing setup in Personal. Create Work in Settings > Profiles with its own start folder, workspaces and settings.
-- Switch above Spaces or open profiles in separate windows. Background terminals keep running until you close the last window.
-- Choose Codex and GitHub CLI accounts for new tabs in each profile. On macOS, switch Claude accounts within a profile.
+- Kaze finds Claude, Codex and other tools in common install folders when you launch it from the Dock.
+- Profiles without a .zshrc can use your existing Oh My Zsh Powerlevel10k prompt. Each profile keeps its own shell history.
+- On Mac and Windows, the full sidebar shows the profile name once, in the switcher.
 
-Profiles share your OS user. Project files and system credential stores may still be shared. Check your active account before starting work.
+The shared prompt runs your .p10k.zsh file. Keep credentials out of that script. Existing profile startup files stay untouched.
 
 ## Download
 
