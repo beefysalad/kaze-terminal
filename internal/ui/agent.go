@@ -90,11 +90,24 @@ func (win *window) noteAgent(m notify.Msg, id tabs.TabID, seq uint64) {
 	default:
 		return
 	}
+	// Codex may omit the transcript on a later hook. Never carry it
+	// across agent or session boundaries.
+	if agent == "codex" {
+		if a.agentName() != "codex" || m.Kind == notify.KindSession && m.Session == "" {
+			a.session, a.transcript, a.cwd = "", "", ""
+		}
+		if m.Session == a.session && m.Transcript == "" {
+			m.Transcript = a.transcript
+		}
+	}
 	a.agent = agent
 	if m.Session != "" {
 		a.session, a.transcript, a.cwd = m.Session, m.Transcript, m.Cwd
 	}
 	if agent == "codex" {
+		if r := win.agentUsage.reads[id]; r != nil {
+			r.next = time.Time{}
+		}
 		delete(win.ctx, id)
 		delete(win.models, id)
 	}

@@ -56,7 +56,7 @@ func sharedAgentRows(win *window) []settingRow {
 			selected: choiceIndex(doneToasts, c.DoneToast, 1),
 		}}},
 		settingRow{heading: "Status bar"},
-		settingRow{label: "Show Claude usage in the status bar", hint: "Claude's 5-hour and weekly limits, and this session's context.",
+		settingRow{label: "Show agent usage in the status bar", hint: "Claude and Codex limits and context. Hover either icon for details.",
 			ctrls: []ctrl{{kind: ctlToggle, id: "show_usage", on: c.ShowUsage}}},
 		settingRow{heading: "Discord"},
 		settingRow{label: "Show Kaze on your Discord profile",

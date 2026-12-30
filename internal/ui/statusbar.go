@@ -25,6 +25,7 @@ const (
 	grpModel
 	grpWorkers
 	grpAccount
+	grpOtherUsage
 )
 
 // statusDims are the status bar's sizes in px.
@@ -79,6 +80,7 @@ func serversCount(ds []serverDot) string {
 
 // statusFit is one compaction state of the layout.
 type statusFit struct {
+	noOtherUsage                                       bool
 	noBattery                                          bool // the first step
 	noTabs, noMem, serversLabel, usageLabels           bool
 	resourceLabel, resourceMeter                       bool
@@ -113,6 +115,7 @@ func layoutStatusBar(m statusModel, width int, measure func(s string, mono bool)
 		func() { f.noServers = true },
 		func() { f.noBranch = true },
 		func() { f.noMem = true },
+		func() { f.noOtherUsage = true },
 		func() { f.usageDrop = 1 },
 		func() { f.usageDrop = 2 },
 		func() { f.usageDrop = 3 },
@@ -247,8 +250,14 @@ func statusPlace(m statusModel, width int, measure func(s string, mono bool) int
 		right = append(right, item{grpModel, 2*ip + measure(p.ModelText, true)})
 	}
 	keys := []string{}
-	if n := len(m.Usage) - f.usageDrop; n > 0 {
+	if n := len(m.Usage) - f.usageDrop; n > 0 || n == 0 && m.UsageAgent != "" && f.usageDrop == 0 {
 		w := 0
+		if m.UsageAgent != "" {
+			w = d.Icon
+			if n > 0 {
+				w += gap
+			}
+		}
 		for i, u := range m.Usage[:n] {
 			keys = append(keys, u.Key)
 			if i > 0 {
@@ -263,6 +272,9 @@ func statusPlace(m statusModel, width int, measure func(s string, mono bool) int
 			w += measure(strconv.Itoa(u.Pct)+"%", true)
 		}
 		right = append(right, item{grpUsage, 2*ip + w})
+		if m.UsageAgent != "" && !f.noOtherUsage {
+			right = append(right, item{grpOtherUsage, 2*ip + d.Icon})
+		}
 	}
 	p.UsageKeys = keys
 

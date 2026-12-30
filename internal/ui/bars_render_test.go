@@ -46,6 +46,8 @@ func TestBarRenders(t *testing.T) {
 			{"busy", "left", "full", "needs", "", false, true, wide},
 			{"busy-1100", "left", "full", "done", "", false, true, image.Pt(1100, 420)},
 			{"pop-usage", "left", "full", "running", "usage", false, false, wide},
+			{"codex-usage", "left", "rail", "running", "codex", true, false, image.Pt(1100, 420)},
+			{"codex-other", "left", "rail", "running", "other", true, false, image.Pt(1100, 420)},
 			{"pop-resource", "left", "full", "running", "resource", false, false, wide},
 			{"pop-workers", "left", "full", "running", "workers", false, false, wide},
 			{"hover-servers", "left", "full", "running", "hover", false, false, wide},
@@ -88,6 +90,13 @@ func TestBarRenders(t *testing.T) {
 			win.locs[a.ID] = locEntry{cwd: cwd, seq: seq, branch: "feature/token-expiry", repo: "/code/todo-api/.git", repoName: "todo-api"}
 			win.models = map[tabs.TabID]modelEntry{a.ID: {name: "Opus 5.6", cwdSeq: cwdSeq(a)}}
 			win.acct = notify.Usage{FiveHour: &notify.Window{Pct: 23, Resets: time.Now().Add(2 * time.Hour).Unix()}, Week: &notify.Window{Pct: 84}}
+			if c.pop == "codex" || c.pop == "other" {
+				win.opt.Config.Motion = "off"
+				win.agents[a.ID] = agentState{agent: "codex", running: true, shellAt: shellSeq(a), session: "demo"}
+				pct := 32.0
+				win.agentUsage.plan.Usage = notify.Usage{FiveHour: &notify.Window{Pct: 16, Resets: time.Now().Add(2 * time.Hour).Unix()}, Week: &notify.Window{Pct: 8, Resets: time.Now().Add(96 * time.Hour).Unix()}}
+				win.agentUsage.reads = map[tabs.TabID]*codexRead{a.ID: {session: "demo", ctx: &pct}}
+			}
 			snap := resources.Snapshot{At: time.Now(), Cores: 8, Interval: 2 * time.Second, Total: resources.Value{CPU: 3, CPUValid: true, Bytes: 300 << 20, RAMValid: true},
 				Rows: []resources.Row{{ID: int(a.ID), Name: "token-expiry", Value: resources.Value{CPU: 2.4, CPUValid: true, Bytes: 200 << 20, RAMValid: true}},
 					{ID: int(b.ID), Name: "reviewer", Value: resources.Value{CPU: 0.6, CPUValid: true, Bytes: 100 << 20, RAMValid: true}}}}
@@ -116,7 +125,9 @@ func TestBarRenders(t *testing.T) {
 				win.statusPointer(pointer.Event{Kind: pointer.Move, Position: f32.Pt(float32(rect.Min.X+rect.Dx()/2), float32(rect.Min.Y+rect.Dy()/2))})
 			}
 			switch c.pop {
-			case "usage":
+			case "other":
+				over(grpOtherUsage)
+			case "usage", "codex":
 				over(grpUsage)
 			case "resource":
 				over(grpMem)

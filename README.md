@@ -280,9 +280,9 @@ The sidebar lists spaces, one per project plus a Shell space. The tab strip sits
 Along the bottom, left to right: the folder and branch of the session in front (with its lines
 added and removed), then an **Update** pill when a newer kaze is out, the running subagents
 (amber when one waits on you), workspace dots with how many members are up, CPU and memory
-for Kaze and its sessions, the Claude model of the session in front (such as Opus 5.5), Claude
+for Kaze and its sessions, the Claude model of the session in front (such as Opus 5.5), Claude or Codex
 usage as small meters, the tab count and, on a laptop, the battery. Each subagent's own model
-is in the header of its panel. Clicking the update, agents, workspace dots or Claude usage
+is in the header of its panel. Clicking the update, agents, workspace dots or agent usage
 opens what they point at. In a narrow window the least important parts give way first: the
 model shortens and then hides, then the battery, then the tab count, then the resource label and meter, then other labels, so nothing
 overlaps.
@@ -502,7 +502,7 @@ the window. Its menu on the left has:
   font size, line spacing, cursor shape and blinking, plus sidebar side and width, Animated
   status and Motion.
 - **Workspaces:** saved launch recipes, collapsed rows with their state, plus Start folder, startup and session restoration choices (see Workspaces below).
-- **Agents:** shared alert choices (chimes, taskbar flash and done-toast duration), Claude usage,
+- **Agents:** shared alert choices (chimes, taskbar flash and done-toast duration), agent usage,
   the Discord card (see Discord below), and separate setup checks for Claude Code and Codex.
 - **Shortcuts:** every shortcut with its keys and config name, grouped and searchable, and kaze's
   command line (`kaze --workspace`, `kaze --version`, and the hook commands).
@@ -591,7 +591,7 @@ reminder stays until dismissed or Kaze restarts. Kaze never changes Codex's
 Session rows and the palette show `claude` or `codex` before the submitted command.
 Codex commands can start with `/` or `$` (for skills). Codex's Interrupt hook clears
 `running` without a done notification; Claude does the same once its optional
-Interrupt and StopFailure hooks are added. The shared usage switch shows **Claude** usage only. The palette's
+Interrupt and StopFailure hooks are added. The usage switch covers both agents. The palette's
 skill catalog and skill launcher remain for Claude Code.
 
 Codex Stop and SubagentStop print `{}` and always exit successfully, including outside Kaze.
@@ -1111,7 +1111,7 @@ error makes kaze use all defaults.
 | `taskbar_flash` | Flash the taskbar button on alerts (Windows) | `true` |
 | `system_notifications` | Show native notifications while Kaze is in the background | `true` |
 | `done_toast` | How long a "done" alert card stays: `3s`, `6s`, `10s` or `until_seen` | `6s` |
-| `show_usage` | Show the Claude usage readout in the status bar | `true` |
+| `show_usage` | Show Claude and Codex usage in the status bar | `true` |
 | `check_updates` | Ask GitHub once a day whether a newer kaze is out (see Updates) | `true` |
 | `discord_presence` | Show Kaze on your Discord profile (see Discord) | `true` |
 | `discord_show_project` | Put the project name on the Discord card; off shows "In the terminal" | `true` |
@@ -1324,14 +1324,22 @@ If you already have hooks, add these entries next to them. On macOS the command 
   That lets Smart App Control check the new exe right away, instead of during a hook, where the
   check can take longer than the 3 second timeout.
 
-## Claude usage in the status bar
+## Agent usage in the status bar
 
-kaze shows Claude's 5-hour and weekly plan usage and how full the current tab's context is, on the
-right of the status bar: a small meter and the percentage for each of 5h, wk and ctx. A meter
-turns amber at 80% and red at 95%. Hover the usage for a card with each limit and when it resets;
-click it for Settings, Agents.
+In a Claude or Codex tab, the first logo identifies whose meters you see. **5H** and **WK**
+show how much of the five-hour and weekly limits you have used. **CTX** is the current
+session's context usage. Meters turn amber at 80% and red at 95%. Hover the meters for
+reset times, or hover the second logo to check the other agent without switching tabs.
+The second card labels context from that agent's last active tab. Click either to open
+Settings, Agents. Narrow windows hide the second logo before dropping readings.
 
-The numbers come from Claude Code's status line. Point it at `kaze statusline` in
+**Codex** needs Kaze's Codex hooks. After a reply, Kaze reads usage events from the end of
+the session file named by the hook under Codex's local `sessions` folder. Kaze uses
+the latest reported plan limits across Codex tabs and estimates context from the last
+token count and the model's context window. No login or extra network request is needed.
+Missing readings stay blank. Codex may change its session file format.
+
+**Claude** reports through its status line. Point it at `kaze statusline` in
 `~/.claude/settings.json`:
 
 ```json
