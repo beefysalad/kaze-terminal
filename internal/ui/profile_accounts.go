@@ -21,8 +21,14 @@ func (win *window) initProviders() error {
 	if win.opt.profile == nil {
 		return nil
 	}
+	root := filepath.Dir(win.cfgPath)
+	if win.isolated() {
+		if err := profiles.EnsurePrompt(root); err != nil {
+			win.opt.Warnings = append(win.opt.Warnings, "Could not set up the profile prompt: "+err.Error())
+		}
+	}
 	s := &win.profiles.providerState
-	a, err := profiles.LoadProviders(filepath.Dir(win.cfgPath))
+	a, err := profiles.LoadProviders(root)
 	if err != nil {
 		return err
 	}

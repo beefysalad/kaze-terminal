@@ -514,8 +514,15 @@ folder and a limited set of inherited variables. Their shell startup files, Git 
 configuration, Claude directory and Codex home start fresh. In Kaze's folder picker,
 `~` refers to your OS home. In these shells, `~` refers to the profile home. On macOS, Kaze also
 looks for tools in your OS user's `~/.local/bin`, the bin directory of an exact
-nvm default version and standard Homebrew locations. Set up your prompt and Git
-identity separately in each profile.
+nvm default version and standard Homebrew locations. Set your Git identity in each
+profile.
+
+On macOS, if your OS user's `.zshrc` selects `powerlevel10k/powerlevel10k` under
+Oh My Zsh, Kaze adds a default `.zshrc` to profiles without one. It loads the
+installed theme and runs your shared `~/.p10k.zsh` on each new interactive zsh
+session. Keep credentials out of that script. History, caches and custom plugins
+stay separate. Kaze leaves existing profile startup files alone. Edit the
+profile's `.zshrc` to use a different prompt.
 
 Profiles share your OS user. They cannot prevent access to other files, shared
 credential stores, repository settings or project instructions. Verify the active
