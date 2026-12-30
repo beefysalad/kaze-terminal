@@ -1112,6 +1112,7 @@ error makes kaze use all defaults.
 | `system_notifications` | Show native notifications while Kaze is in the background | `true` |
 | `done_toast` | How long a "done" alert card stays: `3s`, `6s`, `10s` or `until_seen` | `6s` |
 | `show_usage` | Show Claude and Codex usage in the status bar | `true` |
+| `usage_display` | Show the percentage `used` or `remaining` for both agents | `"used"` |
 | `check_updates` | Ask GitHub once a day whether a newer kaze is out (see Updates) | `true` |
 | `discord_presence` | Show Kaze on your Discord profile (see Discord) | `true` |
 | `discord_show_project` | Put the project name on the Discord card; off shows "In the terminal" | `true` |
@@ -1327,8 +1328,10 @@ If you already have hooks, add these entries next to them. On macOS the command 
 ## Agent usage in the status bar
 
 In a Claude or Codex tab, the first logo identifies whose meters you see. **5H** and **WK**
-show how much of the five-hour and weekly limits you have used. **CTX** is the current
-session's context usage. Meters turn amber at 80% and red at 95%. Hover the meters for
+show the five-hour and weekly limits. **CTX** tracks the current session's context.
+In **Settings → Agents → Status bar → Usage meters**, choose **Used** (the default)
+or **Remaining** to match Codex’s `/status`. Both agents’ meters and hover cards follow
+this choice. Warnings always turn amber at 80% used and red at 95% used. Hover the meters for
 reset times, or hover the second logo to check the other agent without switching tabs.
 The second card labels context from that agent's last active tab. Click either to open
 Settings, Agents. Narrow windows hide the second logo before dropping readings.
@@ -1336,7 +1339,8 @@ Settings, Agents. Narrow windows hide the second logo before dropping readings.
 **Codex** needs Kaze's Codex hooks. After a reply, Kaze reads usage events from the end of
 the session file named by the hook under Codex's local `sessions` folder. Kaze uses
 the latest reported plan limits across Codex tabs and estimates context from the last
-token count and the model's context window. No login or extra network request is needed.
+token count and the model's context window. Like Codex CLI 0.177.3, Kaze excludes the
+12,000-token baseline and rounds the remaining percentage first. No login or extra network request is needed.
 Missing readings stay blank. Codex may change its session file format.
 
 **Claude** reports through its status line. Point it at `kaze statusline` in

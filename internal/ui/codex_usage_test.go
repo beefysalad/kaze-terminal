@@ -20,7 +20,7 @@ func TestCodexUsageTabs(t *testing.T) {
 	if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(`{"timestamp":"2026-01-01T00:00:00Z","type":"event_msg","payload":{"type":"token_count","info":{"model_context_window":100,"last_token_usage":{"total_tokens":26}},"rate_limits":{"primary":{"window_minutes":300,"used_percent":13,"resets_at":2000000000}}}}`+"\n"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"timestamp":"2026-01-01T00:00:00Z","type":"event_msg","payload":{"type":"token_count","info":{"model_context_window":112000,"last_token_usage":{"total_tokens":38000}},"rate_limits":{"primary":{"window_minutes":300,"used_percent":13,"resets_at":2000000000}}}}`+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	a, b := win.mgr.Tabs()[0], win.mgr.Tabs()[1]

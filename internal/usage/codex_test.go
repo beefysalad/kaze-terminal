@@ -23,7 +23,7 @@ func TestCodexTail(t *testing.T) {
 	}
 	write(path, strings.Repeat("x", 600000)+"\n"+event+"\n"+strings.Replace(event, `"codex"`, `"review"`, 1)+"\n"+strings.Replace(event, "32000", "99999", 1))
 	got := ReadCodex(home, path, "abc")
-	if got.At.IsZero() || got.FiveHour == nil || got.FiveHour.Pct != 26 || got.Week == nil || got.Week.Resets != 1736330400 || got.Ctx == nil || int(*got.Ctx) != 32 {
+	if got.At.IsZero() || got.FiveHour == nil || got.FiveHour.Pct != 26 || got.Week == nil || got.Week.Resets != 1736330400 || got.Ctx == nil || int(*got.Ctx) != 23 {
 		t.Fatalf("snapshot %+v", got)
 	}
 	outside := filepath.Join(home, filepath.Base(path))
@@ -35,5 +35,20 @@ func TestCodexTail(t *testing.T) {
 	got = ReadCodex(home, path, "abc")
 	if got.Ctx != nil || got.FiveHour != nil || got.Week != nil {
 		t.Fatalf("invalid readings %+v", got)
+	}
+}
+
+func TestCodexContextUsed(t *testing.T) {
+	for _, tc := range []struct {
+		tokens, window int64
+		want           float64
+	}{
+		{123000, 258400, 45}, {5000, 100000, 0}, {12000, 100000, 0},
+		{12001, 12200, 0}, // 99.5% remaining rounds up before complementing.
+		{30000, 20000, 100}, {100, 12000, 100},
+	} {
+		if got := codexContextUsed(tc.tokens, tc.window); got != tc.want {
+			t.Errorf("%d/%d got %v want %v", tc.tokens, tc.window, got, tc.want)
+		}
 	}
 }

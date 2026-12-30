@@ -11,6 +11,7 @@ import (
 	"github.com/beefysalad/kaze-terminal/internal/claudesetup"
 )
 
+var usageDisplays = []string{"used", "remaining"}
 var doneToasts = []string{"3s", "6s", "10s", "until_seen"}
 
 // maxDiffLines keeps the confirm dialog inside the default window; the pane does not scroll.
@@ -35,7 +36,7 @@ type claudeDialog struct {
 
 func claudeSection() settingsSection {
 	return settingsSection{
-		title: "Agents", hint: "Alerts come from each agent’s hooks. Usage comes from Claude Code’s status line.",
+		title: "Agents", hint: "Alerts come from each agent’s hooks. Usage comes from Claude Code’s status line and local Codex sessions.",
 		rows: agentsRows, act: agentsAct, show: (*window).loadAgents, dialog: agentsDialogBox,
 	}
 }
@@ -58,6 +59,9 @@ func sharedAgentRows(win *window) []settingRow {
 		settingRow{heading: "Status bar"},
 		settingRow{label: "Show agent usage in the status bar", hint: "Claude and Codex limits and context. Hover either icon for details.",
 			ctrls: []ctrl{{kind: ctlToggle, id: "show_usage", on: c.ShowUsage}}},
+		settingRow{label: "Usage meters", hint: "Choose what the percentages show for both agents.", ctrls: []ctrl{{
+			kind: ctlSegmented, id: "usage_display", options: []string{"Used", "Remaining"}, selected: choiceIndex(usageDisplays, c.UsageDisplay, 0),
+		}}},
 		settingRow{heading: "Discord"},
 		settingRow{label: "Show Kaze on your Discord profile",
 			hint:  "Your project, the time Kaze has been open and your session count. Needs the Discord app running.",
@@ -255,6 +259,11 @@ func claudeAct(win *window, id string, arg int) {
 		if arg >= 0 && arg < len(doneToasts) {
 			win.opt.Config.DoneToast = doneToasts[arg]
 			win.saveSetting(id, doneToasts[arg])
+		}
+	case "usage_display":
+		if arg >= 0 && arg < len(usageDisplays) {
+			win.opt.Config.UsageDisplay = usageDisplays[arg]
+			win.saveSetting(id, usageDisplays[arg])
 		}
 	case "show_usage":
 		win.opt.Config.ShowUsage = on

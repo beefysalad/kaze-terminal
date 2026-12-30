@@ -420,9 +420,13 @@ func (win *window) recordUsageCard(gtx layout.Context) {
 	k := &c.bars
 	c.popSurface(gtx, box)
 	y := box.Min.Y + pad
-	title, source := "Claude usage", "From Claude Code's status line."
+	suffix := " usage"
+	if win.opt.Config.UsageDisplay == "remaining" {
+		suffix = " · Remaining"
+	}
+	title, source := "Claude"+suffix, "From Claude Code's status line."
 	if agent == "codex" {
-		title, source = "Codex usage", "From the local Codex session."
+		title, source = "Codex"+suffix, "From the local Codex session."
 	} else if win.accts.several() {
 		t := win.mgr.Active()
 		if win.stat.hover == grpOtherUsage {

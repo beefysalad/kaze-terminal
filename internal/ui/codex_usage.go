@@ -3,6 +3,7 @@ package ui
 import (
 	"time"
 
+	"github.com/beefysalad/kaze-terminal/internal/notify"
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
 	"github.com/beefysalad/kaze-terminal/internal/usage"
 )
@@ -92,6 +93,18 @@ func otherUsageAgent(agent string) string {
 	return "codex"
 }
 
+// Convert only the displayed percentages. Alerts and meter colours still
+// reflect usage, and the original reports stay available for merging.
+func (win *window) usageDetails(u notify.Usage, now time.Time) []usage.Detail {
+	rows := usage.Details(u, now)
+	if win.opt.Config.UsageDisplay == "remaining" {
+		for i := range rows {
+			rows[i].Pct = 100 - rows[i].Pct
+		}
+	}
+	return rows
+}
+
 func (win *window) fillUsage(m *statusModel, t *tabs.Tab, now time.Time) {
 	s := &win.agentUsage
 	claudeTab, codexTab := t, win.mgr.Lookup(s.lastCodex)
@@ -115,7 +128,7 @@ func (win *window) fillUsage(m *statusModel, t *tabs.Tab, now time.Time) {
 			m.Model = e.name
 		}
 	}
-	m.Usage = usage.Details(claude, now)
+	m.Usage = win.usageDetails(claude, now)
 	if m.UsageAgent == "" {
 		return
 	}
@@ -125,7 +138,7 @@ func (win *window) fillUsage(m *statusModel, t *tabs.Tab, now time.Time) {
 			codex.Ctx = r.ctx
 		}
 	}
-	m.OtherUsage = usage.Details(codex, now)
+	m.OtherUsage = win.usageDetails(codex, now)
 	if m.UsageAgent == "codex" {
 		m.Usage, m.OtherUsage = m.OtherUsage, m.Usage
 	}

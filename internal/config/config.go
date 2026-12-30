@@ -63,6 +63,7 @@ type Config struct {
 	TaskbarFlash        bool              `toml:"taskbar_flash"`        // flash the taskbar button on alerts; default true
 	SystemNotifications bool              `toml:"system_notifications"` // native alerts while Kaze is in the background; default true
 	DoneToast           string            `toml:"done_toast"`           // 3s|6s|10s|until_seen
+	UsageDisplay        string            `toml:"usage_display"`        // used|remaining
 	ShowUsage           bool              `toml:"show_usage"`           // usage readout in the status bar; default true
 	Sidebar             bool              `toml:"sidebar"`              // agent sidebar beside the terminal; default true
 	SidebarSide         string            `toml:"sidebar_side"`         // left|right; default left
@@ -108,6 +109,7 @@ func Default() Config {
 		DoneToast:           "6s",
 		Motion:              "full",
 		ShowUsage:           true,
+		UsageDisplay:        "used",
 		CheckUpdates:        true,
 		Sidebar:             true,
 		SidebarSide:         "left",
@@ -262,6 +264,8 @@ func Load(path string) (Config, []string, error) {
 			loadBool(v, k, &cfg.TaskbarFlash, warn)
 		case "system_notifications":
 			loadBool(v, k, &cfg.SystemNotifications, warn)
+		case "usage_display":
+			loadChoice(v, k, &cfg.UsageDisplay, []string{"used", "remaining"}, warn)
 		case "show_usage":
 			loadBool(v, k, &cfg.ShowUsage, warn)
 		case "agent_tag":

@@ -3,6 +3,7 @@ package usage
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,6 +41,18 @@ type codexEvent struct {
 			Primary, Secondary codexLimit
 		} `json:"rate_limits"`
 	} `json:"payload"`
+}
+
+// Match TokenUsage::percent_of_context_window_remaining in Codex CLI
+// 0.177.3. Exclude the fixed prompt/tool budget and round remaining first.
+func codexContextUsed(tokens, window int64) float64 {
+	const baseline = 12000
+	if window <= baseline {
+		return 100
+	}
+	effective := window - baseline
+	left := max(0, effective-max(0, tokens-baseline))
+	return 100 - math.Round(float64(left)/float64(effective)*100)
 }
 
 // ReadCodex reads only the hooked rollout. Never follow a hook-supplied path
@@ -93,7 +106,7 @@ func ReadCodex(home, path, session string) (out CodexSnapshot) {
 		}
 		info, l := e.Payload.Info, e.Payload.Limits
 		if n := info.Last.Total; n != nil && *n >= 0 && info.Window > 0 {
-			pct := 100 * float64(*n) / float64(info.Window)
+			pct := codexContextUsed(*n, info.Window)
 			out.Ctx = &pct
 		}
 		if l.ID != "" && l.ID != "codex" || e.Timestamp.IsZero() {

@@ -15,7 +15,6 @@ import (
 	"gioui.org/op/paint"
 
 	"github.com/beefysalad/kaze-terminal/internal/tabs"
-	"github.com/beefysalad/kaze-terminal/internal/usage"
 )
 
 // accountPopover is the list of Claude accounts over the status bar.
@@ -64,13 +63,17 @@ func shortName(s string) string {
 // accountUsageText is account id's plan limits in one line, for information only.
 func (win *window) accountUsageText(id string, now time.Time) string {
 	var parts []string
-	for _, d := range usage.Details(win.accountUsage(id), now) {
+	for _, d := range win.usageDetails(win.accountUsage(id), now) {
 		parts = append(parts, d.Name+" "+strconv.Itoa(d.Pct)+"%")
 	}
 	if len(parts) == 0 {
 		return "No usage seen yet"
 	}
-	return strings.Join(parts, " · ")
+	text := strings.Join(parts, " · ")
+	if win.opt.Config.UsageDisplay == "remaining" {
+		return text + " left"
+	}
+	return text
 }
 
 func (win *window) toggleAccountPopover() {
