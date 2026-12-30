@@ -49,15 +49,24 @@ func TestInvalidRegistry(t *testing.T) {
 		}
 	}
 }
+func hasTestValue(entry string) bool {
+	_, value, _ := strings.Cut(entry, "=")
+	return value == "bad"
+}
+
 func TestEnvironment(t *testing.T) {
 	dir := t.TempDir()
 	got := Environment(dir, []string{"PATH=ok", "GH_TOKEN=bad", "openai_api_key=bad", "CLAUDE_CONFIG_DIR=bad", "CODEX_HOME=bad", "GIT_CONFIG_COUNT=1", "KAZE_TAB_ID=1"})
-	if strings.Contains(strings.Join(got, " "), "bad") || !slices.Contains(got, "KAZE_TAB_ID=1") || !slices.Contains(got, "CODEX_HOME="+filepath.Join(dir, ".codex")) {
+	if slices.ContainsFunc(got, hasTestValue) || !slices.Contains(got, "KAZE_TAB_ID=1") || !slices.Contains(got, "CODEX_HOME="+filepath.Join(dir, ".codex")) {
 		t.Fatal(got)
 	}
 }
 func TestProviderAccounts(t *testing.T) {
-	dir := t.TempDir()
+	// Valid hexadecimal account IDs can contain the test value "bad".
+	dir := filepath.Join(t.TempDir(), "cbad2bf2")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	a, err := LoadProviders(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -72,8 +81,10 @@ func TestProviderAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := strings.Join(b.Env([]string{"GH_TOKEN=bad", "CODEX_HOME=bad", "OPENAI_API_KEY=bad"}, b.Current()), " ")
-	if strings.Contains(env, "bad") || !strings.Contains(env, "CODEX_HOME="+dir) || !strings.Contains(env, "GH_CONFIG_DIR="+dir) {
+	sel := b.Current()
+	env := b.Env([]string{"GH_TOKEN=bad", "CODEX_HOME=bad", "OPENAI_API_KEY=bad"}, sel)
+	if len(env) != 2 || !slices.Contains(env, "CODEX_HOME="+b.Dir("codex", sel.Codex)) ||
+		!slices.Contains(env, "GH_CONFIG_DIR="+b.Dir("github", sel.GitHub)) {
 		t.Fatal(env)
 	}
 	if err = b.Pick("codex", "main"); err != nil {
@@ -89,7 +100,7 @@ func TestProviderAccounts(t *testing.T) {
 
 func TestNewProfileDoesNotInheritPersonalVariables(t *testing.T) {
 	env := Environment(t.TempDir(), []string{"PERSONAL_DATABASE_URL=bad", "KAZE_ZSH_USER_ZDOTDIR=bad", "CUSTOM_TOKEN=bad", "LANG=en_US.UTF-8", "PATH=ok", "KAZE_ROLE=worker"})
-	if strings.Contains(strings.Join(env, " "), "bad") || !slices.Contains(env, "LANG=en_US.UTF-8") || !slices.Contains(env, "KAZE_ROLE=worker") {
+	if slices.ContainsFunc(env, hasTestValue) || !slices.Contains(env, "LANG=en_US.UTF-8") || !slices.Contains(env, "KAZE_ROLE=worker") {
 		t.Fatal("wrong inherited variables")
 	}
 }
