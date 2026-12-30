@@ -64,6 +64,16 @@ func titleDimsFor(gtx layout.Context) titleDims {
 // purpose: the owner found it odd beside the window buttons.
 const titleWord = "Kaze"
 
+// The full sidebar already names the profile in its switcher.
+func (win *window) titleLabel() string {
+	if win.side.mode != sideFull {
+		if name := win.profileName(); name != "" {
+			return name
+		}
+	}
+	return titleWord
+}
+
 // drawBar lays out and draws the shared title bar (spec 5) and records its
 // layout for input.
 func (win *window) drawBar(gtx layout.Context, barH int) {
@@ -93,10 +103,7 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 		win.titleCache.valid = false
 		win.titleCache.locale = gtx.Locale
 	}
-	word := titleWord
-	if name := win.profileName(); name != "" {
-		word = name
-	}
+	word := win.titleLabel()
 	wordFace, wordSize := font.Font{Typeface: chromeFace, Weight: font.Bold}, unit.Sp(13)
 	right := win.sideRight()
 	b := win.titleCache.layout(titleIn{Size: size, Mac: !win.custom, LightsW: lights, SideW: side,

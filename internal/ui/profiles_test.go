@@ -73,6 +73,14 @@ func TestProfileSettings(t *testing.T) {
 	if w.profileName() != "Personal" {
 		t.Fatal("missing switcher")
 	}
+	w.side.mode = sideFull
+	if w.titleLabel() != titleWord {
+		t.Fatal("title repeats the switcher name")
+	}
+	w.side.mode = sideHidden
+	if w.titleLabel() != "Personal" {
+		t.Fatal("hidden sidebar lost the profile name")
+	}
 }
 func TestProfileProviderInheritance(t *testing.T) {
 	root := t.TempDir()
