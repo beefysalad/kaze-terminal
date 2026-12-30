@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/gpu/headless"
 	"gioui.org/io/key"
 
 	"github.com/beefysalad/kaze-terminal/internal/bench"
@@ -108,22 +109,30 @@ func TestSettingsSheetInstant(t *testing.T) {
 			openIn(t, m.win, "")
 			m.size = image.Pt(1200, 800)
 			setup(m.win)
+			// Compare frames on the same surface, as the app does. Separate
+			// Windows software renderers can round glyph edges differently.
+			gpu, err := headless.NewWindow(m.size.X, m.size.Y)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer gpu.Release()
+			shot := func() *image.RGBA { return renderFrame(t, gpu, m.ops, m.size) }
 			m.settle(t)
-			bare := m.shot(t)
+			bare := shot()
 			m.win.openSettings()
 			m.frame(t, sms)
-			first := m.shot(t)
+			first := shot()
 			m.frame(t, sms) // the focus change wakes one frame of its own
 			if m.asks() {
 				t.Fatal("asks for frames on opening")
 			}
 			m.frame(t, time.Second)
-			if n, at := samePixels(first, m.shot(t)); n != 0 {
+			if n, at := samePixels(first, shot()); n != 0 {
 				t.Fatalf("not there at once: %d pixels, first %v", n, at)
 			}
 			m.win.closeSettings()
 			m.frame(t, sms)
-			gone := m.shot(t)
+			gone := shot()
 			m.frame(t, sms)
 			if n, at := samePixels(bare, gone); n != 0 || m.asks() {
 				t.Fatalf("not gone at once: %d pixels, first %v, asks %v", n, at, m.asks())

@@ -48,11 +48,16 @@ func renderImage(t *testing.T, ops *op.Ops, size image.Point) *image.RGBA {
 		t.Fatal(e)
 	}
 	defer gpu.Release()
-	if e = gpu.Frame(ops); e != nil {
+	return renderFrame(t, gpu, ops, size)
+}
+
+func renderFrame(t *testing.T, gpu *headless.Window, ops *op.Ops, size image.Point) *image.RGBA {
+	t.Helper()
+	if e := gpu.Frame(ops); e != nil {
 		t.Fatal(e)
 	}
 	img := image.NewRGBA(image.Rectangle{Max: size})
-	if e = gpu.Screenshot(img); e != nil {
+	if e := gpu.Screenshot(img); e != nil {
 		t.Fatal(e)
 	}
 	return img
