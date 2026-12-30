@@ -47,7 +47,12 @@ func (win *window) initAccounts() {
 	if !accountsSupported || win.cfgPath == "" || win.home == "" || win.bench != nil {
 		return
 	}
-	win.accts.store = accounts.New(filepath.Dir(win.cfgPath), win.home)
+	home := win.home
+	if win.isolated() {
+		home = filepath.Dir(win.cfgPath)
+	}
+	win.accts.store = accounts.New(filepath.Dir(win.cfgPath), home)
+	win.accts.store.Isolated = win.isolated()
 	if err := win.accts.store.Load(); err != nil {
 		win.opt.Warnings = append(win.opt.Warnings, "Claude accounts are unavailable: "+err.Error())
 	}
@@ -131,6 +136,7 @@ func (a *accountState) prune(list []*tabs.Tab) {
 // accountEnv gives a new tab its account: the one it names, its parent's, or the
 // one picked last. It runs on the UI goroutine, as every new tab does.
 func (win *window) accountEnv(tab tabs.TabID, o tabs.StartOpts, env []string) []string {
+	env = win.profiles.env(tab, o, win.profileEnv(env))
 	st := win.accts.store
 	if st == nil {
 		return env

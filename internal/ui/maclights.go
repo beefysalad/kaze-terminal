@@ -19,6 +19,10 @@ type lightsNative interface {
 	detach(view uintptr, gen uint64)
 }
 
+// Native callback generations must be unique across all live windows.
+var macGeneration atomic.Uint64
+var bridges sync.Map
+
 // macBridge keeps the native traffic lights shown and centred in Kaze's own
 // title bar on a frameless Mac window (spec 7). It owns one attachment at a
 // time, named by a generation, so work queued for an old view or a closed
@@ -80,7 +84,11 @@ func (b *macBridge) viewEvent(view uintptr) {
 		return
 	}
 	old, oldGen := b.view, b.gen
-	b.gen++
+	bridges.Delete(oldGen)
+	b.gen = macGeneration.Add(1)
+	if view != 0 {
+		bridges.Store(b.gen, b)
+	}
 	b.view, b.inset = view, 0
 	gen := b.gen
 	b.mu.Unlock()
@@ -144,7 +152,8 @@ func (b *macBridge) close() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.closed = true
-	b.gen++
+	bridges.Delete(b.gen)
+	b.gen = macGeneration.Add(1)
 	b.view, b.inset = 0, 0
 }
 

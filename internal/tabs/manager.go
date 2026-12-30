@@ -48,15 +48,16 @@ type Group struct {
 
 // StartOpts are a new tab's optional settings; the zero value is a plain New.
 type StartOpts struct {
-	Dir, Title, Color string // an empty Dir starts the shell in the window's default folder
-	Group             *Group
-	Prefeed           func(*term.Session) // writes into the tab before its shell's output, as NewWith does
-	Argv              []string            // explicit command; empty uses the configured shell
-	Background        bool                // leave the active tab unchanged
-	Env               []string            // extra environment entries for this tab only
-	Parent            TabID
-	Role              string
-	Account           string // the Claude account to start on; empty leaves it to the SetEnv hook
+	CodexAccount, GitHubAccount string
+	Dir, Title, Color           string // an empty Dir starts the shell in the window's default folder
+	Group                       *Group
+	Prefeed                     func(*term.Session) // writes into the tab before its shell's output, as NewWith does
+	Argv                        []string            // explicit command; empty uses the configured shell
+	Background                  bool                // leave the active tab unchanged
+	Env                         []string            // extra environment entries for this tab only
+	Parent                      TabID
+	Role                        string
+	Account                     string // the Claude account to start on; empty leaves it to the SetEnv hook
 }
 
 // entry holds what the session's notifier goroutine needs without taking the manager lock.

@@ -74,6 +74,15 @@ func (win *window) tickCodex(now time.Time) (wake time.Time) {
 			if home == "" {
 				home = win.codexDir
 			}
+			if s := &win.profiles.providerState; s.accounts != nil {
+				home = s.codexDocs
+				if home == "" {
+					home = s.codexMain
+				}
+				if account := s.selection(id).Codex; account != "" && account != "main" {
+					home = s.accounts.Dir("codex", account)
+				}
+			}
 			go func() {
 				ch <- usage.ReadCodex(home, a.transcript, a.session)
 				win.invalidate()

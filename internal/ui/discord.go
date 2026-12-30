@@ -24,6 +24,9 @@ func (win *window) initDiscord() {
 		return
 	}
 	lock := discordLockPath(win.cfgPath)
+	if rt := win.opt.profile; rt != nil {
+		lock = discordLockPath(rt.group.registry.Path("personal"))
+	}
 	if lock != "" {
 		// The lock file lives next to config.toml, whose folder may not exist yet.
 		os.MkdirAll(filepath.Dir(lock), 0o700)
@@ -96,7 +99,7 @@ func (win *window) updatePresence() {
 	if win.discord == nil || win.mgr == nil {
 		return
 	}
-	if !win.opt.Config.DiscordPresence {
+	if !win.opt.Config.DiscordPresence || (win.opt.profile != nil && !win.focused) {
 		if !win.presenceCleared {
 			win.discord.Set(nil)
 			win.presenceCleared, win.presenceSent = true, nil

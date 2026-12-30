@@ -491,6 +491,35 @@ under the current session's repo (`.claude/`, which win over yours), and enabled
 reads these files, when the palette opens, and rereads only the ones that changed. The last 3
 skills you started show under Recent while kaze runs.
 
+## Profiles
+
+Choose **Settings > Profiles > New profile** to create Work. Your current setup stays in
+Personal, in its original folders. Choose a name, a color and an optional start folder.
+The switcher appears above Spaces when there are two profiles. In the command palette,
+search for **Manage profiles**.
+
+Select a name to switch in place. Right-click a name or use its window button to open
+it separately. A profile already on screen comes to the front. Switching keeps terminals
+and agents alive. Closing the last visible window also closes hidden sessions. Kaze
+reopens the last focused profile on startup. A workspace name refers only to that profile.
+
+Each profile keeps its own settings, workspaces, saved sessions and agent setup.
+Under **Settings > Agents**, choose the default Codex and GitHub CLI accounts for
+new tabs. Sign in from a new tab with `codex login` or `gh auth login`. Existing tabs
+keep their account. Claude account switching on macOS stays within the current profile.
+Windows still lacks Claude multi-account switching.
+
+Additional profiles give child shells a separate home under the Kaze configuration
+folder and a limited set of inherited variables. Their shell startup files, Git global
+configuration, Claude directory and Codex home start fresh. In Kaze's folder picker,
+`~` refers to your OS home. In these shells, `~` refers to the profile home. You may
+need to add tools to your profile's PATH or set a Git author name and email there.
+
+Profiles share your OS user. They cannot prevent access to other files, shared
+credential stores, repository settings or project instructions. Verify the active
+provider identity before using a work repository. Avoid running two installations
+against the same profile.
+
 ## Settings
 
 Open it with the gear button in the title bar or with Ctrl+, (Cmd+, on macOS). Settings opens
@@ -501,6 +530,7 @@ the window. Its menu on the left has:
 - **Appearance:** theme cards (each a small terminal in that theme's colors), a live preview,
   font size, line spacing, cursor shape and blinking, plus sidebar side and width, Animated
   status and Motion.
+- **Profiles** lets you create, rename and switch profiles or open a second window.
 - **Workspaces:** saved launch recipes, collapsed rows with their state, plus Start folder, startup and session restoration choices (see Workspaces below).
 - **Agents:** shared alert choices (chimes, taskbar flash and done-toast duration), agent usage,
   the Discord card (see Discord below), and separate setup checks for Claude Code and Codex.

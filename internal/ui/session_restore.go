@@ -56,6 +56,9 @@ func (win *window) initRestore() {
 	if err != nil {
 		// Only a stuck previous owner stops an updated Kaze: opening anyway could
 		// resume conversations it still runs. Other errors open without restoring.
+		if win.opt.profile != nil && errors.Is(err, sessionstate.ErrOwned) && !win.restoreWait {
+			win.restoreFatal = errors.New("this profile is already open in another Kaze instance")
+		}
 		if win.restoreWait && errors.Is(err, sessionstate.ErrOwned) {
 			win.restoreFatal = errors.New("Kaze updated, but the previous Kaze window is still closing, so its sessions were not reopened. " +
 				"They are saved: close the other Kaze window, then open Kaze again")
@@ -134,6 +137,8 @@ func (win *window) captureRestoreLocked() {
 			dir = win.opt.Dir
 		}
 		l := sessionstate.Live{ID: int(t.ID), Cwd: dir, FixedTitle: t.FixedTitle, Color: t.Color, Seq: t.Seq, Exited: t.Exited}
+		sel := win.profiles.selection(t.ID)
+		l.CodexAccount, l.GitHubAccount = sel.Codex, sel.GitHub
 		if a := win.savedAccount(t.ID); a != accounts.Main {
 			l.Account = a
 		}
@@ -246,6 +251,11 @@ func (win *window) restoreStartup() bool {
 	first := true
 	for i, p := range win.restorePlans {
 		e, dir := p.entry, p.dir
+		sel, valid := win.restoreProviderIDs(e.CodexAccount, e.GitHubAccount)
+		if !valid {
+			win.restoreWarning("Skipped a saved tab whose account is unavailable")
+			continue
+		}
 		var warns []string
 		if first {
 			warns = startWarns
@@ -270,7 +280,7 @@ func (win *window) restoreStartup() bool {
 			group = &tabs.Group{Workspace: e.Workspace, Name: e.WorkspaceName, Run: r.id, Member: len(r.members)}
 		}
 		resume := p.line
-		t, err := win.mgr.NewOpts(tabs.StartOpts{Dir: dir, Title: e.FixedTitle, Color: e.Color, Group: group, Account: cmp.Or(e.Account, accounts.Main), Prefeed: func(s *term.Session) { injectWarnings(s, warns) }})
+		t, err := win.mgr.NewOpts(tabs.StartOpts{CodexAccount: sel.Codex, GitHubAccount: sel.GitHub, Dir: dir, Title: e.FixedTitle, Color: e.Color, Group: group, Account: cmp.Or(e.Account, accounts.Main), Prefeed: func(s *term.Session) { injectWarnings(s, warns) }})
 		if err != nil {
 			win.restoreWarning("could not open " + dir + ": " + err.Error())
 			continue

@@ -160,7 +160,11 @@ func (win *window) sections() []settingsSection {
 	if win.set.sections != nil {
 		return win.set.sections
 	}
-	return defaultSections()
+	secs := defaultSections()
+	if win.opt.profile != nil {
+		secs = slices.Insert(secs, 1, profileSection())
+	}
+	return secs
 }
 
 // openSettings opens the Settings tab, or shows it when it is already open.

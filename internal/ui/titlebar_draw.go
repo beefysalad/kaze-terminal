@@ -93,11 +93,15 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 		win.titleCache.valid = false
 		win.titleCache.locale = gtx.Locale
 	}
+	word := titleWord
+	if name := win.profileName(); name != "" {
+		word = name
+	}
 	wordFace, wordSize := font.Font{Typeface: chromeFace, Weight: font.Bold}, unit.Sp(13)
 	right := win.sideRight()
 	b := win.titleCache.layout(titleIn{Size: size, Mac: !win.custom, LightsW: lights, SideW: side,
 		Right: right, SideFull: win.side.mode == sideFull, Crumb: win.crumb(),
-		Key: key, WordW: c.textWidth(gtx, titleWord, wordSize, wordFace), Dims: d, Measure: measure}, gtx.Metric, c.shaper)
+		Key: key, WordW: c.textWidth(gtx, word, wordSize, wordFace), Dims: d, Measure: measure}, gtx.Metric, c.shaper)
 	win.titleCache.font = c.shaper
 	win.bar = b
 	win.lights.setDrag(b.Drag, gtx.Metric.PxPerDp)
@@ -107,7 +111,7 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 	paint.FillShape(ops, bg, clip.Rect{Max: size}.Op())
 
 	if w := b.Word; !w.Empty() {
-		call, sz := c.labelW(gtx, titleWord, wordSize, c.bars.title, font.Bold)
+		call, sz := c.labelW(gtx, word, wordSize, c.bars.title, font.Bold)
 		place(ops, call, image.Pt(w.Min.X, w.Min.Y+(w.Dy()-sz.Y)/2))
 	}
 	win.drawCrumb(gtx, b)

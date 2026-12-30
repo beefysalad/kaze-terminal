@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kaze Profiles | Interactive mockup</title>
+<style>
+@font-face{font-family:Geist;src:url(../../assets/fonts/Geist-Regular.ttf)}
+@font-face{font-family:Geist;font-weight:600;src:url(../../assets/fonts/Geist-SemiBold.ttf)}
+@font-face{font-family:Jet;src:url(../../assets/fonts/JetBrainsMono-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#34323d;color:#e3e5ee;font:14px Geist,sans-serif;--a:#b9a6ff;--dim:#9ca3b8}
+main{width:min(1440px,94%);margin:auto}
+nav,header,footer,.row,button,.tabs,.line,.actions{display:flex;align-items:center;gap:10px}
+nav{padding:26px 0;flex-wrap:wrap;gap:4px}
+strong,b,h2{font-weight:600}
+nav strong{font-size:19px;margin:0 auto 0 7px;letter-spacing:-.55px}
+button,input{font:inherit;color:inherit;border:none;background:none;border-radius:9px;padding:9px 12px;min-width:0}
+button{cursor:pointer;text-align:left}
+button:hover,.selected{background:#ffffff12;color:white}
+:focus-visible{outline:2px solid var(--a)}
+nav button{color:#cdcbd7;font-size:13px}
+nav .selected{background:#514d60}
+#stage{display:grid;gap:18px;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column}
+article{height:clamp(570px,calc(100vh - 155px),810px);background:#08090d;position:relative;border-radius:18px;box-shadow:0 18px 48px #0005,inset 0 0 0 1px #ffffff16;overflow:hidden;display:flex;flex-direction:column;container-type:inline-size}
+header,footer{padding:0 18px;color:var(--dim);font-size:13px;flex:none}
+header{height:49px}
+footer{height:37px;font-size:12px}
+.lights{width:12px;height:12px;background:#ff5f57;border-radius:50%;box-shadow:20px 0 #febc2e,40px 0 #28c840;margin-right:57px}
+svg{width:17px;height:17px;flex:none}
+.push{margin-left:auto}
+.accent{color:var(--a)}
+.layout{display:flex;flex:1;min-height:0;padding-right:9px}
+aside{width:230px;padding:0 10px;display:flex;flex-direction:column;overflow:auto;flex:none}
+aside button,.menu>button{width:100%}
+.switch,.active{background:color-mix(in srgb,var(--a) 14%,#0f1117);color:var(--a)}
+.avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;flex:none;background:var(--a);color:#10121a;font-weight:600}
+.switch{padding:9px 11px;margin-bottom:6px}
+.switch b{color:white}
+small,.muted,p{color:var(--dim)}
+small{font-size:12px}
+aside small,.menu>small{display:flex;align-items:center;margin:20px 11px 6px;font-weight:600}
+.line{padding:9px 11px;border-radius:9px;font-size:13px}
+.line svg{color:var(--dim)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#62d39a}
+.sheet{background:#0f1117;border-radius:14px;flex:1;min-width:0;overflow:hidden}
+.tabs{font-size:13px;color:var(--dim);padding:8px;gap:16px}
+.tabs .line{background:#24262f;color:white}
+pre{font:14px/1.75 Jet,monospace;margin:19px 24px;white-space:pre-wrap;overflow-wrap:anywhere}
+em{font-style:normal;color:#8ab4ff}
+i{font-style:normal;color:#62d39a}
+.cursor{display:inline-block;width:9px;height:17px;background:var(--a);vertical-align:middle}
+.menu,section,form{background:#1a1f2c;border-radius:15px;box-shadow:0 16px 48px #0009,inset 0 0 0 1px #ffffff14}
+.menu{position:absolute;left:10px;top:102px;padding:8px;width:min(232px,95%);max-height:440px;overflow:auto}
+.menu>small{margin-top:6px}
+.menu .row{gap:2px;border-radius:10px;padding-right:5px}
+.menu .row button:first-child{flex:1}
+.menu .row button{padding:9px 7px;gap:7px}.menu .row:hover,.soft{background:#ffffff0b}
+hr{border:0;border-top:1px solid #ffffff12;margin:7px}
+.overlay{position:absolute;inset:0;background:#0009;display:grid;place-items:center;padding:12px}
+section,form{padding:24px;width:min(100%,430px);max-height:530px;overflow:auto}
+section{width:min(100%,734px);display:grid;grid-template-columns:150px 1fr;padding:8px;gap:12px}
+section>div{padding:14px;min-width:0}
+section>div+div{background:#11151f;border-radius:12px;padding:22px}
+h2{font-size:20px;margin:0;letter-spacing:-.5px}
+p{line-height:1.55;font-size:13px}
+label{display:block;margin:18px 0 7px;font-size:13px}
+input{width:100%;background:#10131c;border:1px solid #ffffff17}
+.actions{justify-content:flex-end;margin-top:24px}
+.primary{background:var(--a);color:#0f1117;font-weight:600}
+.primary:hover{background:#eeeaff;color:#111}
+.swatch{background:var(--a);width:26px;height:26px;border-radius:50%;padding:0;justify-content:center;color:#111}
+.swatch:hover{outline:2px solid white;background:var(--a)}
+.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#hint{text-align:center;color:#d2cfdf;padding:18px;font-size:13px}
+@container(max-width:760px){aside{width:177px}.wide{display:none}pre{font-size:12px;margin:14px}.line{font-size:12px;padding:8px}.tabs{gap:7px}section{display:block}}
+@container(max-width:480px){aside{width:149px}.switch{gap:5px;padding:8px 4px}.line{gap:5px}.tabs{gap:3px}header,footer{padding:0 10px;gap:6px}.extra{display:none}section>div+div{padding:10px}section .row{flex-wrap:wrap}}
+@media(max-width:960px){#stage{grid-auto-flow:row}nav strong{flex-basis:80%}nav button{padding:8px}}
+</style>
+<main>
+<nav><img src="../../assets/branding/kaze-mark.svg" width="28" alt=""><strong>Kaze Profiles</strong></nav>
+<div id="stage"></div><div id="hint"></div>
+</main>
+<script>
+const paths={
+ down:'M6 9l6 6 6-6',plus:'M12 5v14M5 12h14',check:'M4 12l5 5L20 6',close:'M6 6l12 12M18 6L6 18',
+ folder:'M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2Z',
+ term:'M4 6l6 6-6 6M13 18h7',panel:'M3 4h18v16H3ZM9 4v16',
+ window:'M14 4h6v6M20 4L10 14M10 5H4v15h15v-6',
+ settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7ZM13 14h4v6h-4Z',
+ grid:'M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z',
+ branch:'M6 3v13m0 0a3 3 0 1 0 .01 0M18 9a3 3 0 1 0-.01 0M18 9q0 6-12 7'}
+const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'
+const colors=['#b9a6ff','#83baff','#72d6b0','#f2bb72','#fa91a9','#9fd5ed']
+const profiles=[{name:'Personal',color:0,path:'~/Documents/coding'},{name:'Work',color:1,path:'~/Documents/work'}]
+const modes=['Sidebar','Switcher','Create profile','Settings','Two windows']
+const hints=['Select the profile above Spaces to switch environments.','Choose Work to switch here, or use the window icon to see both profiles.','Try a name and color. Changes last until you reload this mockup.','Select a profile to preview its folder and accounts.','Two simulated Kaze windows. Select a profile name to open its menu.']
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const avatar=p=>'<span class="avatar" style="--a:'+colors[p.color]+'">'+esc(Array.from(p.name)[0].toUpperCase())+'</span>'
+const row=(k,name,extra='',style='')=>'<div class="line '+style+'">'+icon(k)+name+extra+'</div>'
+let mode=1,current=0,other=1,chosen=2,editing=-1,detail=0,back=0
+const nav=document.querySelector('nav'),stage=document.querySelector('#stage')
+modes.forEach((m,i)=>nav.insertAdjacentHTML('beforeend','<button onclick="show('+i+')">'+m+'</button>'))
+function show(m,id=current){
+ back=mode;mode=m;current=id;detail=id;editing=-1;chosen=2
+ if(m===4&&other===id)other=id?0:1
+ render()
+}
+function render(){
+ nav.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('selected',i===mode))
+ document.querySelector('#hint').textContent=hints[mode]
+ stage.innerHTML=frame(current)+(mode===4?frame(other):'')
+}
+function frame(id){
+ const p=profiles[id],personal=id===0,dir=esc(p.path||'~')+(personal?'/kaze-terminal':'')
+ return `<article style="--a:${colors[p.color]}">
+ <header><span class="lights"></span>${icon('panel')}<b>Kaze</b><span class="accent cut">${esc(p.name)}</span><span class="push"></span>${icon('grid')}<button aria-label="Settings" onclick="show(3,${id})">${icon('settings')}</button></header>
+ <div class="layout"><aside>
+ <button class="switch" onclick="show(${mode===1?0:1},${id})">${avatar(p)}<b class="cut">${esc(p.name)}</b><span class="push"></span>${icon('down')}</button>
+ <small>Spaces<span class="push"></span>${icon('plus')}</small>
+ ${personal?row('folder','kaze-terminal','<span class="push">2</span>','active')+row('folder','portfolio') : ''}
+ ${row('term','Shell','',personal?'':'active')}
+ ${personal?'<small>Agents</small><div class="line"><span class="dot"></span>Claude Code<small class="push wide">Running</small></div>':''}
+ <div style="flex:1"></div><small>Workspaces<span class="push"></span>${icon('plus')}</small>
+ ${personal?row('grid','Daily dev'):'<div class="line muted">No workspaces yet</div>'}
+ <button onclick="show(3,${id})">${icon('settings')} Settings</button>
+ </aside><div class="sheet"><div class="tabs"><div class="line">${icon('term')} zsh <span class="extra">${icon('close')}</span></div>${personal?'<span class="dot extra"></span><span class="extra">Claude Code</span>':''}${icon('plus')}</div>
+ <pre><em>${dir}</em>${personal?` <i>main</i>
+<span class="accent">$</span> git status --short
+ <span style="color:#efbe7f">M</span> internal/ui/sidebar.go
+ <span style="color:#efbe7f">M</span> internal/ui/sidebar_test.go
+
+<em>kaze-terminal</em> <i>main</i>
+<span class="accent">$</span> go test ./internal/ui
+<i>ok</i>      kaze/internal/ui     <span class="muted">0.482s</span>
+
+<em>kaze-terminal</em> <i>main</i>`:''}
+<span class="accent">$</span> <span class="cursor"></span></pre></div></div>
+ <footer>${icon('folder')}<span class="cut">${dir}</span>${personal?icon('branch')+'<i>main</i>':''}<span class="push"></span>zsh<span class="wide">UTF-8</span></footer>
+ ${mode===1?menu():mode===2||mode===3?'<div class="overlay">'+(mode===2?dialogView():settings())+'</div>':''}</article>`
+}
+function menu(){
+ return '<div class="menu"><small>Switch profile</small>'+profiles.map((p,i)=>`
+ <div class="row ${i===current?'soft':''}"><button onclick="show(0,${i})" oncontextmenu="event.preventDefault();openPair(${i})">${avatar(p)}<b class="cut">${esc(p.name)}</b><span class="push"></span>${i===current?icon('check'):i===0?'<small>1 running</small>':''}</button>
+ ${i===current?'':'<button title="Open in new window" onclick="openPair('+i+')">'+icon('window')+'</button>'}</div>`).join('')+
+ '<hr><button onclick="show(2)">'+icon('plus')+'New profile</button><button onclick="show(3)">'+icon('settings')+'Manage profiles</button></div>'
+}
+function openPair(i){if(i!==current){other=i;show(4)}}
+function settings(){
+ const p=profiles[detail]
+ return `<section><div class="wide"><h2>Settings</h2><br><div class="line active">Profiles</div>${['Appearance','Terminal','Keyboard','Agents','Accounts','Workspaces','Notifications'].map(s=>'<div class="line muted">'+s+'</div>').join('')}<hr><div class="line muted">Updates</div><div class="line muted">About</div></div>
+ <div><div class="row"><h2>Profiles</h2><button class="push soft" onclick="show(2)">New profile</button><button aria-label="Close" onclick="show(0)">${icon('close')}</button></div>
+ <p>Each profile has its own accounts, history, settings and workspaces.</p>
+ <div style="max-height:148px;overflow:auto">${profiles.map((q,i)=>`<button class="${i===detail?'active':''}" style="width:100%;--a:${colors[q.color]}" onclick="detail=${i};render()">${avatar(q)}<b class="cut">${esc(q.name)}</b><small class="push">${i===current?'Active':''}</small></button>`).join('')}</div><hr>
+ <div class="row"><b class="cut">${esc(p.name)}</b><button class="push soft" onclick="editing=detail;chosen=profiles[detail].color;mode=2;back=3;render()">Edit profile</button></div>
+ <p>Default project directory<br><span style="color:white;overflow-wrap:anywhere">${esc(p.path||'Home folder')}</span></p>
+ <p>Accounts<br><span style="color:white">${detail?'No accounts connected':'Claude Code (2) &nbsp; Codex (1)'}</span></p>
+ ${detail===current?'':'<button class="primary" onclick="show(0,detail)">Switch profile</button>'}</div></section>`
+}
+function dialogView(){
+ const p=profiles[editing],verb=p?'Edit':'Create'
+ return `<form onsubmit="save(event)" style="--a:${colors[chosen]}"><h2>${verb} profile</h2>
+ <p>${p?'Changes apply only to this profile.':'Start fresh with separate accounts, conversations, skills, MCP connections and settings.'}</p>
+ <label for="name">Profile name</label><div class="row"><span class="avatar" id="initial">${p?esc(Array.from(p.name)[0].toUpperCase()):icon('plus')}</span><input id="name" required maxlength="24" placeholder="Freelance" value="${p?esc(p.name):''}" oninput="this.setCustomValidity('');document.querySelector('#initial').textContent=Array.from(this.value.trim())[0]?.toUpperCase()||''"></div>
+ <label>Profile color</label><div class="row">${colors.map((c,i)=>`<button type="button" aria-label="${['Lilac','Blue','Mint','Amber','Rose','Sky'][i]}" class="swatch" style="--a:${c}" onclick="pick(${i})">${chosen===i?icon('check'):''}</button>`).join('')}</div>
+ <label for="path">Default project directory <small>(optional)</small></label><input id="path" value="${p?esc(p.path):''}" placeholder="~/Documents/freelance">
+ <p>New terminals and the project picker start here.</p>
+ <div class="actions"><button type="button" onclick="cancelDialog()">Cancel</button><button class="primary">${p?'Save changes':'Create profile'}</button></div></form>`
+}
+function pick(i){
+ chosen=i;document.querySelector('form').style.setProperty('--a',colors[i])
+ document.querySelectorAll('.swatch').forEach((b,j)=>b.innerHTML=i===j?icon('check'):'')
+}
+function save(e){
+ e.preventDefault()
+ const field=document.querySelector('#name'),name=field.value.trim()
+ if(!name||profiles.some((p,i)=>i!==editing&&p.name.toLowerCase()===name.toLowerCase())){
+ field.setCustomValidity('Enter a unique profile name.');field.reportValidity();return}
+ const p={name,color:chosen,path:document.querySelector('#path').value.trim()}
+ if(editing<0)show(0,profiles.push(p)-1)
+ else{profiles[editing]=p;mode=3;render()}
+}
+function cancelDialog(){mode=[1,3].includes(back)?back:0;render()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')mode===2?cancelDialog():show(0)})
+stage.addEventListener('click',e=>{if(mode===1&&e.target.closest('article')&&!e.target.closest('.menu,button'))show(0)})
+show(modes[+location.hash.slice(1)]&&location.hash?+location.hash.slice(1):1)
+</script>
+</html>

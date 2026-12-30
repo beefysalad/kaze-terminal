@@ -66,7 +66,7 @@ func (win *window) loadAccounts() {
 	if !win.accts.several() {
 		return
 	}
-	round, ask, shell, env := p.asked, win.accountAsker(), win.accountShell(), os.Environ()
+	round, ask, shell, env := p.asked, win.accountAsker(), win.accountShell(), win.profileEnv(os.Environ())
 	for _, a := range win.accts.store.List() {
 		p.names[a.ID], p.bad[a.ID] = a.Name, win.accts.store.Check(a.ID)
 		go func() {
@@ -240,7 +240,7 @@ func (win *window) accountsDialog() *dialogBox {
 	name := win.accts.store.Name(id)
 	lines := []string{
 		"Claude signs out of " + name + ", and its folder in Kaze is deleted. Its login, prompt history and any MCP servers you added only there go with it.",
-		"What it shares stays in ~/.claude: chats, settings, skills, plugins and your other personal files.",
+		"Shared chats, settings, skills and plugins stay in this profile.",
 	}
 	if keeps := win.accts.page.keeps; len(keeps) > 0 {
 		const most = 8
@@ -266,7 +266,7 @@ func (win *window) removeAccount() {
 		return
 	}
 	p.busy = id
-	name, ask, shell, env := st.Name(id), win.accountAsker(), win.accountShell(), os.Environ()
+	name, ask, shell, env := st.Name(id), win.accountAsker(), win.accountShell(), win.profileEnv(os.Environ())
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*accountAskFor)
 		defer cancel()

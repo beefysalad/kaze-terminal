@@ -47,6 +47,7 @@ type systemWork struct {
 // systemNotifications owns immutable metadata and bounded latest-per-tab work.
 // Nothing here reads UI maps from hook or native callback goroutines.
 type systemNotifications struct {
+	profileName              func() string
 	mu                       sync.Mutex
 	backend                  sysnotify.Backend
 	prefix                   string
@@ -231,6 +232,16 @@ func (s *systemNotifications) notify(m notify.Msg) {
 		body = status + "\n" + reason
 	}
 	n := sysnotify.Notification{ID: fmt.Sprintf("%s-%x-%x", s.prefix, id, s.seq), Title: cleanReason(meta.title), Context: cleanReason(meta.context), Body: body}
+	if s.profileName != nil {
+		if name := s.profileName(); name != "" {
+			n.Title = name
+			n.Context = ""
+			n.Body = "Agent finished"
+			if m.Kind == notify.KindNeeds {
+				n.Body = "An agent needs you"
+			}
+		}
+	}
 	old := s.entries[id]
 	s.entries[id] = systemNotice{n: n, meta: meta, seq: s.seq, sent: old.sent, submitted: old.submitted, previous: old.previous}
 	s.enqueue(id, systemWork{n: n, seq: s.seq})
@@ -491,6 +502,9 @@ func (win *window) systemActivation(id string) {
 	if !ok || win.mgr == nil || win.mgr.Lookup(tab) != meta.tab {
 		return
 	}
+	if rt := win.opt.profile; rt != nil {
+		rt.group.activate(rt.id, "")
+	}
 	s.backend.Raise()
 	win.toastGo(tab)
 	s.remove(tab)
@@ -503,6 +517,7 @@ func (win *window) initSystemNotifications(factory func(sysnotify.Callbacks) sys
 		return
 	}
 	s := newSystemNotifications(nil, notificationPrefix(), win.opt.Config.SystemNotifications)
+	s.profileName = win.profileName
 	s.focused = win.focused
 	s.changed = win.invalidate
 	callbacks := sysnotify.Callbacks{Activate: s.activate, Changed: win.invalidate}

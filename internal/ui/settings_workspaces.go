@@ -47,6 +47,7 @@ type wsPage struct {
 
 // wsPicked is a folder picker's answer for one tab of one draft.
 type wsPicked struct {
+	profile  *profileDraft
 	startDir bool // result belongs to the Start folder setting, not a draft tab
 	draft    *wsDraft
 	key      int
@@ -809,7 +810,7 @@ func (win *window) pickFolderFor(d *wsDraft, t *wsDraftTab) {
 	if p.picking {
 		return
 	}
-	start := win.home
+	start := win.plainStartDir()
 	if dir, err := workspaces.ExpandFolder(t.folder, win.home); err == nil {
 		if st, err := statFolder(dir); err == nil && st.IsDir() {
 			start = dir
@@ -841,6 +842,13 @@ func (win *window) drainPicked() {
 		p.picking = false
 		if r.err != nil {
 			win.note("Could not open the folder picker: " + r.err.Error())
+			return
+		}
+		if r.profile != nil {
+			if r.ok && r.profile == win.profiles.draft {
+				r.profile.dir = tildeHome(r.path, win.home)
+				r.profile.err = ""
+			}
 			return
 		}
 		if r.startDir {
