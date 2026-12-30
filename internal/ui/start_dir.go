@@ -62,6 +62,10 @@ func (win *window) pickStartDir() {
 	}
 	p.picking = true
 	ch, w := p.picked, win.w
+	var draft *profileDraft
+	if win.opt.profile != nil && win.set.section == 1 {
+		draft = win.profiles.draft
+	}
 	go func() {
 		path, ok, err := pickFolder(start)
 		// Native pickers normally return absolute paths. Normalize only valid answers.
@@ -71,7 +75,7 @@ func (win *window) pickStartDir() {
 		if ok && err == nil {
 			path, err = filepath.Abs(path)
 		}
-		ch <- wsPicked{startDir: true, path: path, ok: ok, err: err}
+		ch <- wsPicked{profile: draft, startDir: true, path: path, ok: ok, err: err}
 		if w != nil {
 			w.Invalidate()
 		}

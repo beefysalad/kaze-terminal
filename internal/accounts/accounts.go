@@ -63,9 +63,10 @@ type stamp struct {
 
 // Store is safe for concurrent use.
 type Store struct {
-	Path string // accounts.json
-	Root string // holds one folder per added account
-	Home string
+	Isolated bool   // Main requires its own explicit CLAUDE_CONFIG_DIR
+	Path     string // accounts.json
+	Root     string // holds one folder per added account
+	Home     string
 
 	saving sync.Mutex // held over every write of the file; taken before mu
 	mu     sync.RWMutex
@@ -363,11 +364,21 @@ func (s *Store) RenameSoon(id, name string, saved func(error)) error {
 	return nil
 }
 
-// Dir is an added account's folder.
-func (s *Store) Dir(id string) string { return filepath.Join(s.Root, id) }
+// Dir returns the profile-local folder for Main or an added account.
+func (s *Store) Dir(id string) string {
+	if id == Main {
+		return s.mainDir()
+	}
+	return filepath.Join(s.Root, id)
+}
 
-func (s *Store) mainDir() string    { return filepath.Join(s.Home, ".claude") }
-func (s *Store) mainConfig() string { return filepath.Join(s.Home, configName) }
+func (s *Store) mainDir() string { return filepath.Join(s.Home, ".claude") }
+func (s *Store) mainConfig() string {
+	if s.Isolated {
+		return filepath.Join(s.mainDir(), configName)
+	}
+	return filepath.Join(s.Home, configName)
+}
 
 // Add makes a folder for a new account; the owner signs in to it afterwards.
 func (s *Store) Add(name string) (Account, error) {
@@ -423,11 +434,17 @@ func (s *Store) ByDir(dir string) string {
 	case "":
 		return Unknown
 	case DefaultDir:
+		if s.Isolated {
+			return Other
+		}
 		return Main
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	dir = filepath.Clean(dir)
+	if s.Isolated && dir == s.mainDir() {
+		return Main
+	}
 	for _, a := range s.f.Added {
 		if dir == s.Dir(a.ID) {
 			return a.ID
@@ -457,12 +474,15 @@ func (s *Store) Env(env []string, id string) []string {
 	out := make([]string, 0, len(env)+1)
 	for _, e := range env {
 		name, v, _ := strings.Cut(e, "=")
-		if name == EnvVar && (len(s.f.Added) > 0 || filepath.Dir(filepath.Clean(v)) == s.Root) {
+		if strings.EqualFold(name, EnvVar) && (s.Isolated || len(s.f.Added) > 0 || filepath.Dir(filepath.Clean(v)) == s.Root) {
 			continue
 		}
 		out = append(out, e)
 	}
-	if s.f.index(id) >= 0 {
+	if s.Isolated || s.f.index(id) >= 0 {
+		if s.f.index(id) < 0 {
+			id = Main
+		}
 		out = append(out, EnvVar+"="+s.Dir(id))
 	}
 	return out

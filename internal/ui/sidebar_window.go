@@ -196,6 +196,7 @@ func (win *window) sideWidth(gtx layout.Context, width int) int {
 // takes its pointer input there.
 func (win *window) drawSide(gtx layout.Context, r image.Rectangle) {
 	s := &win.side
+	r = win.profileButton(gtx, r)
 	s.at = r.Min
 	if r.Empty() {
 		s.hits, s.st.hover, s.st.hoverSpace, s.st.hoverBtn, s.reveal = sideHits{}, 0, "", btnNone, false

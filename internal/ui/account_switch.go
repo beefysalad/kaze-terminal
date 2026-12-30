@@ -538,7 +538,7 @@ func (win *window) switchTyped(t *tabs.Tab, p []byte) {
 // accountLine is the shell command that puts a shell on account id.
 func accountLine(kind workspaces.ShellKind, st *accounts.Store, id string) (string, error) {
 	const env = accounts.EnvVar
-	if id == accounts.Main {
+	if id == accounts.Main && !st.Isolated {
 		if kind == workspaces.ShellPowerShell {
 			return "Remove-Item Env:" + env + " -ErrorAction SilentlyContinue", nil
 		}

@@ -1,6 +1,29 @@
 # kaze handoff
 
-Last updated: 2026-12-28, switching between Claude accounts (KT-9, PR #246); it ships in 0.54.
+Last updated 2026-12-30. Kaze Profiles is a local build on `feat/kaze-profiles`, unreleased.
+
+## Profiles (local build)
+
+[Spec](superpowers/specs/2026-12-30-kaze-profiles-design.md) and
+[plan](superpowers/plans/2026-12-30-kaze-profiles.md). The owner approved building after the mockup.
+
+- Personal keeps the existing files. Settings > Profiles creates Work and reveals the switcher.
+  `internal/profiles` owns the registry, child environment and provider directories. A profile
+  home changes what shell startup files and tools are found. See README, Profiles.
+- `internal/ui/profile_runtime.go` coordinates one native surface and session manager per live
+  profile. In-place switches position the destination over the previous window and hide the source.
+  Each has its own listener, tab keys and restore lock. Hidden queues get a 250 ms service tick.
+  Updates require closing other profiles. Closing the last visible window also ends hidden ones.
+- The macOS bridge routes native callbacks by generation. Title changes use AppKit directly to
+  avoid resizing a hidden window. Keep servicing Gio's close event handshake while other windows live.
+- Codex and GitHub CLI choices affect new tabs. Workers inherit the originating tab's choices.
+  Claude keeps the existing per-tab switch on macOS. Account directories contain provider-managed
+  data. Kaze does not migrate logins. No project transfers or profile deletion in this build.
+- Tested with temporary homes on macOS, including switching, two windows, background shell completion,
+  close and a bundled start with Work selected. All three CLIs reported signed out in empty roots.
+  Verify with distinct signed-in test accounts before release. System credential stores and local
+  project files can still be shared. Windows amd64 and arm64 cross-built only. Claude account links
+  remain off on Windows. The Settings editor uses the existing sheet instead of a separate dialog.
 
 ## Claude accounts (KT-9, ships in 0.54)
 

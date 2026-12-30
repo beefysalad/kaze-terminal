@@ -186,6 +186,9 @@ var palActionIcons = map[string]string{
 // as keycaps, and "Run workspace <name>" for each workspace.
 func (win *window) palActions() []palAction {
 	var out []palAction
+	if win.opt.profile != nil {
+		out = append(out, palAction{Name: "Manage profiles", Config: "profiles", Icon: "agents"})
+	}
 	for _, c := range kazeCommands {
 		if c.Act == actPalette {
 			continue // it is open already
@@ -466,7 +469,9 @@ func (win *window) palAct(gtx layout.Context, it palItem, shift bool) {
 		win.startPrompt(it.Prompt, shift)
 	case palKaze:
 		win.closePalette()
-		if it.Key == "act:stop_all_workers" {
+		if it.Key == "act:profiles" {
+			win.openProfiles(false)
+		} else if it.Key == "act:stop_all_workers" {
 			win.stopWorkerTabs(0)
 		} else if it.Key == "act:stop_tab_workers" {
 			if a := win.mgr.Active(); a != nil {

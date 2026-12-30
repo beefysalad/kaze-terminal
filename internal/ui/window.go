@@ -52,6 +52,7 @@ import (
 
 // Options are what main resolved at startup.
 type Options struct {
+	profile  *profileRuntime
 	Config   config.Config
 	Warnings []string        // shown in the first tab
 	Shell    []string        // argv, already resolved to the platform default when the config has none
@@ -84,6 +85,7 @@ const (
 )
 
 type window struct {
+	profiles            profileUI
 	agentDocsNotice     <-chan string
 	control             controlHost
 	orchestratorEnabled bool
@@ -274,9 +276,14 @@ func Run(w *app.Window, opt Options) error {
 		custom: customTitleBar,
 		capTag: new(int),
 
-		toastTag:  new(int),
-		cfgPath:   config.Path(),
+		toastTag: new(int),
+
 		startedAt: time.Now(),
+	}
+	if opt.profile != nil {
+		win.cfgPath = opt.profile.path
+	} else {
+		win.cfgPath = config.Path()
 	}
 	win.initOrchestratorConfig()
 	win.initAccounts() // before the shortcuts, and before the saved sessions name one
@@ -292,6 +299,12 @@ func Run(w *app.Window, opt Options) error {
 	if docsPath, err := agentdocs.CodexPath(); err == nil {
 		win.codexDocsDir = filepath.Dir(docsPath)
 	}
+	if win.isolated() {
+		root := filepath.Dir(win.cfgPath)
+		win.claudePath = filepath.Join(root, ".claude", "settings.json")
+		win.codexDir = filepath.Join(root, ".codex")
+		win.codexDocsDir = win.codexDir
+	}
 	if exe, err := os.Executable(); err == nil {
 		win.exePath = exe
 	}
@@ -300,7 +313,12 @@ func Run(w *app.Window, opt Options) error {
 			win.restoreWait = true
 		}
 	}
-	win.prepareTour()
+	if !win.isolated() {
+		win.prepareTour()
+	}
+	if err := win.initProviders(); err != nil {
+		return fmt.Errorf("cannot load profile accounts: %w", err)
+	}
 	win.initRestore()
 	if win.restoreFatal != nil {
 		return win.restoreFatal
@@ -399,8 +417,24 @@ func (win *window) loop() error {
 			select {
 			case <-processed:
 			case <-stop:
+				// On macOS AppKit waits for the next Event call to acknowledge
+				// ClosingEvent. Other windows still need that same AppKit thread.
+				if _, closing := e.(*app.ClosingEvent); closing && exitOnClosing {
+					for {
+						if _, done := win.w.Event().(app.DestroyEvent); done {
+							return
+						}
+					}
+				}
 				return
 			}
+		}
+	}()
+	var hidden <-chan time.Time
+	var pump *time.Ticker
+	defer func() {
+		if pump != nil {
+			pump.Stop()
 		}
 	}()
 	var activation <-chan string
@@ -419,6 +453,21 @@ func (win *window) loop() error {
 			continue
 		case id := <-activation:
 			win.systemActivation(id)
+			continue
+		case <-win.profileWake():
+			win.applyProfileVisibility()
+			if win.profiles.hidden && pump == nil {
+				pump = time.NewTicker(250 * time.Millisecond)
+				hidden = pump.C
+			}
+			if !win.profiles.hidden && pump != nil {
+				pump.Stop()
+				pump = nil
+				hidden = nil
+			}
+			continue
+		case now := <-hidden:
+			win.backgroundProfile(now)
 			continue
 		case next = <-events:
 		}
@@ -439,6 +488,7 @@ func (win *window) loop() error {
 				return err
 			}
 			e.Frame(gtx.Ops)
+			win.profileReady()
 			if win.bench != nil {
 				win.bench.FrameDone(start, time.Now(), win.bf.frame)
 				win.bf = benchFrame{}
@@ -449,6 +499,9 @@ func (win *window) loop() error {
 		default:
 			if h, ok := viewHandle(e); ok {
 				win.hwnd.Store(h)
+				if rt := win.opt.profile; rt != nil {
+					rt.handle.Store(h)
+				}
 				if win.system != nil && win.custom {
 					win.system.backend.SetWindow(h)
 					if win.opt.Config.SystemNotifications {
@@ -458,6 +511,9 @@ func (win *window) loop() error {
 			}
 			if v, ok := macView(e); ok {
 				win.lights.viewEvent(v)
+				if rt := win.opt.profile; rt != nil {
+					rt.handle.Store(v)
+				}
 				if win.system != nil {
 					win.system.backend.SetWindow(v)
 					if win.opt.Config.SystemNotifications {
@@ -541,6 +597,9 @@ func (win *window) shutdown() {
 func (win *window) onConfig(e app.ConfigEvent) {
 	win.resources.pause(e.Config.Mode == app.Minimized)
 	win.battery.pause(e.Config.Mode == app.Minimized)
+	if e.Config.Focused && !win.focused {
+		win.rememberProfile()
+	}
 	win.setFocused(e.Config.Focused)
 	if m := e.Config.Mode == app.Maximized; m != win.maximized {
 		win.maximized = m
@@ -825,6 +884,7 @@ func (win *window) frame(gtx layout.Context) error {
 		if win.tour.open {
 			win.tourEvents(gtx)
 		} else {
+			win.profileEvents(gtx)
 			win.paletteEvents(gtx) // first: while open it takes every click
 			win.barEvents(gtx)
 			win.statusEvents(gtx)
@@ -864,6 +924,14 @@ func (win *window) frame(gtx layout.Context) error {
 	win.drainLocations()
 	win.pruneAgents(list)
 	win.accts.prune(list)
+	if win.profiles.accounts != nil {
+		win.profiles.tabs.Range(func(k, v any) bool {
+			if !tabIn(list, k.(tabs.TabID)) {
+				win.profiles.tabs.Delete(k)
+			}
+			return true
+		})
+	}
 	win.pruneCounts(list)
 	win.checkCounts(list)
 	win.drainCounts()
@@ -1034,6 +1102,7 @@ func (win *window) frame(gtx layout.Context) error {
 		event.Op(ops, win.toastTag)
 		area.Pop()
 	}
+	win.drawProfileMenu(gtx)
 	win.drawUsageCard(gtx) // over the terminal and toasts; takes no input
 	win.drawResourceCard(gtx)
 	win.drawSettingsSheet(gtx, image.Rectangle{Max: size}) // every frame, so it can fade out
@@ -1152,8 +1221,14 @@ func (win *window) updateTitle(t *tabs.Tab) {
 	if win.set.shown {
 		title = "kaze · Settings"
 	}
+	if name := win.profileName(); name != "" {
+		title += " · " + name
+	}
 	if title != win.winTitle {
 		win.winTitle = title
+		if win.opt.profile != nil && win.profileTitle(title) {
+			return
+		}
 		win.w.Option(app.Title(title))
 		win.lights.reapply() // Gio hides the traffic lights again on every option
 	}

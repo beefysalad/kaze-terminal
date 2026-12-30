@@ -144,8 +144,6 @@ static void kzReplace(CFTypeRef viewRef, uint64_t gen, double barH, double left)
 import "C"
 
 import (
-	"sync/atomic"
-
 	"gioui.org/app"
 	"gioui.org/io/event"
 )
@@ -160,8 +158,11 @@ func macView(e event.Event) (view uintptr, ok bool) {
 	return v.View, true
 }
 
-// activeBridge is the bridge native callbacks report to; Kaze has one window.
-var activeBridge atomic.Pointer[macBridge]
+func bridgeFor(g uint64) *macBridge {
+	v, _ := bridges.Load(g)
+	b, _ := v.(*macBridge)
+	return b
+}
 
 type appKitLights struct{}
 
@@ -178,20 +179,20 @@ func (appKitLights) detach(view uintptr, gen uint64) { C.kzDetach(C.uint64_t(gen
 // newMacBridge makes the bridge for this window and routes native callbacks to it.
 func newMacBridge(run func(func()), invalidate func()) *macBridge {
 	b := kazeBridge(appKitLights{}, run, invalidate)
-	activeBridge.Store(b)
+
 	return b
 }
 
 //export kazeLightsMoved
 func kazeLightsMoved(gen C.uint64_t, inset C.double) {
-	if b := activeBridge.Load(); b != nil {
+	if b := bridgeFor(uint64(gen)); b != nil {
 		b.publish(uint64(gen), float64(inset))
 	}
 }
 
 //export kazeTitleDrag
 func kazeTitleDrag(gen C.uint64_t, x, y C.double) C.int {
-	if b := activeBridge.Load(); b != nil && b.current(uint64(gen)) && b.dragAt(float64(x), float64(y)) {
+	if b := bridgeFor(uint64(gen)); b != nil && b.current(uint64(gen)) && b.dragAt(float64(x), float64(y)) {
 		return 1
 	}
 	return 0

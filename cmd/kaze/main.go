@@ -14,6 +14,7 @@ import (
 	"github.com/beefysalad/kaze-terminal/internal/bench"
 	"github.com/beefysalad/kaze-terminal/internal/codexlaunch"
 	"github.com/beefysalad/kaze-terminal/internal/config"
+	"github.com/beefysalad/kaze-terminal/internal/profiles"
 	"github.com/beefysalad/kaze-terminal/internal/ptyx"
 	"github.com/beefysalad/kaze-terminal/internal/ui"
 	"github.com/beefysalad/kaze-terminal/internal/version"
@@ -46,7 +47,20 @@ func main() {
 		os.Exit(code) // before any window
 	}
 	rec := bench.FromEnv(os.Getenv) // nil, and free, unless KAZE_BENCH is set
-	cfg, warns := loadConfig()
+	path := config.Path()
+	var registry *profiles.Registry
+
+	if rec == nil && path != "" {
+		var err error
+		registry, err = profiles.Open(path)
+		if err != nil {
+			reportFatal(fmt.Errorf("cannot open profiles: %w", err))
+			return
+		}
+		path = registry.Path(registry.Last())
+	}
+	cfg, warns := loadConfigAt(path)
+
 	shell := cfg.Shell
 	if len(shell) == 0 {
 		shell = ptyx.DefaultShell()
@@ -76,10 +90,16 @@ func main() {
 		}
 	}
 	go func() {
-		w := new(app.Window)
-		w.Option(app.Title("kaze"), app.Size(unit.Dp(1100), unit.Dp(720)), app.MinSize(unit.Dp(480), unit.Dp(320)), app.Decorated(false))
 		shellsReleased := true
-		err := ui.Run(w, ui.Options{Config: cfg, Warnings: warns, Shell: shell, Dir: home, Bench: rec, Workspace: wsName, ShellEnv: shellEnv, ShellsClosed: func(released bool) { shellsReleased = shellsReleased && released }})
+		opt := ui.Options{Config: cfg, Warnings: warns, Shell: shell, Dir: home, Bench: rec, Workspace: wsName, ShellEnv: shellEnv, ShellsClosed: func(released bool) { shellsReleased = shellsReleased && released }}
+		var err error
+		if registry != nil {
+			err = ui.RunProfiles(registry, opt)
+		} else {
+			w := new(app.Window)
+			w.Option(app.Title("kaze"), app.Size(unit.Dp(1100), unit.Dp(720)), app.MinSize(unit.Dp(480), unit.Dp(320)), app.Decorated(false))
+			err = ui.Run(w, opt)
+		}
 		// os.Exit skips defers. Remove only this run's directory, after every
 		// PTY has released it; a timed-out ConPTY keeps its private launcher.
 		if launcher != nil && shellsReleased {
@@ -98,7 +118,9 @@ func main() {
 
 // loadConfig never fails: a broken file gives defaults and says so in the first tab.
 func loadConfig() (config.Config, []string) {
-	path := config.Path()
+	return loadConfigAt(config.Path())
+}
+func loadConfigAt(path string) (config.Config, []string) {
 	if path == "" {
 		return config.Default(), nil
 	}

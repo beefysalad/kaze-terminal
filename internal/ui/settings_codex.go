@@ -140,7 +140,7 @@ func (win *window) codexRows() []settingRow {
 	return rows
 }
 func agentsAct(win *window, id string, arg int) {
-	if win.accountsAct(id, arg) {
+	if win.providerAct(id, arg) || win.accountsAct(id, arg) {
 		return
 	}
 	switch id {
@@ -256,6 +256,7 @@ func agentsRows(win *window) []settingRow {
 	rows = append(rows, settingRow{heading: "Workers"}, win.orchestratorSettingRow())
 	rows = append(rows, win.templateRows()...)
 	rows = append(rows, win.accountRows()...)
+	rows = append(rows, win.providerRows()...)
 	rows = append(rows, settingRow{heading: "Claude Code setup"})
 	rows = append(rows, win.claudeDocs.row("claude_peer_docs", tildeHome(win.claudeDocs.path, win.home)))
 	rows = append(rows, win.claudeDocs.workers.row("claude_worker_docs", tildeHome(win.claudeDocs.path, win.home)))

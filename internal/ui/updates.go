@@ -191,6 +191,9 @@ func (win *window) updClick() {
 
 // updInstallable reports whether the update can replace this kaze, and why not.
 func (win *window) updInstallable() (bool, string) {
+	if rt := win.opt.profile; rt != nil && rt.group.multiple() {
+		return false, "Close other profiles before installing an update"
+	}
 	u := &win.upd
 	if u.targetErr != nil {
 		return false, u.targetErr.Error()

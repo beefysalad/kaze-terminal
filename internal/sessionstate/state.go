@@ -25,6 +25,8 @@ var syncDir = syncFolder
 var ErrOwned = errors.New("session restoration belongs to another Kaze window")
 
 type Entry struct {
+	CodexAccount  string `json:"codex_account,omitempty"`
+	GitHubAccount string `json:"github_account,omitempty"`
 	Cwd           string `json:"cwd"`
 	Title         string `json:"title,omitempty"`
 	FixedTitle    string `json:"fixed_title,omitempty"`
@@ -72,7 +74,7 @@ func (s Snapshot) Validate() error {
 		return errors.New("invalid active session")
 	}
 	for _, e := range s.Entries {
-		for _, v := range []string{e.Cwd, e.Title, e.FixedTitle, e.Color, e.Agent, e.Session, e.Transcript, e.Workspace, e.WorkspaceName, e.Account} {
+		for _, v := range []string{e.Cwd, e.Title, e.FixedTitle, e.Color, e.Agent, e.Session, e.Transcript, e.Workspace, e.WorkspaceName, e.Account, e.CodexAccount, e.GitHubAccount} {
 			if len(v) > 4096 || strings.IndexFunc(v, unicode.IsControl) >= 0 {
 				return errors.New("invalid or oversized session field")
 			}
@@ -151,6 +153,7 @@ const replaceTries = 5
 
 // Live is immutable metadata copied from the tab manager. Seq counts shell prompts.
 type Live struct {
+	CodexAccount, GitHubAccount                      string
 	ID                                               int
 	Cwd, FixedTitle, Color, Workspace, WorkspaceName string
 	Run                                              uint64
@@ -405,6 +408,12 @@ func (s *Store) snapshot() Snapshot {
 		// One bad field costs only itself, never the whole save.
 		e := Entry{Cwd: t.Cwd, Title: cleanText(s.names[t.ID]), FixedTitle: cleanText(t.FixedTitle), Color: cleanText(t.Color),
 			Workspace: t.Workspace, WorkspaceName: cleanText(t.WorkspaceName), Run: t.Run, Member: max(t.Member, 0)}
+		if validField(t.CodexAccount) && t.CodexAccount != "main" {
+			e.CodexAccount = t.CodexAccount
+		}
+		if validField(t.GitHubAccount) && t.GitHubAccount != "main" {
+			e.GitHubAccount = t.GitHubAccount
+		}
 		if validField(t.Account) {
 			e.Account = t.Account
 		}

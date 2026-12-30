@@ -69,7 +69,7 @@ func (s *Store) claude(ctx context.Context, shell, env []string, id, command str
 		return nil, errors.New("no shell")
 	}
 	line := "unset " + EnvVar + "; " + command
-	if id != Main {
+	if s.Isolated || id != Main {
 		line = "export " + EnvVar + "='" + strings.ReplaceAll(s.Dir(id), "'", `'\''`) + "'; " + command
 	}
 	cmd := exec.CommandContext(ctx, shell[0], "-l", "-i", "-c", line)
