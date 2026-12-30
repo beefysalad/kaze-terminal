@@ -1,8 +1,10 @@
 ## What's changed
 
-- Choose Used or Remaining under Settings, Agents, Status bar, Usage meters. The choice applies to both agents and stays in place after a restart.
-- Codex context percentages now match the calculation in /status. Kaze accounts for space reserved for prompts and tools.
-- Warnings still turn amber at 80% used and red at 95% used, whichever display you choose.
+- Keep your existing setup in Personal. Create Work in Settings > Profiles with its own start folder, workspaces and settings.
+- Switch above Spaces or open profiles in separate windows. Background terminals keep running until you close the last window.
+- Choose Codex and GitHub CLI accounts for new tabs in each profile. On macOS, switch Claude accounts within a profile.
+
+Profiles share your OS user. Project files and system credential stores may still be shared. Check your active account before starting work.
 
 ## Download
 

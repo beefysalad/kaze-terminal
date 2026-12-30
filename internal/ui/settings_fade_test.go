@@ -106,12 +106,23 @@ func TestSettingsSheetInstant(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := motionWindow(t, "midnight")
 			openIn(t, m.win, "")
-			m.size = image.Pt(1200, 800)
+			// Keep the 1200 by 800 dp layout and sample at 2x. At 1x the
+			// Windows renderer rounds edges in the footer version differently
+			// across frames. Keep the same full-image comparison thresholds.
+			m.scale = 2
+			m.size = image.Pt(1200, 800).Mul(int(m.scale))
+			checkOpacity := func(want float32) {
+				t.Helper()
+				if a, running := m.win.set.fade.p.Value(m.now); a != want || running {
+					t.Fatalf("sheet opacity %v, running %v, want %v immediately", a, running, want)
+				}
+			}
 			setup(m.win)
 			m.settle(t)
 			bare := m.shot(t)
 			m.win.openSettings()
 			m.frame(t, sms)
+			checkOpacity(1)
 			first := m.shot(t)
 			m.frame(t, sms) // the focus change wakes one frame of its own
 			if m.asks() {
@@ -123,6 +134,7 @@ func TestSettingsSheetInstant(t *testing.T) {
 			}
 			m.win.closeSettings()
 			m.frame(t, sms)
+			checkOpacity(0)
 			gone := m.shot(t)
 			m.frame(t, sms)
 			if n, at := samePixels(bare, gone); n != 0 || m.asks() {
