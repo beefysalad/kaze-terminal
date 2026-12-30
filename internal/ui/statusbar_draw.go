@@ -50,7 +50,7 @@ func statusDimsFor(gtx layout.Context) statusDims {
 
 // clickable reports whether a status group does something when clicked (spec 6.2).
 func clickable(g statusGroup) bool {
-	return g == grpAccount || g == grpWorkers || g == grpUpdate || g == grpAgents || g == grpServers || g == grpUsage
+	return g == grpAccount || g == grpWorkers || g == grpUpdate || g == grpAgents || g == grpServers || g == grpUsage || g == grpOtherUsage
 }
 
 // statusRect is a group's rectangle in window px, empty when not shown.
@@ -193,7 +193,13 @@ func (win *window) drawStatus(gtx layout.Context, y int, now time.Time) {
 			text(icon(x, "user", k.muted)+gap, l.AccountText, false, k.value)
 		case grpModel:
 			text(x, l.ModelText, true, k.value)
+		case grpOtherUsage:
+			c.railLogo(gtx, otherUsageAgent(m.UsageAgent), r, k.muted)
 		case grpUsage:
+			if m.UsageAgent != "" {
+				c.railLogo(gtx, m.UsageAgent, image.Rect(x, 0, x+d.Icon, d.H), k.value)
+				x += d.Icon + gap
+			}
 			for i, key := range l.UsageKeys {
 				u := usageByKey(m.Usage, key)
 				if i > 0 {
@@ -378,7 +384,7 @@ func (win *window) statusClick(g statusGroup) {
 		win.toggleBoard()
 	case grpServers:
 		win.showServer()
-	case grpUsage:
+	case grpUsage, grpOtherUsage:
 		win.openAgentSettings()
 	}
 }
@@ -387,7 +393,7 @@ func (win *window) statusClick(g statusGroup) {
 func (win *window) drawUsageCard(gtx layout.Context) {
 	win.drawWorkerPopover(gtx)
 	win.drawAccountPopover(gtx)
-	shown := win.stat.hover == grpUsage && len(win.stat.m.Usage) > 0
+	shown := win.stat.hover == grpOtherUsage || win.stat.hover == grpUsage && (len(win.stat.m.Usage) > 0 || win.stat.m.UsageAgent != "")
 	if f := &win.stat.usageFade; shown {
 		win.recordUsageCard(f.record(gtx))
 		f.keep()
@@ -398,10 +404,14 @@ func (win *window) drawUsageCard(gtx layout.Context) {
 // recordUsageCard paints the usage card above its group.
 func (win *window) recordUsageCard(gtx layout.Context) {
 	c, ops := win.ui, gtx.Ops
-	r := win.statusRect(grpUsage)
+	agent, details := win.stat.m.UsageAgent, win.stat.m.Usage
+	if win.stat.hover == grpOtherUsage {
+		agent, details = otherUsageAgent(agent), win.stat.m.OtherUsage
+	}
+	r := win.statusRect(win.stat.hover)
 	w := gtx.Dp(290)
 	pad, lh := gtx.Dp(14), gtx.Dp(22)
-	rows := len(win.stat.m.Usage)
+	rows := len(details)
 	h := pad + gtx.Dp(22) + rows*(lh+gtx.Dp(14)) + gtx.Dp(30)
 	edge := gtx.Dp(popEdgeDp)
 	x := max(min(max(r.Max.X-w, edge), gtx.Constraints.Max.X-w-edge), 0)
@@ -410,14 +420,20 @@ func (win *window) recordUsageCard(gtx layout.Context) {
 	k := &c.bars
 	c.popSurface(gtx, box)
 	y := box.Min.Y + pad
-	title := "Claude usage"
-	if t := win.mgr.Active(); win.accts.several() {
+	title, source := "Claude usage", "From Claude Code's status line."
+	if agent == "codex" {
+		title, source = "Codex usage", "From the local Codex session."
+	} else if win.accts.several() {
+		t := win.mgr.Active()
+		if win.stat.hover == grpOtherUsage {
+			t = win.mgr.Lookup(win.agentUsage.lastClaude)
+		}
 		title += " on " + win.accts.store.Name(win.shownAccount(t))
 	}
 	call, sz := c.labelW(gtx, title, 12.5, k.popFG, font.SemiBold)
 	place(ops, call, image.Pt(box.Min.X+pad, y))
 	y += sz.Y + gtx.Dp(8)
-	for _, u := range win.stat.m.Usage {
+	for _, u := range details {
 		mid := y + lh/2
 		call, sz := c.labelW(gtx, u.Name, 11.5, k.popMuted, font.Medium)
 		place(ops, call, image.Pt(box.Min.X+pad, mid-sz.Y/2))
@@ -440,7 +456,10 @@ func (win *window) recordUsageCard(gtx layout.Context) {
 		y += gtx.Dp(14)
 	}
 	paint.FillShape(ops, k.line, clip.Rect(image.Rect(box.Min.X+pad, y, box.Max.X-pad, y+1)).Op())
-	fc, fs := c.labelW(gtx, "From Claude Code's status line.", 10.5, k.popMuted, font.Normal)
+	if rows == 0 {
+		source = "No usage yet. Check Settings, Agents."
+	}
+	fc, fs := c.labelW(gtx, source, 10.5, k.popMuted, font.Normal)
 	place(ops, fc, image.Pt(box.Min.X+pad, y+(box.Max.Y-y-fs.Y)/2))
 }
 

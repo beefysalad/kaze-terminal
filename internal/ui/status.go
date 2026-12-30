@@ -185,20 +185,21 @@ func (win *window) showServer() {
 
 // statusModel is what the redesigned status bar shows (spec 6.1).
 type statusModel struct {
-	Folder, Branch  string
-	Add, Del        int
-	Update          string // the newer version, "" for none
-	Agents, Waiting int    // running and waiting subagents; waiting includes session waits
-	Servers         []serverDot
-	Usage           []usage.Detail
-	Model           string
-	Workers         int
-	Account         string // the tab's Claude account, "" with only one
-	AccountShort    string
-	Tabs            int
-	Resources       resources.Snapshot
-	Notice          string
-	Battery         battery.Status // Present only on a laptop
+	Folder, Branch    string
+	Add, Del          int
+	Update            string // the newer version, "" for none
+	Agents, Waiting   int    // running and waiting subagents; waiting includes session waits
+	Servers           []serverDot
+	UsageAgent        string
+	Usage, OtherUsage []usage.Detail
+	Model             string
+	Workers           int
+	Account           string // the tab's Claude account, "" with only one
+	AccountShort      string
+	Tabs              int
+	Resources         resources.Snapshot
+	Notice            string
+	Battery           battery.Status // Present only on a laptop
 }
 
 func (win *window) statusModel(now time.Time) statusModel {
@@ -227,16 +228,7 @@ func (win *window) statusModel(now time.Time) statusModel {
 	t := win.mgr.Active()
 	m.Account, m.AccountShort = win.accountLabel(t)
 	if win.opt.Config.ShowUsage {
-		u := win.accountUsage(win.shownAccount(t))
-		if t != nil {
-			if e, ok := win.ctx[t.ID]; ok && e.cwdSeq == cwdSeq(t) {
-				u.Ctx = &e.pct
-			}
-			if e, ok := win.models[t.ID]; ok && e.cwdSeq == cwdSeq(t) {
-				m.Model = e.name
-			}
-		}
-		m.Usage = usage.Details(u, now)
+		win.fillUsage(&m, t, now)
 	}
 	if t == nil {
 		return m

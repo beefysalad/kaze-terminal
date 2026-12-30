@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kaze | Agent usage</title>
+<style>
+@font-face{font-family:Geist;src:url(../../assets/fonts/Geist-Regular.ttf)}
+@font-face{font-family:Geist;font-weight:600;src:url(../../assets/fonts/Geist-SemiBold.ttf)}
+@font-face{font-family:Jet;src:url(../../assets/fonts/JetBrainsMono-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#14151b;color:#e4e5ef;font:14px Geist,sans-serif;--accent:#b9a6ff;--mut:#a0a5b6;--green:#62d39a}
+main{width:min(100% - 32px,1000px);margin:4vh auto}
+header,nav,button,footer,.row,.usage,.label,aside div{display:flex;align-items:center;gap:10px}
+header{justify-content:space-between;margin-bottom:18px}
+h1{font-size:24px;font-weight:600;letter-spacing:-.7px;margin:0}
+header img{width:26px}
+p{color:var(--mut);margin:6px 0}
+.window{background:#08090d;border-radius:17px;padding:8px 8px 0;box-shadow:0 16px 40px #0003}
+.sheet{background:#0f1117;border-radius:11px;padding:9px;position:relative;height:297px}
+nav{gap:3px}
+button{color:inherit;background:none;border:none;border-radius:7px;font:inherit;padding:7px 12px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#242630}
+button:focus-visible{outline:2px solid var(--accent)}
+.logo{display:inline-block;width:17px;height:17px;flex:none;filter:brightness(0) invert(.92)}
+.claude{filter:brightness(0) saturate(100%) invert(68%) sepia(40%) saturate(950%) hue-rotate(320deg)}
+code,footer,.usage,.term{font:12px Jet,monospace}
+.term{color:#bcc0d0;margin:38px 20px;font-size:14px;line-height:2}
+.term div{margin:14px 0;color:#8e94a6}
+em{font-style:normal;color:var(--green)}
+.cursor{display:inline-block;background:var(--accent);width:8px;height:17px;vertical-align:middle}
+footer{height:39px;padding:0 9px;gap:19px;white-space:nowrap}
+.spacer{flex:1}
+.usage{gap:6px}
+small{font:11px Geist,sans-serif;color:var(--mut)}
+.track{display:inline-block;height:4px;width:38px;background:#333543;border-radius:6px;overflow:hidden}
+.track i{display:block;height:100%;background:#a392ff;border-radius:6px}
+.usage button{padding:6px;gap:6px}
+.usage button:hover,.usage button.show{background:#252731}
+.usage b{font-weight:400;display:flex;align-items:center;gap:5px;margin-left:5px}
+aside{position:absolute;bottom:4px;right:74px;width:min(306px,95%);background:#1a1f2c;border-radius:14px;box-shadow:0 12px 36px #0006;padding:16px 18px}
+aside div{justify-content:space-between}
+aside .track{width:100%;margin:6px 0 10px;display:block}
+aside .track:last-child{margin-bottom:2px}
+aside small{margin-left:auto;font-size:12px}
+aside strong{font-weight:600;font-size:15px}
+aside .head{margin-bottom:14px}
+section{margin-top:26px}
+.row{width:100%;padding:14px 16px;gap:16px;text-align:left;border:1px solid transparent;border-radius:12px;margin:5px 0;background:#191a22}
+.row[aria-pressed=true]{border-color:#a997ff;background:#242231}
+.letter{font:14px Jet;color:var(--accent)}
+.title{font-size:15px;font-weight:600}
+.desc{display:block;margin-top:3px;color:var(--mut);font-size:13px}
+.row .usage{margin-left:auto;background:#08090d;border-radius:7px;padding:9px 12px;gap:10px}
+.group{display:flex;align-items:center;gap:6px}
+.off{opacity:.64}
+.tag{color:var(--accent);margin-left:8px;font-size:12px}
+@media(max-width:850px){.extra{display:none}.row{flex-wrap:wrap;gap:9px}.row .usage{margin:0 0 0 auto}aside{right:8px}}
+@media(max-width:650px){.term,.path,header p{display:none}.row .usage{width:100%;justify-content:flex-end}.track{width:23px}footer{justify-content:flex-end;gap:0;padding:0}.usage,.row .usage{font-size:11px;gap:3px}.usage b{gap:3px;margin-left:1px}.row{padding:10px}.sheet{height:284px}main{width:96%;margin:16px auto}.tag{display:none}}
+</style>
+<main>
+<header><div class="label"><img src="../../assets/branding/kaze-mark.svg" alt="Kaze"><h1>Agent usage</h1></div><p>Midnight theme · Sample data</p></header>
+<div class="window">
+<div class="sheet">
+<nav aria-label="Active terminal"></nav>
+<div class="term"><em>kaze-terminal</em> on main<br>$ go test ./internal/usage<div><em>ok</em> &nbsp; github.com/beefysalad/kaze-terminal/internal/usage<br> &nbsp; &nbsp; 0.021s</div>$ <span class="cursor"></span></div>
+<aside hidden></aside>
+</div>
+<footer><span class="path">kaze-terminal &nbsp; <em>main</em></span><span class="spacer"></span><span class="extra"><small>CPU</small> 3% &nbsp; <small>RAM</small> 182 MB</span><div class="usage"></div><span class="extra">2 tabs</span></footer>
+</div>
+<section>
+<p>Pick a layout below. Switch tabs above and hover or tap the usage area to see limits.</p>
+<div id="choices"></div>
+<p>Percentages show usage. Plan limits apply across tabs. Context belongs to the selected tab.</p>
+</section>
+</main>
+<script>
+const agents=[
+ {name:'Codex',values:[26,18,32],reset:['3:00 PM','Jan 8, 10:00 AM']},
+ {name:'Claude',values:[63,38,42],reset:['3:20 PM','Jan 3, 9:00 AM']}
+]
+const layouts=[
+ ['Icons only','Hover either icon for all three readings.'],
+ ['Current meters','Follow the active tab. Keep all three readings visible.'],
+ ['Both five-hour limits','Compare both agents. Hover for weekly usage and resets.'],
+ ['Active meters + second icon','Keep the current meters and check the other agent on hover.']
+]
+const $=s=>document.querySelector(s)
+let active=0,layout=3
+const icon=i=>'<img alt="" class="logo '+(i?'claude':'')+'" src="../../assets/branding/agents/'+(i?'claude':'openai')+'.svg">'
+const track=v=>'<span class="track"><i style="width:'+v+'%"></i></span>'
+function bar(n,live){
+ const group=(i,detail='')=>{
+  const tag=live?'button':'span'
+  return '<'+tag+' class="group '+(active===i?'':'off')+'" data-agent="'+i+'" aria-label="'+agents[i].name+' usage">'+icon(i)+detail+'</'+tag+'>'
+ }
+ if(n===0)return group(0)+group(1)
+ if(n===2)return agents.map((a,i)=>group(i,'<small>5H</small>'+a.values[0]+'%')).join('')
+ const meters=agents[active].values.map((v,j)=>'<b><small>'+['5H','WK','CTX'][j]+'</small>'+track(v)+v+'%</b>').join('')
+ return group(active,meters)+(n===3?group(1-active):'')
+}
+function show(i){
+ const a=agents[i]
+ $('aside').innerHTML='<div class="head">'+icon(i)+'<strong>'+a.name+'</strong><small>Usage</small></div>'+a.values.map((v,j)=>'<div>'+['5-hour','Weekly','Context'][j]+'<small>'+(j===2?(active===i?'This tab':'Last active tab'):'Resets '+a.reset[j])+'</small><code>'+v+'%</code></div>'+track(v)).join('')
+ $('aside').hidden=false
+ document.querySelectorAll('footer button').forEach(b=>b.classList.toggle('show',+b.dataset.agent===i))
+}
+function hide(){
+ $('aside').hidden=true
+ document.querySelectorAll('footer button').forEach(b=>b.classList.remove('show'))
+}
+function render(){
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===active))
+ document.querySelectorAll('.row').forEach((b,n)=>{
+  b.setAttribute('aria-pressed',n===layout)
+  b.querySelector('.usage').innerHTML=bar(n,false)
+ })
+ $('footer .usage').innerHTML=bar(layout,true)
+ document.querySelectorAll('footer button').forEach(b=>{
+  b.onmouseenter=b.onfocus=b.onclick=()=>show(+b.dataset.agent)
+  b.onmouseleave=b.onblur=hide
+ })
+ show(active)
+}
+agents.forEach((a,i)=>{
+ const b=document.createElement('button')
+ b.innerHTML=icon(i)+a.name
+ b.onclick=()=>{active=i;render()}
+ $('nav').append(b)
+})
+layouts.forEach(([name,desc],n)=>{
+ const b=document.createElement('button')
+ b.className='row'
+ b.innerHTML='<span class="letter">'+'ABCD'[n]+'</span><span><span class="title">'+name+'</span>'+(n===3?'<span class="tag">Recommended</span>':'')+'<span class="desc">'+desc+'</span></span><span class="usage"></span>'
+ b.onclick=()=>{layout=n;render()}
+ $('#choices').append(b)
+})
+document.onkeydown=e=>{if(e.key==='Escape')hide()}
+$('.sheet').onclick=e=>{if(!e.target.closest('nav,aside'))hide()}
+render()
+</script>
+</html>

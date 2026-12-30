@@ -194,6 +194,7 @@ type window struct {
 	snapFocused atomic.Bool
 	hwnd        atomic.Uintptr // native window handle, 0 until known
 
+	agentUsage agentUsage
 	// Claude usage from `kaze statusline`.
 	usageIn  usageBox                  // notify goroutines -> UI goroutine
 	acct     notify.Usage              // the main account's plan limits (no Ctx); UI goroutine only
@@ -888,6 +889,9 @@ func (win *window) frame(gtx layout.Context) error {
 	if wake := win.detectAgents(gtx.Now); !wake.IsZero() {
 		gtx.Execute(op.InvalidateCmd{At: wake}) // a tab printed during the last check's second
 	}
+	if at := win.tickCodex(gtx.Now); !at.IsZero() {
+		gtx.Execute(op.InvalidateCmd{At: at})
+	}
 	win.publishSystemMetadata() // reflect this frame's hook and detected-agent updates
 	win.visit(win.shownTab())
 	if v, ok := win.keyView(); ok && v.tag != win.termTag {
@@ -1055,7 +1059,14 @@ func (win *window) usageWake(now time.Time) (time.Time, bool) {
 	if !win.opt.Config.ShowUsage {
 		return time.Time{}, false // nothing shown, nothing to clear at a reset
 	}
-	at := usage.NextReset(win.accountUsage(win.shownAccount(win.mgr.Active())), now)
+	t := win.mgr.Active()
+	if t != nil && win.rowAgent(t.ID).agentName() == "codex" {
+		t = win.mgr.Lookup(win.agentUsage.lastClaude)
+	}
+	at := usage.NextReset(win.accountUsage(win.shownAccount(t)), now)
+	if next := usage.NextReset(win.agentUsage.plan.Usage, now); !next.IsZero() && (at.IsZero() || next.Before(at)) {
+		at = next
+	}
 	return at, !at.IsZero()
 }
 
