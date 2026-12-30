@@ -1,10 +1,8 @@
 ## What's changed
 
-- On macOS, move a tab to your other Claude account and carry on with the same chat. Pick the account in the status bar or press Cmd+Shift+U. Add accounts in Settings, Agents.
-- If Claude is working, the switch waits until it is done. If you have unsent text, Kaze leaves the tab alone. Other tabs stay on their own account.
-- Chats, settings, skills and plugins are shared between accounts. Only the login is separate, and Kaze never reads or copies it.
-- Two new optional Claude Code hooks tell Kaze when a reply is stopped, by you or by a usage limit, so the tab no longer looks busy. Add them in Settings, Agents. They need Claude Code 2.1.335 or later.
-- When a helper agent is stopped before it finishes, the agent that started it is told so, instead of hearing that it finished.
+- Switch between Claude and Codex tabs to see the active agent’s five-hour and weekly usage, plus how full the current session’s context is.
+- Hover the meters for reset times. Hover the other agent’s icon to check its limits without leaving your tab.
+- Codex usage comes from local session files. Enable the Codex hooks in Settings, Agents. No extra login is needed.
 
 ## Download
 
