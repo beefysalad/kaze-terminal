@@ -483,3 +483,33 @@ func TestSetupRowsListSubagentHooks(t *testing.T) {
 		}
 	}
 }
+
+func TestUsageDisplaySetting(t *testing.T) {
+	f := newClaudeFixture(t, "", false)
+	win := claudeWindow(t, f, 800, 600)
+	tab := win.mgr.Active()
+	win.noteAgent(notify.Msg{Kind: notify.KindPrompt, Agent: "codex"}, tab.ID, shellSeq(tab))
+	win.acct.FiveHour = &notify.Window{Pct: 97}
+	win.agentUsage.plan.FiveHour = &notify.Window{Pct: 40}
+	win.agentUsage.plan.Week = &notify.Window{Pct: 6}
+	initial := win.statusModel(t0)
+	if usageByKey(initial.Usage, "5h").Pct != 40 {
+		t.Fatal("expected used by default")
+	}
+	pressAny(t, win, "usage_display", 1)
+	m := win.statusModel(t0)
+	if usageByKey(m.Usage, "5h").Pct != 60 || usageByKey(m.Usage, "wk").Pct != 94 || usageByKey(m.OtherUsage, "5h").Pct != 3 || m.OtherUsage[0].Level != initial.OtherUsage[0].Level {
+		t.Fatalf("remaining %+v", m)
+	}
+	if !strings.Contains(readFile(t, f.cfg), `usage_display = "remaining"`) {
+		t.Fatal("preference not saved")
+	}
+	saved, warnings, err := config.Load(f.cfg)
+	if err != nil || len(warnings) != 0 || saved.UsageDisplay != "remaining" {
+		t.Fatalf("reload failed %v %v", warnings, err)
+	}
+	pressAny(t, win, "usage_display", 0)
+	if usageByKey(win.statusModel(t0).Usage, "5h").Pct != 40 {
+		t.Fatal("did not switch back")
+	}
+}
