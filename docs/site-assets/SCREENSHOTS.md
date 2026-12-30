@@ -1,5 +1,7 @@
 # Product captures
 
+Release 0.55 adds agent icons and Codex usage to the status bar. Retake native captures showing the old usage meters in an agent tab, including any open usage card. Keep the existing images until replacements are available.
+
 The folded terminal K branding update (2026-11-16, local, unreleased) changes
 the title bar, Settings footer and About logo. Retake all captures with these
 areas visible after native owner review, especially `kaze-about.png`. Existing

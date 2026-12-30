@@ -58,7 +58,7 @@
   </div>
   </section>
   <div class="wrap under-hero">
-  <div class="wrap news"><span class="tag">0.54</span><a href="#changelog">Switch Claude accounts, keep the chat <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a></div>
+  <div class="wrap news"><span class="tag">0.55</span><a href="#changelog">Claude and Codex usage in the status bar <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a></div>
   <div class="facts">
           <div><b>0%</b><span>CPU while idle</span></div>
           <div><b>~16 MB</b><span>to download, or less</span></div>
@@ -127,7 +127,7 @@
           <button class="crop" type="button" data-open="moment-servers" aria-label="Open screenshot: a server log in the panel" style="--x:520;--y:842;--w:1300;--h:538"><img src="site-assets/kaze-moment-servers.png" alt="" width="2200" height="1440" loading="lazy"></button>
           <div class="panel-copy"><h3><span class="b-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span>Servers in the panel</h3><div><p>Open a workspace server as a tab under your session, next to your subagents.</p><a class="k-link" href="https://github.com/beefysalad/kaze-terminal#workspace-members-in-the-panel">How the panel works</a></div></div>
         </article>
-        <article class="panel panel-text"><div><h3><span class="b-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span>The doc reader</h3><p>Ctrl+click a Markdown path to read it in Kaze, with an outline. It reloads when the agent edits it.</p><a class="k-link" href="https://github.com/beefysalad/kaze-terminal#reading-docs">How the reader works</a></div><div><h3><span class="b-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>The status bar</h3><p>Folder, branch, servers, subagents, CPU, RAM and Claude usage at a glance. On macOS, click your Claude account there to move the tab, and its chat, to another one.</p><span class="k-links"><a class="k-link" href="https://github.com/beefysalad/kaze-terminal#claude-usage-in-the-status-bar">See the usage setup</a><a class="k-link" href="https://github.com/beefysalad/kaze-terminal#claude-accounts">How accounts work</a></span></div><div><h3><span class="b-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>Pick up where you left off</h3><p>Sessions reopen after a restart with the same folders and agent conversations. <kbd>⌘</kbd> <kbd>F</kbd> searches anything in the scrollback.</p><span class="k-links"><button class="k-link" type="button" data-open="settings">See Settings</button><a class="k-link" href="https://github.com/beefysalad/kaze-terminal#shortcuts">See the shortcuts</a></span></div></article>
+        <article class="panel panel-text"><div><h3><span class="b-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span>The doc reader</h3><p>Ctrl+click a Markdown path to read it in Kaze, with an outline. It reloads when the agent edits it.</p><a class="k-link" href="https://github.com/beefysalad/kaze-terminal#reading-docs">How the reader works</a></div><div><h3><span class="b-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>The status bar</h3><p>See Claude or Codex usage beside CPU and RAM. Hover the other agent’s icon to check its limits. On macOS, click your Claude account to switch accounts.</p><span class="k-links"><a class="k-link" href="https://github.com/beefysalad/kaze-terminal#agent-usage-in-the-status-bar">See the usage setup</a><a class="k-link" href="https://github.com/beefysalad/kaze-terminal#claude-accounts">How accounts work</a></span></div><div><h3><span class="b-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>Pick up where you left off</h3><p>Sessions reopen after a restart with the same folders and agent conversations. <kbd>⌘</kbd> <kbd>F</kbd> searches anything in the scrollback.</p><span class="k-links"><button class="k-link" type="button" data-open="settings">See Settings</button><a class="k-link" href="https://github.com/beefysalad/kaze-terminal#shortcuts">See the shortcuts</a></span></div></article>
       </div>
     </div>
   </section>
@@ -180,7 +180,19 @@
     <div class="side-main">
     <ol class="releases">
       <li class="release">
-        <div class="release-meta"><span class="version">0.54</span><span class="badge">Latest</span><time datetime="2026-12-29">Dec 29, 2026</time></div>
+        <div class="release-meta"><span class="version">0.55</span><span class="badge">Latest</span><time datetime="2026-12-30">Dec 30, 2026</time></div>
+        <div class="release-body">
+          <h3>Claude and Codex usage in the status bar</h3>
+          <ul>
+            <li>Switch between Claude and Codex tabs to see the active agent’s five-hour and weekly usage, plus how full the current session’s context is.</li>
+            <li>Hover the meters for reset times. Hover the other agent’s icon to check its limits without leaving your tab.</li>
+            <li>Codex usage comes from local session files. Enable the Codex hooks in Settings, Agents. No extra login is needed.</li>
+          </ul>
+        </div>
+      </li>
+
+      <li class="release">
+        <div class="release-meta"><span class="version">0.54</span><time datetime="2026-12-29">Dec 29, 2026</time></div>
         <div class="release-body">
           <h3>Switch Claude accounts, keep the chat</h3>
           <ul>
@@ -202,18 +214,6 @@
             <li>A message never answers an agent’s approval prompt, and never runs in the shell when the agent has quit.</li>
             <li>On macOS, making the terminal taller again brings back your latest lines instead of leaving a gap under the text.</li>
             <li>Tidier details: the worker request banner, scrolling in the workers list, long commands in Settings, Workspaces, line counts on edits, and folder names on the agents board.</li>
-          </ul>
-        </div>
-      </li>
-
-      <li class="release">
-        <div class="release-meta"><span class="version">0.53</span><time datetime="2026-12-24">Dec 24, 2026</time></div>
-        <div class="release-body">
-          <h3>A new logo, and a cleaner title bar</h3>
-          <ul>
-            <li>The bird is gone. Kaze’s new logo is Cut, a folded K in three shades of lilac, in the Dock, the taskbar, Settings, About and on the website.</li>
-            <li>The title bar has no logo any more, only the name, so the buttons sit closer to the window’s edge.</li>
-            <li>Small icons have their own drawing, so the fold stays clear in the Windows taskbar.</li>
           </ul>
         </div>
       </li>
