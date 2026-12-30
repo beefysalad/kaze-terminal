@@ -1487,6 +1487,7 @@ scrolling, idle CPU, memory), including the goals it missed:
 
 Done:
 
+- 0.57.1 restores CLI discovery and Powerlevel10k in macOS profiles and removes the duplicate profile label.
 - 0.57 adds [Profiles](#profiles) for separate workspaces, settings and agent accounts. Switch in place or use two windows.
 - 0.56: choose Used or Remaining for both agents. Context percentages follow Codex’s `/status` calculation.
 - 0.55: Claude and Codex usage meters follow the active tab. Hover the other agent’s icon to see its limits.

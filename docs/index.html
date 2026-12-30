@@ -58,7 +58,7 @@
   </div>
   </section>
   <div class="wrap under-hero">
-  <div class="wrap news"><span class="tag">0.57</span><a href="#changelog">Keep work and personal projects separate with Kaze Profiles <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a></div>
+  <div class="wrap news"><span class="tag">0.57.1</span><a href="#changelog">Keep your tools and prompt when switching profiles on Mac <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a></div>
   <div class="facts">
           <div><b>0%</b><span>CPU while idle</span></div>
           <div><b>~16 MB</b><span>to download, or less</span></div>
@@ -180,7 +180,19 @@
     <div class="side-main">
     <ol class="releases">
       <li class="release">
-        <div class="release-meta"><span class="version">0.57</span><span class="badge">Latest</span><time datetime="2026-12-31">Dec 31, 2026</time></div>
+        <div class="release-meta"><span class="version">0.57.1</span><span class="badge">Latest</span><time datetime="2026-12-31">Dec 31, 2026</time></div>
+        <div class="release-body">
+          <h3>Keep your tools and prompt when switching profiles on Mac</h3>
+          <ul>
+            <li>Kaze finds Claude, Codex and other tools in common install folders when you launch it from the Dock.</li>
+            <li>Profiles without a .zshrc can use your existing Oh My Zsh Powerlevel10k prompt. Each profile keeps its own shell history.</li>
+            <li>On Mac and Windows, the full sidebar shows the profile name once, in the switcher.</li>
+          </ul>
+        </div>
+      </li>
+
+      <li class="release">
+        <div class="release-meta"><span class="version">0.57</span><time datetime="2026-12-31">Dec 31, 2026</time></div>
         <div class="release-body">
           <h3>Keep work and personal projects separate with Kaze Profiles</h3>
           <ul>
@@ -199,18 +211,6 @@
             <li>Choose Used or Remaining under Settings, Agents, Status bar, Usage meters. The choice applies to both agents and stays in place after a restart.</li>
             <li>Codex context percentages now match the calculation in /status. Kaze accounts for space reserved for prompts and tools.</li>
             <li>Warnings still turn amber at 80% used and red at 95% used, whichever display you choose.</li>
-          </ul>
-        </div>
-      </li>
-
-      <li class="release">
-        <div class="release-meta"><span class="version">0.55</span><time datetime="2026-12-30">Dec 30, 2026</time></div>
-        <div class="release-body">
-          <h3>Claude and Codex usage in the status bar</h3>
-          <ul>
-            <li>Switch between Claude and Codex tabs to see the active agent’s five-hour and weekly usage, plus how full the current session’s context is.</li>
-            <li>Hover the meters for reset times. Hover the other agent’s icon to check its limits without leaving your tab.</li>
-            <li>Codex usage comes from local session files. Enable the Codex hooks in Settings, Agents. No extra login is needed.</li>
           </ul>
         </div>
       </li>
