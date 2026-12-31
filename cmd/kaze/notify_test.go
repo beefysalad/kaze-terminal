@@ -367,3 +367,31 @@ func TestReplyStart(t *testing.T) {
 		t.Errorf("cut: %q", got)
 	}
 }
+
+// Grok runs the hooks in Claude's settings.json too. Its messages must not make
+// the tab look like Claude, or hand Claude a Grok session to resume.
+func TestNotifyIgnoresClaudeHooksRunByGrok(t *testing.T) {
+	srv, got := startServer(t)
+	base := envOf(srv, "3")
+	grok := func(k string) string {
+		if k == "GROK_HOOK_EVENT" {
+			return "session_start"
+		}
+		return base(k)
+	}
+	for _, kind := range []string{"session", "prompt", "needs", "done", "interrupt", "agent-start", "agent-stop", "tool"} {
+		in := strings.NewReader(`{"session_id":"s1","agent_id":"a1","agent_type":"x","tool_name":"Read","prompt":"hi"}`)
+		if code := runNotify([]string{kind}, in, grok); code != 0 {
+			t.Fatalf("%s: exit %d", kind, code)
+		}
+		select {
+		case m := <-got:
+			t.Errorf("%s from Grok sent %+v", kind, m)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	runNotify([]string{"session"}, strings.NewReader(`{"session_id":"s2"}`), base)
+	if m := wait(t, got); m.Session != "s2" {
+		t.Fatalf("Claude's own hook sent %+v", m)
+	}
+}

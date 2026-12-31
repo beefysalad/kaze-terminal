@@ -3,10 +3,15 @@ Agent logos shown next to a session in the sidebar.
 claude.svg  The Claude logo (Anthropic). Path from simple-icons 13.21.0. Not shown in the app any more.
 claude-96.png  The Claude Code pixel mascot, drawn by tools/branding/claude_mascot.go from the half-block art Claude Code prints (chosen 2026-11-23, redrawn to its real proportions 2026-11-27).
 openai.svg  The OpenAI logo, shown for Codex. Path from simple-icons 13.21.0.
+grok.svg  The Grok logo (xAI). From @lobehub/icons-static-svg 1.107.0 (MIT).
 
-Both are trademarks of their owners and are used only to say which agent runs in a tab.
+They are trademarks of their owners and are used only to say which agent runs in a tab.
 
 The *-96.png files are white on transparent, made with:
   magick -background none -density 1200 <name>.svg -resize 96x96 \
     -alpha extract -background white -alpha shape PNG32:<name>-96.png
+grok-96.png is the exception, because ImageMagick draws grok.svg blank. On macOS:
+  qlmanage -t -s 960 -o <dir> grok.svg
+  magick <dir>/grok.svg.png -background white -alpha remove -colorspace Gray -negate -resize 96x96 mask.png
+  magick -size 96x96 xc:white mask.png -alpha off -compose CopyOpacity -composite -strip PNG32:grok-96.png
 kaze tints them when it draws them.

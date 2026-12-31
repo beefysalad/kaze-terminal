@@ -14,7 +14,7 @@ const detectEvery = time.Second
 type agentProbe struct {
 	fg   func(*tabs.Tab) int    // the process group in front of the tab's pty, 0 if unknown
 	out  func(*tabs.Tab) uint64 // moves whenever the tab printed
-	name func(pid int) string   // "claude", "codex" or ""
+	name func(pid int) string   // "claude", "codex", "grok" or ""
 }
 
 // detection is the last check of one tab.

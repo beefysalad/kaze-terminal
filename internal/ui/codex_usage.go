@@ -118,13 +118,14 @@ func (win *window) fillUsage(m *statusModel, t *tabs.Tab, now time.Time) {
 	s := &win.agentUsage
 	claudeTab, codexTab := t, win.mgr.Lookup(s.lastCodex)
 	if t != nil {
-		m.UsageAgent = win.rowAgent(t.ID).agentName()
-		switch m.UsageAgent {
+		switch agent := win.rowAgent(t.ID).agentName(); agent { // Grok reports no usage
 		case "codex":
+			m.UsageAgent = agent
 			s.lastCodex = t.ID
 			codexTab = t
 			claudeTab = win.mgr.Lookup(s.lastClaude)
 		case "claude":
+			m.UsageAgent = agent
 			s.lastClaude = t.ID
 		}
 	}

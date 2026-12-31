@@ -249,7 +249,8 @@ The sidebar lists spaces, one per project plus a Shell space. The tab strip sits
   restarts. A tab stays in its space, an agent's workers move with it, and Esc puts a drag back.
 - **Agents:** a separate section groups agent sessions as Needs you, Working and Idle. Idle agents take one line
   each, newest first, three at a time; click the Idle heading to fold them.
-  Click an agent to jump to its tab. Claude uses the real Claude Code mascot, with a wide body, arms, small eyes and four feet; Codex has its own logo.
+  Click an agent to jump to its tab. Claude uses the real Claude Code mascot, with a wide body, arms, small eyes and four feet; Codex and Grok have their own logos.
+  Grok is named from the program running in the tab (macOS and Linux only). Kaze shows no status, alerts or usage for it.
 - **Animated status:** Settings > Appearance > Sidebar can spin and pulse the working mark while
   an agent works (`animate_status`). It is off by default; off keeps idle CPU at zero.
 - **Header:** use + to open a session or the magnifier to open search. Cmd/Ctrl+K stays unchanged

@@ -1,5 +1,5 @@
 // Package procs names the coding agent a process runs, from its executable
-// path and arguments. It is how kaze shows Claude or Codex on a session's row
+// path and arguments. It is how kaze shows Claude, Codex or Grok on a session's row
 // without any hook.
 package procs
 
@@ -11,7 +11,7 @@ import (
 // runtimes start an agent's script: the agent is named by the script, argv[1].
 var runtimes = map[string]bool{"node": true, "bun": true, "deno": true}
 
-// Agent is "claude" or "codex" when process pid runs one, else "". An exited or
+// Agent is "claude", "codex" or "grok" when process pid runs one, else "". An exited or
 // unreadable process is "".
 func Agent(pid int) string {
 	if pid <= 0 {
@@ -45,6 +45,8 @@ func agentFromArgs(exe string, args []string) string {
 			return "claude"
 		case "codex":
 			return "codex"
+		case "grok":
+			return "grok"
 		}
 	}
 	return ""

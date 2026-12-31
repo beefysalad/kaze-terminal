@@ -137,3 +137,24 @@ func TestDetectionForgetsClosedTabs(t *testing.T) {
 		t.Fatal("closed tab kept")
 	}
 }
+
+// Grok in front of a tab names its row. Kaze has no usage for Grok, so the
+// status bar's meters stay as they are for a tab with no agent.
+func TestDetectedGrokNamesTheRowNotTheMeters(t *testing.T) {
+	win, _ := alertWindow(t, 2)
+	win.opt.Config.ShowUsage = true
+	tab := win.mgr.Tabs()[1]
+	win.mgr.SetActive(tab.ID)
+	p := newProbe()
+	p.install(win)
+	p.fg[tab.ID], p.names[100], p.out[tab.ID] = 100, "grok", 1
+	win.detectAgents(t0)
+	if r := rowFor(t, win, tab.ID); r.Agent != "grok" || r.Claude {
+		t.Fatalf("row agent %q, claude %v", r.Agent, r.Claude)
+	}
+	var m statusModel
+	win.fillUsage(&m, tab, t0)
+	if m.UsageAgent != "" || len(m.OtherUsage) != 0 {
+		t.Fatalf("meters name %q, other %v", m.UsageAgent, m.OtherUsage)
+	}
+}
