@@ -40,6 +40,8 @@ func logoSource(name string) []byte {
 		return branding.ClaudeLogo
 	case "codex":
 		return branding.OpenAILogo
+	case "grok":
+		return branding.GrokLogo
 	}
 	return nil
 }
@@ -86,7 +88,7 @@ func agentLogo(name string, px int, col color.NRGBA) (paint.ImageOp, *image.NRGB
 var claudeCoral = color.NRGBA{R: 0xd9, G: 0x77, B: 0x57, A: 0xff}
 
 // agentLogoColor is the colour an agent's logo is drawn in: Claude's coral, and
-// the row's text colour for the black-and-white OpenAI logo.
+// the row's text colour for the black-and-white OpenAI and Grok logos.
 func agentLogoColor(name string, fg color.NRGBA) color.NRGBA {
 	if name == "claude" {
 		return claudeCoral

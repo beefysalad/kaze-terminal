@@ -8,7 +8,7 @@ import (
 // The agent logos are the real marks, tinted to the asked colour, cached per size.
 func TestAgentLogo(t *testing.T) {
 	coral := color.NRGBA{R: 0xd9, G: 0x77, B: 0x57, A: 0xff}
-	for _, name := range []string{"claude", "codex"} {
+	for _, name := range []string{"claude", "codex", "grok"} {
 		op1, img := agentLogo(name, 14, coral)
 		if img == nil || img.Bounds().Dx() != 14 || img.Bounds().Dy() != 14 {
 			t.Fatalf("%s: image %v", name, img)
@@ -44,5 +44,8 @@ func TestAgentLogoColor(t *testing.T) {
 	}
 	if got := agentLogoColor("codex", fg); got != fg {
 		t.Fatalf("codex %v", got)
+	}
+	if got := agentLogoColor("grok", fg); got != fg {
+		t.Fatalf("grok %v", got)
 	}
 }
