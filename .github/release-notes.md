@@ -1,10 +1,8 @@
 ## What's changed
 
-- Kaze finds Claude, Codex and other tools in common install folders when you launch it from the Dock.
-- Profiles without a .zshrc can use your existing Oh My Zsh Powerlevel10k prompt. Each profile keeps its own shell history.
-- On Mac and Windows, the full sidebar shows the profile name once, in the switcher.
-
-The shared prompt runs your .p10k.zsh file. Keep credentials out of that script. Existing profile startup files stay untouched.
+- On Mac, a tab running Grok shows the Grok logo in the tab bar, sidebar and board. Before, it could show Claude’s.
+- Kaze no longer mistakes a Grok chat for a Claude one, so it won’t try to reopen it in Claude after a restart.
+- Grok tabs don’t send done or needs you alerts. The ones you saw before came from the mix-up with Claude.
 
 ## Download
 
