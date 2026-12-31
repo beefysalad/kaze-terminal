@@ -30,6 +30,10 @@ const (
 	codexDefaultRole = "default"
 )
 
+// grokHookEnv is set by Grok for each hook it runs. Grok also runs the hooks in
+// Claude Code's settings.json, where kaze's command names no agent.
+const grokHookEnv = "GROK_HOOK_EVENT"
+
 // quietNotification are Claude Code notification types that don't need the
 // owner: "idle for a minute" and a finished login. Any other type, or none
 // (older Claude Code), is an alert.
@@ -79,6 +83,9 @@ func runNotifyOutput(args []string, stdin io.Reader, env func(string) string, st
 	addr, token, tab, ok := kazeTab(env)
 	if !ok {
 		return 0 // not run from a kaze tab
+	}
+	if env(grokHookEnv) != "" {
+		return 0 // Grok running Claude's hooks: this tab's agent is not Claude
 	}
 	msg := notify.Msg{Tab: tab, Kind: kind, Agent: agent}
 	if agent != "codex" {
