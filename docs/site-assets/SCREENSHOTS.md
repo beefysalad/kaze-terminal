@@ -1,5 +1,7 @@
 # Product captures
 
+Release 0.59 moves the profile switcher to the title bar. Single-profile captures still apply. Retake any multi-profile view showing the sidebar switcher and capture Settings > Updates with another profile open.
+
 Release 0.57 adds Profiles to the Settings menu. Retake Settings captures including Workspaces and About. Single-profile sidebar captures remain accurate. Use a native two-profile capture to show the switcher when available.
 
 Release 0.56 adds a Used or Remaining choice under Settings, Agents, Status bar. Retake any capture showing that section. Existing meter captures still represent the default Used display.
