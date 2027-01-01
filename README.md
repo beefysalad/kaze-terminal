@@ -1491,6 +1491,7 @@ scrolling, idle CPU, memory), including the goals it missed:
 
 Done:
 
+- 0.59 moves the [profile switcher](#profiles) to the title bar and lets you close other profiles there or in Settings > Updates.
 - 0.58: Grok tabs show the Grok logo on macOS and Linux, and are no longer taken for Claude.
 - 0.57.1 restores CLI discovery and Powerlevel10k in macOS profiles and removes the duplicate profile label.
 - 0.57 adds [Profiles](#profiles) for separate workspaces, settings and agent accounts. Switch in place or use two windows.

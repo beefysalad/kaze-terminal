@@ -2,7 +2,7 @@
 
 Last updated 2027-01-01.
 
-## Profile switcher and close (unreleased)
+## Profile switcher and close (0.59)
 
 [Design](superpowers/specs/2027-01-01-profile-close-design.md) and
 [plan](superpowers/plans/2027-01-01-profile-close.md). The title bar now owns the
