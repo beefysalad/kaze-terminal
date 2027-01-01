@@ -454,6 +454,9 @@ func (win *window) loop() error {
 		case id := <-activation:
 			win.systemActivation(id)
 			continue
+		case <-win.profileRefresh():
+			win.redraw()
+			continue
 		case <-win.profileWake():
 			win.applyProfileVisibility()
 			if win.profiles.hidden && pump == nil {
@@ -883,6 +886,8 @@ func (win *window) frame(gtx layout.Context) error {
 	{
 		if win.tour.open {
 			win.tourEvents(gtx)
+		} else if win.profiles.pending != nil {
+			win.closeProfileEvents(gtx)
 		} else {
 			win.profileEvents(gtx)
 			win.paletteEvents(gtx) // first: while open it takes every click
@@ -1106,6 +1111,7 @@ func (win *window) frame(gtx layout.Context) error {
 	win.drawUsageCard(gtx) // over the terminal and toasts; takes no input
 	win.drawResourceCard(gtx)
 	win.drawSettingsSheet(gtx, image.Rectangle{Max: size}) // every frame, so it can fade out
+	win.drawProfileClose(gtx)
 	if win.set.shown {
 		win.wsr.hits = win.wsr.hits[:0]
 	}
@@ -1307,6 +1313,9 @@ func (win *window) barEvents(gtx layout.Context) {
 // focusTarget is who gets the keyboard: the sidebar's rename or filter field, a settings
 // text field, the settings page or the terminal.
 func (win *window) focusTarget() event.Tag {
+	if win.profiles.pending != nil {
+		return &win.profiles.dialog
+	}
 	if win.tour.open {
 		return &win.tour.tag
 	}

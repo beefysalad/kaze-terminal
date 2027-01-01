@@ -64,16 +64,6 @@ func titleDimsFor(gtx layout.Context) titleDims {
 // purpose: the owner found it odd beside the window buttons.
 const titleWord = "Kaze"
 
-// The full sidebar already names the profile in its switcher.
-func (win *window) titleLabel() string {
-	if win.side.mode != sideFull {
-		if name := win.profileName(); name != "" {
-			return name
-		}
-	}
-	return titleWord
-}
-
 // drawBar lays out and draws the shared title bar (spec 5) and records its
 // layout for input.
 func (win *window) drawBar(gtx layout.Context, barH int) {
@@ -103,12 +93,17 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 		win.titleCache.valid = false
 		win.titleCache.locale = gtx.Locale
 	}
-	word := win.titleLabel()
+	word := titleWord
+	profile, enabled := win.currentProfile()
+	profileW := 0
+	if enabled {
+		profileW = min(gtx.Dp(164), measure(profile.Name, false)+gtx.Dp(49))
+	}
 	wordFace, wordSize := font.Font{Typeface: chromeFace, Weight: font.Bold}, unit.Sp(13)
 	right := win.sideRight()
 	b := win.titleCache.layout(titleIn{Size: size, Mac: !win.custom, LightsW: lights, SideW: side,
 		Right: right, SideFull: win.side.mode == sideFull, Crumb: win.crumb(),
-		Key: key, WordW: c.textWidth(gtx, word, wordSize, wordFace), Dims: d, Measure: measure}, gtx.Metric, c.shaper)
+		Key: key, ProfileW: profileW, WordW: c.textWidth(gtx, word, wordSize, wordFace), Dims: d, Measure: measure}, gtx.Metric, c.shaper)
 	win.titleCache.font = c.shaper
 	win.bar = b
 	win.lights.setDrag(b.Drag, gtx.Metric.PxPerDp)
@@ -120,6 +115,10 @@ func (win *window) drawBar(gtx layout.Context, barH int) {
 	if w := b.Word; !w.Empty() {
 		call, sz := c.labelW(gtx, word, wordSize, c.bars.title, font.Bold)
 		place(ops, call, image.Pt(w.Min.X, w.Min.Y+(w.Dy()-sz.Y)/2))
+	}
+	win.profiles.anchor = b.Profile
+	if enabled {
+		win.profileButton(gtx, b.Profile, profile)
 	}
 	win.drawCrumb(gtx, b)
 	c.drawSearchField(gtx, b, key, win.caption.hover == capSearch)

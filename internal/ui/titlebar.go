@@ -91,7 +91,8 @@ type titleIn struct {
 	SideFull bool // the sidebar is full: its header holds the search and new-session buttons, so the bar has neither
 	Crumb    crumbParts
 	Key      string // the palette key cap text
-	WordW    int    // the width of the name "Kaze"; 0 leaves it out
+	ProfileW int
+	WordW    int // the width of the name "Kaze"; 0 leaves it out
 	Dims     titleDims
 	Measure  func(s string, mono bool) int
 }
@@ -100,6 +101,7 @@ type titleIn struct {
 type titleLayout struct {
 	Lead           image.Rectangle // the strip over the sidebar
 	Toggle         image.Rectangle
+	Profile        image.Rectangle
 	Word           image.Rectangle // the app's name; empty when it gives way
 	Crumb          image.Rectangle
 	CrumbShow      crumbParts // the parts that fit (spec 5.3); Title may still need shortening to Crumb
@@ -199,11 +201,15 @@ func layoutTitle(in titleIn) titleLayout {
 		// The name fits in the sidebar column, or leaves the crumb and search
 		// their room when the sidebar is hidden; otherwise it gives way first.
 		tx := start + in.WordW + d.Gap*3/2
+		need := tx + d.Btn + d.LeadPad
+		if in.ProfileW > 0 {
+			need += d.Gap + in.ProfileW
+		}
 		var fits bool
 		if in.SideW > 0 && !in.Right {
-			fits = tx+d.Btn+d.LeadPad <= in.SideW
+			fits = need <= in.SideW
 		} else {
-			fits = hi-(tx+d.Btn+d.LeadPad+d.Pad) >= 2*d.SearchMin
+			fits = hi-(need+d.Pad) >= 2*d.SearchMin
 		}
 		if fits {
 			l.Word = image.Rect(start, 0, start+in.WordW, h)
@@ -225,6 +231,20 @@ func layoutTitle(in titleIn) titleLayout {
 		lo = max(l.Toggle.Max.X+d.Gap+2, in.SideW)
 	}
 
+	if in.ProfileW > 0 {
+		left := start
+		if !l.Toggle.Empty() && !in.Right {
+			left = l.Toggle.Max.X + d.Gap
+		} else if !l.Word.Empty() {
+			left = l.Word.Max.X + d.Gap
+		}
+		width := min(in.ProfileW, max(d.Btn, l.Agents.Min.X-left-2*d.Gap-d.Btn))
+		l.Profile = image.Rect(left, (h-d.BtnH)/2, left+width, (h+d.BtnH)/2)
+		lo = max(lo, l.Profile.Max.X+d.Gap)
+		if !in.Right {
+			l.Lead.Max.X = max(l.Lead.Max.X, lo)
+		}
+	}
 	// The middle: the crumb and the search field share what is left.
 	avail := max(hi-lo, 0)
 	keyW := 0 // no key cap when the palette has no shortcut
@@ -275,7 +295,7 @@ func layoutTitle(in titleIn) titleLayout {
 	}
 
 	// Drag: every full-height gap between the controls, minus the traffic lights.
-	cols := []image.Rectangle{l.Toggle, l.Search, l.Agents, l.Gear, l.Buttons[0], l.Buttons[1], l.Buttons[2]}
+	cols := []image.Rectangle{l.Profile, l.Toggle, l.Search, l.Agents, l.Gear, l.Buttons[0], l.Buttons[1], l.Buttons[2]}
 	from := 0
 	if in.Mac {
 		from = in.LightsW

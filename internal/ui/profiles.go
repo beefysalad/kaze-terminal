@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"image"
+	"strings"
+
 	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -8,11 +11,9 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+
 	"github.com/beefysalad/kaze-terminal/internal/config"
 	"github.com/beefysalad/kaze-terminal/internal/profiles"
-	"image"
-	"strconv"
-	"strings"
 )
 
 var profileColors = []string{"magenta", "blue", "green", "yellow", "red", "cyan"}
@@ -24,7 +25,10 @@ type profileDraft struct {
 type profileUI struct {
 	providerState
 	hidden, started, open bool
-	button, menu          int
+	button, menu, dialog  int
+	confirm, cancel       image.Rectangle
+	pending               *profileClose
+	closes, blockers      []profileClose
 	selected              int
 	anchor                image.Rectangle
 	rows                  []image.Rectangle
@@ -150,55 +154,22 @@ func (win *window) openProfiles(create bool) {
 		}
 	}
 }
-func (win *window) profileButton(gtx layout.Context, r image.Rectangle) image.Rectangle {
-	rt := win.opt.profile
-	if rt == nil || r.Empty() {
-		return r
-	}
-	list := rt.group.registry.List()
-	if len(list) < 2 {
-		return r
-	}
-	for _, p := range list {
-		if p.ID != rt.id {
-			continue
-		}
-		h := gtx.Dp(48)
-		a := image.Rect(r.Min.X+gtx.Dp(6), r.Min.Y, r.Max.X-gtx.Dp(6), r.Min.Y+h-gtx.Dp(5))
-		win.profiles.anchor = a
-		win.profileLabel(gtx, a, p, true, win.side.mode == sideRail)
-		area := clip.Rect(a).Push(gtx.Ops)
-		event.Op(gtx.Ops, &win.profiles.button)
-		area.Pop()
-		r.Min.Y += h
-		break
-	}
-	return r
+func (c *chrome) profileDot(gtx layout.Context, r image.Rectangle, p profiles.Profile) {
+	dot := centred(r, gtx.Dp(9))
+	paint.FillShape(gtx.Ops, c.memberColor(profileColors[p.Color]), clip.Ellipse(dot).Op(gtx.Ops))
 }
-func (win *window) profileLabel(gtx layout.Context, r image.Rectangle, p profiles.Profile, button, rail bool) {
+func (win *window) profileButton(gtx layout.Context, r image.Rectangle, p profiles.Profile) {
 	c := win.ui
-	ink := c.bars.popFG
-	col := c.memberColor(profileColors[p.Color])
-	if button {
-		ink = c.bars.title
-		paint.FillShape(gtx.Ops, mix(c.surf.Shell, col, .16), clip.UniformRRect(r, gtx.Dp(10)).Op(gtx.Ops))
+	if win.profiles.open {
+		paint.FillShape(gtx.Ops, c.bars.iconHover, clip.UniformRRect(r, gtx.Dp(9)).Op(gtx.Ops))
 	}
-	tile := centred(r, gtx.Dp(26))
-	if !rail {
-		tile = tile.Add(image.Pt(r.Min.X+gtx.Dp(9)-tile.Min.X, 0))
-	}
-	paint.FillShape(gtx.Ops, col, clip.UniformRRect(tile, gtx.Dp(8)).Op(gtx.Ops))
-	call, sz := c.labelW(gtx, strings.ToUpper(string([]rune(p.Name)[0])), 13, onFill(col), font.Bold)
-	place(gtx.Ops, call, tile.Min.Add(tile.Size().Sub(sz).Div(2)))
-	if rail {
-		return
-	}
-	x := tile.Max.X + gtx.Dp(10)
-	call, sz = c.fitSideWeight(gtx, p.Name, 13, r.Max.X-x-gtx.Dp(35), ink, font.SemiBold)
-	place(gtx.Ops, call, image.Pt(x, r.Min.Y+(r.Dy()-sz.Y)/2))
-	if button {
-		c.icon(gtx, "down", centred(image.Rect(r.Max.X-gtx.Dp(40), r.Min.Y, r.Max.X, r.Max.Y), gtx.Dp(14)), ink)
-	}
+	c.profileDot(gtx, image.Rect(r.Min.X, r.Min.Y, r.Min.X+gtx.Dp(24), r.Max.Y), p)
+	call, sz := c.fitSideWeight(gtx, p.Name, 12.5, r.Dx()-gtx.Dp(48), c.bars.title, font.SemiBold)
+	place(gtx.Ops, call, image.Pt(r.Min.X+gtx.Dp(24), r.Min.Y+(r.Dy()-sz.Y)/2))
+	c.icon(gtx, "down", centred(image.Rect(r.Max.X-gtx.Dp(25), r.Min.Y, r.Max.X, r.Max.Y), gtx.Dp(14)), c.bars.muted)
+	area := clip.Rect(r).Push(gtx.Ops)
+	event.Op(gtx.Ops, &win.profiles.button)
+	area.Pop()
 }
 func (win *window) drawProfileMenu(gtx layout.Context) {
 	u := &win.profiles
@@ -208,9 +179,9 @@ func (win *window) drawProfileMenu(gtx layout.Context) {
 	rt := win.opt.profile
 	g := rt.group
 	list := g.registry.List()
-	pad, h := gtx.Dp(7), gtx.Dp(40)
+	pad, h := gtx.Dp(7), gtx.Dp(50)
 	size := gtx.Constraints.Max
-	w := min(gtx.Dp(290), size.X-2*pad)
+	w := min(gtx.Dp(336), size.X-2*pad)
 	x := min(u.anchor.Min.X, size.X-w-pad)
 	y := u.anchor.Max.Y + pad
 	n := max(1, min(len(list)+2, (size.Y-y-3*pad)/h))
@@ -219,6 +190,7 @@ func (win *window) drawProfileMenu(gtx layout.Context) {
 	c := win.ui
 	c.popSurface(gtx, box)
 	u.rows = make([]image.Rectangle, len(list)+2)
+	u.closes = make([]profileClose, len(list))
 	for j := range n {
 		i := skip + j
 		if i >= len(u.rows) {
@@ -232,29 +204,28 @@ func (win *window) drawProfileMenu(gtx layout.Context) {
 		label := "New profile"
 		if i < len(list) {
 			p := list[i]
+			status := rt.status(p.ID)
+			right := row.Max.X
+			if target := status.closeTarget; target != nil {
+				btn, sz := c.softButton(gtx, "Close", c.bars.soft)
+				at := image.Pt(right-sz.X-gtx.Dp(5), row.Min.Y+(h-sz.Y)/2)
+				place(gtx.Ops, btn, at)
+				u.closes[i] = profileClose{target, p.Name, image.Rectangle{Min: at, Max: at.Add(sz)}}
+				right = at.X
+			}
 			icon := "tabs"
-			count := ""
 			if p.ID == rt.id {
 				icon = "check"
-			} else {
-				g.mu.Lock()
-				if other := g.live[p.ID]; other != nil {
-					if k := other.running.Load(); k > 0 {
-						count = strconv.Itoa(int(k)) + " running"
-					}
-				}
-				g.mu.Unlock()
 			}
-			a := row
-			if count != "" {
-				a.Max.X -= gtx.Dp(62)
-			}
-			win.profileLabel(gtx, a, p, false, false)
-			c.icon(gtx, icon, centred(image.Rect(row.Max.X-gtx.Dp(40), row.Min.Y, row.Max.X, row.Max.Y), gtx.Dp(16)), c.bars.popFG)
-			if count != "" {
-				call, sz := c.labelW(gtx, count, 11, c.bars.popMuted, font.Medium)
-				place(gtx.Ops, call, image.Pt(row.Max.X-gtx.Dp(37)-sz.X, row.Min.Y+(h-sz.Y)/2))
-			}
+			c.icon(gtx, icon, centred(image.Rect(right-gtx.Dp(40), row.Min.Y, right, row.Max.Y), gtx.Dp(16)), c.bars.popFG)
+			c.profileDot(gtx, image.Rect(row.Min.X, row.Min.Y, row.Min.X+gtx.Dp(32), row.Max.Y), p)
+			left := row.Min.X + gtx.Dp(32)
+			room := right - left - gtx.Dp(40)
+			name, sz := c.fitSideWeight(gtx, p.Name, 13, room, c.bars.popFG, font.SemiBold)
+			sub, ss := c.fitSideWeight(gtx, status.label, 11.5, room, c.bars.popMuted, font.Normal)
+			top := row.Min.Y + (h-sz.Y-ss.Y-gtx.Dp(2))/2
+			place(gtx.Ops, name, image.Pt(left, top))
+			place(gtx.Ops, sub, image.Pt(left, top+sz.Y+gtx.Dp(2)))
 			continue
 		}
 		if i > len(list) {
@@ -312,6 +283,18 @@ func (win *window) profileEvents(gtx layout.Context) {
 				if at.In(r) {
 					u.selected = i
 					if e.Kind == pointer.Press {
+						if i < len(u.closes) && u.closes[i].target != nil {
+							hit := &u.closes[i]
+							if at.In(hit.rect) && e.Buttons.Contain(pointer.ButtonPrimary) {
+								u.pending = hit
+								win.wantFocus = true
+								break
+							}
+							if at.X >= hit.rect.Min.X {
+								break
+							}
+							r.Max.X = hit.rect.Min.X
+						}
 						pick = i
 						separate = e.Buttons.Contain(pointer.ButtonSecondary) || at.X >= r.Max.X-gtx.Dp(40)
 					}

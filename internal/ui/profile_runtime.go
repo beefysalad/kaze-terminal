@@ -24,7 +24,7 @@ type profileRuntime struct {
 	match                   uintptr // source window when switching in place, guarded by group.mu
 	group                   *profileWindows
 	id, path, from          string
-	wake                    chan struct{}
+	wake, refresh           chan struct{}
 	ready, visible, closing bool // guarded by group.mu
 	running                 atomic.Int32
 	message                 string
@@ -45,7 +45,7 @@ func (g *profileWindows) reserve(id string) error {
 	if g.live[id] != nil {
 		return errors.New("profile already open")
 	}
-	g.live[id] = &profileRuntime{id: id, group: g, wake: make(chan struct{}, 1)}
+	g.live[id] = &profileRuntime{id: id, group: g, wake: make(chan struct{}, 1), refresh: make(chan struct{}, 1)}
 	return nil
 }
 func (g *profileWindows) visible(id string) bool { return g.live[id] != nil && g.live[id].visible }
@@ -59,7 +59,7 @@ func (rt *profileRuntime) signal() {
 // show runs under mu. Returning to an already visible profile only focuses it.
 func (g *profileWindows) show(id, from string) bool {
 	rt := g.live[id]
-	if rt == nil {
+	if rt == nil || rt.closing {
 		return false
 	}
 	changed := !rt.visible
@@ -71,6 +71,7 @@ func (g *profileWindows) show(id, from string) bool {
 		old.signal()
 	}
 	rt.signal()
+	g.refreshPeers(rt)
 	return changed
 }
 func (g *profileWindows) multiple() bool { g.mu.Lock(); defer g.mu.Unlock(); return len(g.live) > 1 }
@@ -133,6 +134,7 @@ func (g *profileWindows) closed(rt *profileRuntime, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	delete(g.live, rt.id)
+	g.refreshPeers(rt)
 	if len(g.live) == 0 {
 		g.done <- err
 		return
@@ -237,18 +239,19 @@ func (win *window) profileEnv(env []string) []string {
 	}
 	return profiles.Environment(filepath.Dir(win.cfgPath), env)
 }
-func (win *window) profileName() string {
+func (win *window) profileName() string { p, _ := win.currentProfile(); return p.Name }
+func (win *window) currentProfile() (profiles.Profile, bool) {
 	if rt := win.opt.profile; rt != nil {
 		list := rt.group.registry.List()
 		if len(list) > 1 {
 			for _, p := range list {
 				if p.ID == rt.id {
-					return p.Name
+					return p, true
 				}
 			}
 		}
 	}
-	return ""
+	return profiles.Profile{}, false
 }
 func (win *window) switchProfile(id string, separate bool) {
 	rt := win.opt.profile
@@ -287,4 +290,67 @@ func (win *window) backgroundProfile(now time.Time) {
 	win.launchTick(win.wsNow())
 	win.switchTick(win.wsNow())
 	win.profileReady()
+}
+
+// Refresh without presenting a window or taking focus. Caller holds g.mu.
+func (g *profileWindows) refreshPeers(source *profileRuntime) {
+	for _, rt := range g.live {
+		if rt != source {
+			select {
+			case rt.refresh <- struct{}{}:
+			default:
+			}
+		}
+	}
+}
+func (win *window) profileRefresh() <-chan struct{} {
+	if rt := win.opt.profile; rt != nil {
+		return rt.refresh
+	}
+	return nil
+}
+
+// A confirmation belongs to one particular window, even after a reopen.
+func (rt *profileRuntime) closeOther(target *profileRuntime) bool {
+	g := rt.group
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if target == nil || target == rt || g.live[target.id] != target || !target.ready || target.closing || rt.closing {
+		return false
+	}
+	target.closing = true
+	target.signal()
+	g.refreshPeers(target)
+	return true
+}
+
+type profileStatus struct {
+	label       string
+	open        bool
+	closeTarget *profileRuntime
+}
+
+func (rt *profileRuntime) status(id string) profileStatus {
+	g := rt.group
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	other := g.live[id]
+	switch {
+	case other == rt:
+		return profileStatus{label: "Current profile", open: true}
+	case other == nil:
+		return profileStatus{label: "Closed"}
+	case other.closing:
+		return profileStatus{label: "Closing…", open: true}
+	case !other.ready:
+		return profileStatus{label: "Opening…", open: true}
+	}
+	label := "Open in background"
+	if other.visible {
+		label = "Open in another window"
+	}
+	if n := other.running.Load(); n > 0 {
+		label += fmt.Sprintf(" · %d running", n)
+	}
+	return profileStatus{label: label, open: true, closeTarget: other}
 }
