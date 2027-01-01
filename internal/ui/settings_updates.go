@@ -37,6 +37,11 @@ func updatesAct(win *window, id string, arg int) {
 		win.saveSetting("check_updates", arg == 1)
 	case "upd_check":
 		win.checkUpdates()
+	case "upd_close_profile":
+		if arg >= 0 && arg < len(win.profiles.blockers) {
+			target := win.profiles.blockers[arg]
+			win.profiles.pending = &target
+		}
 	case "upd_install":
 		win.upd.confirm = true
 	case "upd_cancel":
@@ -58,11 +63,12 @@ type updHeroGeom struct{ text, buttons image.Rectangle }
 
 // updHero is the status card's content for the updater's state.
 type updHero struct {
-	icon, title, sub string
-	buttons          []ctrl
-	reason           string // why the update can't install in place, under the card's text
-	progress         int    // 0..100 while downloading, -1 otherwise
-	confirm          string // the restart question, with its buttons in a strip under the card
+	icon, title, sub  string
+	buttons           []ctrl
+	reason            string // why the update can't install in place, under the card's text
+	blockedByProfiles bool
+	progress          int    // 0..100 while downloading, -1 otherwise
+	confirm           string // the restart question, with its buttons in a strip under the card
 }
 
 func (win *window) updHero(now time.Time) updHero {
@@ -76,8 +82,13 @@ func (win *window) updHero(now time.Time) updHero {
 	case u.newer:
 		h.icon, h.title = "download", "Kaze "+u.rel.Version+" is available"
 		h.sub = "You have " + version.Number
-		if ok, why := win.updInstallable(); !ok {
+		if ok, why := win.updateAvailable(); !ok {
 			h.buttons, h.reason = []ctrl{{kind: ctlButton, id: "upd_page", text: "Download", strong: true}}, "Can't update in place: "+why
+			break
+		}
+		if ok, why := win.updInstallable(); !ok {
+			h.reason = why
+			h.blockedByProfiles = true
 			break
 		}
 		if u.confirm {
@@ -255,6 +266,27 @@ func drawUpdates(p *page, r image.Rectangle, win *window) int {
 		{label: "Installed from", hint: truncateMiddle(where, 64), monoHint: true, pill: can, tone: tone},
 		{label: "Release notes and downloads", hint: "Every version on GitHub.",
 			ctrls: []ctrl{{kind: ctlButton, id: "upd_releases", text: "Open releases", ghost: true}}},
+	}
+	win.profiles.blockers = nil
+	if h.blockedByProfiles {
+		rt := win.opt.profile
+		blockers := []settingRow{{heading: "Other open profiles"}}
+		for _, profile := range rt.group.registry.List() {
+			if profile.ID == rt.id {
+				continue
+			}
+			status := rt.status(profile.ID)
+			if !status.open {
+				continue
+			}
+			row := settingRow{label: profile.Name, hint: status.label}
+			if target := status.closeTarget; target != nil {
+				row.ctrls = []ctrl{{kind: ctlButton, id: "upd_close_profile", arg: len(win.profiles.blockers), text: "Close"}}
+				win.profiles.blockers = append(win.profiles.blockers, profileClose{target: target, name: profile.Name})
+			}
+			blockers = append(blockers, row)
+		}
+		rows = append(blockers, rows...)
 	}
 	return p.rows(r, y, rows)
 }

@@ -496,12 +496,15 @@ skills you started show under Recent while kaze runs.
 
 Choose **Settings > Profiles > New profile** to create Work. Your current setup stays in
 Personal, in its original folders. Choose a name, a color and an optional start folder.
-The switcher appears above Spaces when there are two profiles. In the command palette,
+The switcher appears in the title bar when there are two profiles. In the command palette,
 search for **Manage profiles**.
 
 Select a name to switch in place. Right-click a name or use its window button to open
 it separately. A profile already on screen comes to the front. Switching keeps terminals
-and agents alive. Closing the last visible window also closes hidden sessions. Kaze
+and agents alive. To stop a background profile, open the switcher and choose **Close**
+beside its name. Confirming stops its terminals and agents and keeps its settings.
+**Settings > Updates** also lists other open profiles so you can close them there
+before updating. Closing the last visible window also closes hidden sessions. Kaze
 reopens the last focused profile on startup. A workspace name refers only to that profile.
 
 Each profile keeps its own settings, workspaces, saved sessions and agent setup.

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Profile switcher | Interactive mockup</title>
+<style>
+@font-face{font-family:Geist;src:url(../../assets/fonts/Geist-Regular.ttf)}
+@font-face{font-family:Geist;font-weight:600;src:url(../../assets/fonts/Geist-SemiBold.ttf)}
+@font-face{font-family:Jet;src:url(../../assets/fonts/JetBrainsMono-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#34323d;color:#e3e5ee;font:14px Geist,sans-serif;--a:#b9a6ff;--dim:#9ca3b8}
+main{width:min(1440px,94%);margin:auto}
+nav,header,footer,.row,button,.tabs,.line,.actions{display:flex;align-items:center;gap:10px}
+nav{padding:26px 0;flex-wrap:wrap;gap:4px}
+strong,b,h2{font-weight:600}
+nav strong{font-size:19px;margin:0 auto 0 7px;letter-spacing:-.55px}
+button,input{font:inherit;color:inherit;border:none;background:none;border-radius:9px;padding:9px 12px;min-width:0}
+button{cursor:pointer;text-align:left}
+button:hover,.selected{background:#ffffff12;color:white}
+:focus-visible{outline:2px solid var(--a)}
+nav button{color:#cdcbd7;font-size:13px}
+nav .selected{background:#514d60}
+#stage{display:grid;gap:18px;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column}
+article{height:clamp(570px,calc(100vh - 155px),810px);background:#08090d;position:relative;border-radius:18px;box-shadow:0 18px 48px #0005,inset 0 0 0 1px #ffffff16;overflow:hidden;display:flex;flex-direction:column;container-type:inline-size}
+header,footer{padding:0 18px;color:var(--dim);font-size:13px;flex:none}
+header{height:49px}
+footer{height:37px;font-size:12px}
+.lights{width:12px;height:12px;background:#ff5f57;border-radius:50%;box-shadow:20px 0 #febc2e,40px 0 #28c840;margin-right:57px}
+svg{width:17px;height:17px;flex:none}
+.push{margin-left:auto}
+.accent{color:var(--a)}
+.layout{display:flex;flex:1;min-height:0;padding-right:9px}
+aside{width:230px;padding:0 10px;display:flex;flex-direction:column;overflow:auto;flex:none}
+aside button,.menu>button{width:100%}
+.switch,.active{background:color-mix(in srgb,var(--a) 14%,#0f1117);color:var(--a)}
+.avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;flex:none;background:var(--a);color:#10121a;font-weight:600}
+.switch{padding:9px 11px;margin-bottom:6px}
+.switch b{color:white}
+small,.muted,p{color:var(--dim)}
+small{font-size:12px}
+aside small,.menu>small{display:flex;align-items:center;margin:20px 11px 6px;font-weight:600}
+.line{padding:9px 11px;border-radius:9px;font-size:13px}
+.line svg{color:var(--dim)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#62d39a}
+.sheet{background:#0f1117;border-radius:14px;flex:1;min-width:0;overflow:hidden}
+.tabs{font-size:13px;color:var(--dim);padding:8px;gap:16px}
+.tabs .line{background:#24262f;color:white}
+pre{font:14px/1.75 Jet,monospace;margin:19px 24px;white-space:pre-wrap;overflow-wrap:anywhere}
+em{font-style:normal;color:#8ab4ff}
+i{font-style:normal;color:#62d39a}
+.cursor{display:inline-block;width:9px;height:17px;background:var(--a);vertical-align:middle}
+.menu,section,form{background:#1a1f2c;border-radius:15px;box-shadow:0 16px 48px #0009,inset 0 0 0 1px #ffffff14}
+.menu{position:absolute;left:10px;top:102px;padding:8px;width:min(232px,95%);max-height:440px;overflow:auto}
+.menu>small{margin-top:6px}
+.menu .row{gap:2px;border-radius:10px;padding-right:5px}
+.menu .row button:first-child{flex:1}
+.menu .row button{padding:9px 7px;gap:7px}.menu .row:hover,.soft{background:#ffffff0b}
+hr{border:0;border-top:1px solid #ffffff12;margin:7px}
+.overlay{position:absolute;inset:0;background:#0009;display:grid;place-items:center;padding:12px}
+section,form{padding:24px;width:min(100%,430px);max-height:530px;overflow:auto}
+section{width:min(100%,734px);display:grid;grid-template-columns:150px 1fr;padding:8px;gap:12px}
+section>div{padding:14px;min-width:0}
+section>div+div{background:#11151f;border-radius:12px;padding:22px}
+h2{font-size:20px;margin:0;letter-spacing:-.5px}
+p{line-height:1.55;font-size:13px}
+label{display:block;margin:18px 0 7px;font-size:13px}
+input{width:100%;background:#10131c;border:1px solid #ffffff17}
+.actions{justify-content:flex-end;margin-top:24px}
+.primary{background:var(--a);color:#0f1117;font-weight:600}
+.primary:hover{background:#eeeaff;color:#111}
+.swatch{background:var(--a);width:26px;height:26px;border-radius:50%;padding:0;justify-content:center;color:#111}
+.swatch:hover{outline:2px solid white;background:var(--a)}
+.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#hint{text-align:center;color:#d2cfdf;padding:18px;font-size:13px}
+@container(max-width:760px){aside{width:177px}.wide{display:none}pre{font-size:12px;margin:14px}.line{font-size:12px;padding:8px}.tabs{gap:7px}section{display:block}}
+@container(max-width:480px){aside{width:149px}.switch{gap:5px;padding:8px 4px}.line{gap:5px}.tabs{gap:3px}header,footer{padding:0 10px;gap:6px}.extra{display:none}section>div+div{padding:10px}section .row{flex-wrap:wrap}}
+@media(max-width:960px){#stage{grid-auto-flow:row}nav strong{flex-basis:80%}nav button{padding:8px}}
+body{background:#363540}
+main{max-width:1180px}
+article{max-height:680px}
+header .trigger{gap:7px;padding:6px 8px;font-size:13px;color:#e4e4ef}
+.trigger svg{width:14px;color:var(--dim)}
+.mark{height:9px;width:9px;border-radius:50%;background:var(--ink);flex:none}
+.menu{top:45px;left:min(142px,3vw + 95px);width:min(326px,96%);max-height:90%;z-index:1}
+.menu .row button:first-child{gap:12px;padding:10px 11px}
+.menu .row button:last-child{margin-left:auto}
+.menu small{display:block;font-weight:400;margin-top:3px}
+.menu>small{font-weight:600;margin:7px 11px}
+.menu .row .end,.end{color:#e5e6ee;background:#ffffff0e;padding:7px 11px;font-size:13px}
+.menu .row .end:hover,.end:hover{color:#ffb4ad;background:#ff958518}
+.menu>button{font-size:13px;color:#ced1dd}
+.menu>button svg,.window{color:var(--dim)}
+.backdrop{position:absolute;inset:0}
+.warn{background:#ffb4ad;color:#21161a;font-weight:600}
+.warn:hover{background:#ffd3cc;color:#21161a}
+.update{width:min(490px,100%);padding:24px;border-radius:16px;background:#1a1f2c}
+.update .line{background:#10141e;margin-top:6px;padding:12px}
+.update small{display:block;margin-top:3px}
+.update button:disabled{opacity:.45;pointer-events:none}
+h2 button{padding:4px}
+@media(max-width:540px){.menu{left:2%}header{gap:4px}.lights{margin-right:45px}.update{padding:16px}}
+[hidden]{display:none!important}</style>
+<main>
+<nav><img src="../../assets/branding/kaze-mark.svg" width="28" alt=""><strong>Profile switcher</strong></nav>
+<div id="stage"></div><div id="hint"></div>
+</main>
+<script>
+const paths={
+ down:'M6 9l6 6 6-6',plus:'M12 5v14M5 12h14',check:'M4 12l5 5L20 6',close:'M6 6l12 12M18 6L6 18',
+ folder:'M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2Z',
+ term:'M4 6l6 6-6 6M13 18h7',panel:'M3 4h18v16H3ZM9 4v16',
+ window:'M14 4h6v6M20 4L10 14M10 5H4v15h15v-6',
+ settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7ZM13 14h4v6h-4Z',
+ grid:'M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z',
+ branch:'M6 3v13m0 0a3 3 0 1 0 .01 0M18 9a3 3 0 1 0-.01 0M18 9q0 6-12 7'}
+const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'
+const colors=['#b9a6ff','#83baff','#72d6b0','#f2bb72','#fa91a9','#9fd5ed']
+const profiles=[{name:'Personal',color:0,path:'~/Documents/coding'},{name:'Work',color:1,path:'~/Documents/work'}]
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const row=(k,name,extra='',style='')=>'<div class="line '+style+'">'+icon(k)+name+extra+'</div>'
+function frame(id){
+ const p=profiles[id],personal=id===0,dir=esc(p.path||'~')+(personal?'/kaze-terminal':'')
+ return `<article style="--a:${colors[p.color]}">
+ <header><span class="lights"></span>${icon('panel')}<b>Kaze</b><button class="trigger ${mode===1?'selected':''}" onclick="show(mode===1?0:1)">${mark(id)}${p.name}${icon('down')}</button><span class="push"></span><button onclick="show(2)">Updates</button></header>
+ <div class="layout"><aside>
+ <small>Spaces<span class="push"></span>${icon('plus')}</small>
+ ${personal?row('folder','kaze-terminal','<span class="push">2</span>','active')+row('folder','portfolio') : ''}
+ ${row('term','Shell','',personal?'':'active')}
+ ${personal?'<small>Agents</small><div class="line"><span class="dot"></span>Claude Code<small class="push wide">Running</small></div>':''}
+ <div style="flex:1"></div><small>Workspaces<span class="push"></span>${icon('plus')}</small>
+ ${personal?row('grid','Daily dev'):'<div class="line muted">No workspaces yet</div>'}
+ <button onclick="show(2)">${icon('settings')} Settings</button>
+ </aside><div class="sheet"><div class="tabs"><div class="line">${icon('term')} zsh <span class="extra">${icon('close')}</span></div>${personal?'<span class="dot extra"></span><span class="extra">Claude Code</span>':''}${icon('plus')}</div>
+ <pre><em>${dir}</em>${personal?` <i>main</i>
+<span class="accent">$</span> git status --short
+ <span style="color:#efbe7f">M</span> internal/ui/sidebar.go
+ <span style="color:#efbe7f">M</span> internal/ui/sidebar_test.go
+
+<em>kaze-terminal</em> <i>main</i>
+<span class="accent">$</span> go test ./internal/ui
+<i>ok</i>      kaze/internal/ui     <span class="muted">0.482s</span>
+
+<em>kaze-terminal</em> <i>main</i>`:''}
+<span class="accent">$</span> <span class="cursor"></span></pre></div></div>
+ <footer>${icon('folder')}<span class="cut">${dir}</span>${personal?icon('branch')+'<i>main</i>':''}<span class="push"></span>zsh<span class="wide">UTF-8</span></footer>
+ ${mode===1?menu():mode===2?updates():''}
+ ${pending!==null?confirmClose():''}</article>`
+}
+profiles.push({name:'Studio',color:2,path:'~/Studio'})
+let current=0,mode=1,pending=null,live=[true,true,false],download=false
+const separate=new Set()
+const stage=document.querySelector('#stage')
+const mark=i=>`<span class="mark" style="--ink:${colors[i]}"></span>`
+const others=()=>[0,1,2].filter(i=>i!==current&&live[i])
+const tabs=i=>i===0?'2 tabs, Claude Code running':'1 terminal tab'
+document.querySelector('nav').insertAdjacentHTML('beforeend',
+ ['Terminal','Switcher','Updates','Reset demo'].map((n,i)=>`<button onclick="show(${i})">${n}</button>`).join(''))
+function show(m,id=current){
+ if(m===3){separate.clear();current=0;live=[true,true,false];mode=1;download=false}
+ else{separate.delete(id);current=id;live[id]=true;mode=m}
+ pending=null
+ render()
+}
+function render(){
+ document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('selected',i===mode))
+ stage.innerHTML=frame(current)
+ document.querySelector('#hint').textContent=['Click the profile name next to Kaze to switch. Other profiles stay open.','Select a name to switch, or close an open profile here.','This preview simulates updates. No download or profile changes will occur.'][mode]
+ if(pending!==null) document.querySelector('#cancel').focus()
+}
+function menu(){
+ return `<div class="backdrop" onclick="show(0)"></div><div class="menu"><small>Profiles</small>`+
+ profiles.map((p,i)=>`<div class="row ${current===i?'soft':''}">
+ <button onclick="show(0,${i})">${mark(i)}<span><b>${p.name}</b><small>${current===i?'Current profile':separate.has(i)?'Open in another window':live[i]?'Open in background':'Closed'}</small></span></button>
+ ${current===i?'<span class="accent" style="margin-right:12px">'+icon('check')+'</span>':
+ `<button class="window" title="Open in separate window" onclick="separate.add(${i});live[${i}]=true;render()">${icon('window')}</button>
+ <button class="end" ${live[i]?'':'hidden'} onclick="ask(${i})">Close</button>`}</div>`).join('')+
+ '<hr><button title="Outside this preview" disabled>'+icon("settings")+'Manage profiles</button></div>'
+}
+function ask(i){pending=i;render()}
+function finish(){separate.delete(pending);live[pending]=false;pending=null;render()}
+function confirmClose(){
+ const p=profiles[pending]
+ return `<div class="overlay" style="z-index:2"><form onsubmit="return false" role="alertdialog" aria-modal="true">
+ <h2>Close ${p.name}?</h2><p>${pending===0?'Both tabs will close and Claude Code will stop.':'The terminal tab will close and any commands running in it will stop.'} Unsaved work may be lost.</p>
+ <p>You can reopen ${p.name} with its settings and projects intact.</p>
+ <div class="actions"><button id="cancel" onclick="ask(null)">Cancel</button><button class="warn" onclick="finish()">Close ${p.name}</button></div></form></div>`
+}
+function updates(){
+ const open=others()
+ return `<div class="overlay"><div class="update">
+ <h2 class="row">Updates<button class="push" aria-label="Dismiss" onclick="show(0)">${icon('close')}</button></h2>
+ <p>${open.length?'Close the other profiles to download the update. '+profiles[current].name+' can stay open.':download?'Download started (demo).':'An update is ready to download.'}</p>
+ ${open.map(i=>`<div class="line">${mark(i)}<span><b>${profiles[i].name}</b><small>${tabs(i)}</small></span><button class="end push" onclick="ask(${i})">Close</button></div>`).join('')}
+ <div class="actions"><button onclick="show(0)">Done</button><button class="primary" ${open.length||download?'disabled':''} onclick="download=true;render()">Download update</button></div></div></div>`
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')pending!==null?ask(null):show(0)})
+render()
+</script>

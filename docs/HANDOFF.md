@@ -1,6 +1,18 @@
 # kaze handoff
 
-Last updated 2026-12-31. Kaze Profiles (PR #252) is planned for 0.57.
+Last updated 2027-01-01.
+
+## Profile switcher and close (unreleased)
+
+[Design](superpowers/specs/2027-01-01-profile-close-design.md) and
+[plan](superpowers/plans/2027-01-01-profile-close.md). The title bar now owns the
+switcher in all sidebar modes. The switcher and Settings > Updates share a confirmation
+for closing another profile. The target stays in the live map until normal shutdown
+finishes. Refresh peers without raising their windows.
+
+Tested an isolated macOS bundle with a temporary driver that switched back to Personal,
+closed hidden Work, reopened it separately and closed that window. The UI tests use
+simulated pointer input and release metadata. Windows needs a manual check.
 
 ## Profiles (0.57)
 
